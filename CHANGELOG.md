@@ -2,6 +2,8 @@
 
 Newest first. Short notes; the rules as implemented are in `dev/AUTOMATION.md`.
 
+**0.104.0:** The New Character wizard's Equipment step only offers what your stats can use: no Weapon without 10 Strength or Dexterity, no Armor without 10 Constitution, no Foci without 10 Reach or Grasp, no Shroud without 10 Build, no Icon without 10 Ponderance, Snappence or Willpower, no Affix without a Foci or Shroud (the Stat Bonus counts). A new **Potion** button spends an item pick on a free Lesser Health or Energy potion, as often as you like.
+
 **0.103.3:** The New Character wizard's steps are reordered (from play): Ancestry, Background, Skill Trees, Stats, Equipment, Culture, Notes. The tutorial follows: "Which Archetype?" now comes with the Skill Trees, and the Stats step suggests the stats of the Archetype your trees are in. The GM's change of an existing character's ABCs still runs Ancestry, Background and Culture.
 
 **0.103.2:** Living Metal Arm (Sworan): reshaping it into an open hand (Unarmed) frees that hand, so the Sworan holds things and two-hands weapons like anyone; as a Weapon, Foci or Icon Form it takes the hand (one other thing, one-handed).

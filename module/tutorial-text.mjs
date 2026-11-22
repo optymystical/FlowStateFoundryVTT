@@ -100,6 +100,7 @@ export const POPUPS = {
     p(`You can start with up to <strong>${c.items}</strong> items, ${esc(c.rarity)} or lower. Each card shows what the item does: its numbers, what its material or type adds, and book icons that open it in the Codex.`),
     c.lines.length ? `<h4 class="fs-tut-head">What fits your character</h4>${ul(c.lines)}` : p("Pick what sounds fun: a weapon, armor, or your Archetype's gear."),
     tip("The <strong>★</strong> marks the add buttons and the choices in each box that fit what you picked. They're only suggestions."),
+    p("Only the gear your stats can use is offered (a weapon needs 10 Strength or Dexterity, armor 10 Constitution, and so on). A <strong>Potion</strong> pick is for anyone: a free Lesser Health or Energy potion, as many times as you have picks."),
     p("Fighting with your bare hands is always free, and every ranged weapon comes with 20 ammunition.")
   ].join("") }),
 

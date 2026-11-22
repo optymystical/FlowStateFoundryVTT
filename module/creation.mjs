@@ -33,6 +33,7 @@ export function entryBlurb(entry, max = 170) {
 import { FOCI_TYPES, SHROUD_TYPES, AFFIXES, AFFIX_RARITIES, AFFIX_SIDES } from "./magic.mjs";
 import { FORMS } from "./mental-rules.mjs";
 import { ITEM_CATALOG, isGenerated, itemData } from "./catalog.mjs";
+import { POTIONS, lesserPotions, potionKey } from "./consumables-rules.mjs";
 import { freeTreesFor, cultureErrors, ancestrySize, GLAND_ELEMENTS } from "./abc-rules.mjs";
 
 // 45 stat points (15 Skill Points) plus the Background's 15 free points of trees (Flow State - ABCs).
@@ -71,12 +72,31 @@ export function allowedNamed(maxRarity) {
   return Object.fromEntries(Object.entries(ITEM_CATALOG).filter(([k, e]) => !isGenerated(k) && !e.hidden && e.type !== "gear" && rarityOk(e.rarity ?? "common", maxRarity))
     .sort(([, a], [, b]) => a.name.localeCompare(b.name)).map(([k, e]) => [k, `${e.name} (${RARITIES[e.rarity] ?? e.rarity})`]));
 }
+/**
+ * What kinds of starting item a character can use, from its effective stats (with the Stat Bonus): a weapon needs 10 Strength or Dexterity (it rolls a
+ * die per full 10 of its stat), armor 10 Constitution, a Foci 10 Reach or Grasp, a Shroud 10 Build, an Icon 10 Ponderance, Snappence or Willpower, and
+ * an Affix a Foci or Shroud to work through. The wizard hides the others' Add buttons and a slot of one is refused. Potions are for anyone.
+ */
+export const USABLE_AT = 10;
+export function usableKinds(effective = {}) {
+  const v = k => Number(effective?.[k]?.value ?? effective?.[k]) || 0, at = (...ks) => ks.some(k => v(k) >= USABLE_AT);
+  const k = { weapon: at("str", "dex"), armor: at("con"), foci: at("reach", "grasp"), shroud: at("build"), icon: at("pon", "snap", "will"), potion: true };
+  k.affix = k.foci || k.shroud;
+  return k;
+}
+/** Why a kind of item can't be used yet, for the wizard's note. */
+export const UNUSABLE_WHY = { weapon: "a weapon needs 10 Strength or Dexterity", armor: "armor needs 10 Constitution", foci: "a Foci needs 10 Reach or Grasp",
+  shroud: "a Shroud needs 10 Build", icon: "an Icon needs 10 Ponderance, Snappence or Willpower", affix: "an Affix needs a Foci or Shroud you can use (10 Reach, Grasp or Build)" };
+/** The kind a slot counts as for usableKinds (a named item by its type). */
+export const slotKind = s => (s?.kind === "named" ? ITEM_CATALOG[s.key]?.type ?? "named" : s?.kind);
+
 /** Is this slot (or catalog entry) armor? A named entry counts as what it is. */
 export const slotIsArmor = s => s?.kind === "armor" || (s?.kind === "named" && ITEM_CATALOG[s.key]?.type === "armor");
 
 /** A fresh equipment slot, already pointing at valid choices. */
 export function newSlot(kind, maxRarity) {
   if (kind === "named") return { kind, key: Object.keys(allowedNamed(maxRarity))[0] ?? "" };
+  if (kind === "potion") return { kind, potion: Object.keys(lesserPotions())[0] ?? "" };
   if (kind === "foci") return { kind, fociType: "rod" };
   if (kind === "shroud") return { kind, shroudType: "bastion" };
   if (kind === "icon") return { kind, iconForm: firstForm(maxRarity) };
@@ -103,6 +123,7 @@ export function allowedAffixes(maxRarity) {
 export function normalizeSlot(slot, maxRarity) {
   const s = { ...slot };
   if (s.kind === "named") { const ok = allowedNamed(maxRarity); if (!ok[s.key]) s.key = Object.keys(ok)[0] ?? ""; return s; }
+  if (s.kind === "potion") { const ok = lesserPotions(); if (!ok[s.potion]) s.potion = Object.keys(ok)[0] ?? ""; return s; }
   if (s.kind === "foci") { if (!FOCI_TYPES[s.fociType]) s.fociType = "rod"; return s; }
   if (s.kind === "shroud") { if (!SHROUD_TYPES[s.shroudType]) s.shroudType = "bastion"; return s; }
   if (s.kind === "icon") { if (!allowedForms(maxRarity)[s.iconForm]) s.iconForm = firstForm(maxRarity); return s; }
@@ -127,6 +148,7 @@ export function normalizeSlot(slot, maxRarity) {
 /** Display name for a starting item, e.g. "Light Bladed (Iron)". */
 export function slotName(slot) {
   if (slot.kind === "named") return ITEM_CATALOG[slot.key]?.name ?? "Named item";
+  if (slot.kind === "potion") return POTIONS[slot.potion]?.label ?? "Lesser potion";
   if (slot.kind === "foci") return `${FOCI_TYPES[slot.fociType]?.label ?? "Foci"} (Foci)`;
   if (slot.kind === "shroud") return `${SHROUD_TYPES[slot.shroudType]?.label ?? "Shroud"} (Shroud)`;
   if (slot.kind === "icon") return `${FORMS[slot.iconForm]?.name ?? "Icon"} (Icon)`;
@@ -161,8 +183,13 @@ export function validate(choice, rules = DEFAULT_RULES) {
   const items = choice.items ?? [];
   if (items.length > rules.items) errors.push(`You can pick at most ${rules.items} starting items.`);
   if (items.filter(slotIsArmor).length > 1) errors.push("You can start with at most one armor.");
+  // What the character can use (its stats with the Stat Bonus): the wizard only offers those, and the GM's check refuses the rest.
+  const usable = usableKinds(preview(choice, rules).effective);
   for (const [n, slot] of items.entries()) {
     const label = `Item ${n + 1}`;
+    const kind = slotKind(slot);
+    if (usable[kind] === false) errors.push(`${label}: ${slotName(slot)} can't be used yet (${UNUSABLE_WHY[kind]}).`);
+    if (slot.kind === "potion") { if (!lesserPotions()[slot.potion]) errors.push(`${label}: pick a Lesser potion.`); continue; }
     if (slot.kind === "named") {
       const e = ITEM_CATALOG[slot.key];
       if (!e || isGenerated(slot.key) || e.hidden || e.type === "gear") { errors.push(`${label}: pick a named item.`); continue; }
@@ -268,7 +295,12 @@ export function startingItems(slots, rules) {
   }];
   const ammo = {};
   let fociAttuned = false, shroudAttuned = false, iconAttuned = false;
+  // Lesser potions (a starting item slot each): one stack per potion.
+  const potions = {};
+  for (const slot of slots) if (slot.kind === "potion" && POTIONS[slot.potion]) potions[slot.potion] = (potions[slot.potion] ?? 0) + 1;
+  for (const [k, n] of Object.entries(potions)) if (ITEM_CATALOG[potionKey(k)]) out.push(itemData(potionKey(k), { system: { quantity: n } }));
   for (const slot of slots) {
+    if (slot.kind === "potion") continue;
     // A named catalog item: a copy of it at the starting Grade (the first Foci, Shroud and Icon attuned, an Affix to its Offensive form).
     if (slot.kind === "named") {
       const e = ITEM_CATALOG[slot.key];

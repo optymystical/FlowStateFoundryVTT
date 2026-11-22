@@ -183,7 +183,10 @@
         <button type="button" class="fs-wizard-remove" data-action="removeItem" data-index="{{index}}" data-tooltip="Remove this item"><i class="fa-solid fa-xmark"></i></button>
       </header>
       <div class="fs-builder">
-        {{#if namedSlot}}
+        {{#if why}}<p class="fs-warn">{{why}}</p>{{/if}}
+        {{#if potionSlot}}
+        <div class="fs-field"><label>Lesser potion</label><select name="items.{{index}}.potion">{{selectOptions potionChoices selected=potion}}</select></div>
+        {{else if namedSlot}}
         <div class="fs-field"><label>Named item</label><select name="items.{{index}}.key">{{selectOptions namedChoices selected=key}}</select></div>
         {{else if magic}}
         <div class="fs-field"><label>{{#if foci}}Foci{{else}}Shroud{{/if}} type</label><select name="items.{{index}}.{{#if foci}}fociType{{else}}shroudType{{/if}}">
@@ -218,14 +221,16 @@
     <div class="fs-wizard-add">
       <span class="fs-wizard-add-label">Add{{#unless slotsLeft}} <span class="hint">(no picks left)</span>{{/unless}}</span>
       <div class="fs-wizard-add-buttons">
-        <button type="button" class="{{#if suggest.weapon}}fs-suggested{{/if}}" data-action="addItem" data-kind="weapon" data-tooltip="Martial: a weapon (type, weight, material)" {{#unless canAddWeapon}}disabled{{/unless}}><i class="fa-solid fa-khanda"></i> {{#if suggest.weapon}}★ {{/if}}Weapon</button>
-        <button type="button" class="{{#if suggest.armor}}fs-suggested{{/if}}" data-action="addItem" data-kind="armor" data-tooltip="Martial: armor (at most one)" {{#unless canAddArmor}}disabled{{/unless}}><i class="fa-solid fa-shirt"></i> {{#if suggest.armor}}★ {{/if}}Armor</button>
-        <button type="button" class="{{#if suggest.foci}}fs-suggested{{/if}}" data-action="addItem" data-kind="foci" data-tooltip="Magic: the item you cast spells through" {{#unless canAddMagic}}disabled{{/unless}}><i class="fa-solid fa-wand-sparkles"></i> {{#if suggest.foci}}★ {{/if}}Foci</button>
-        <button type="button" class="{{#if suggest.shroud}}fs-suggested{{/if}}" data-action="addItem" data-kind="shroud" data-tooltip="Magic: a protective layer that soaks damage before armor" {{#unless canAddMagic}}disabled{{/unless}}><i class="fa-solid fa-ghost"></i> {{#if suggest.shroud}}★ {{/if}}Shroud</button>
-        <button type="button" class="{{#if suggest.icon}}fs-suggested{{/if}}" data-action="addItem" data-kind="icon" data-tooltip="Mental: a Form with a Ward effect" {{#unless canAddMagic}}disabled{{/unless}}><i class="fa-solid fa-hands-praying"></i> {{#if suggest.icon}}★ {{/if}}Icon</button>
-        <button type="button" class="{{#if suggest.affix}}fs-suggested{{/if}}" data-action="addItem" data-kind="affix" data-tooltip="Magic: a gem attuned on its own, to its Offensive or Defensive form" {{#unless canAddAffix}}disabled{{/unless}}><i class="fa-solid fa-gem"></i> {{#if suggest.affix}}★ {{/if}}Affix</button>
+        {{#if show.weapon}}<button type="button" class="{{#if suggest.weapon}}fs-suggested{{/if}}" data-action="addItem" data-kind="weapon" data-tooltip="Martial: a weapon (type, weight, material)" {{#unless canAddWeapon}}disabled{{/unless}}><i class="fa-solid fa-khanda"></i> {{#if suggest.weapon}}★ {{/if}}Weapon</button>{{/if}}
+        {{#if show.armor}}<button type="button" class="{{#if suggest.armor}}fs-suggested{{/if}}" data-action="addItem" data-kind="armor" data-tooltip="Martial: armor (at most one)" {{#unless canAddArmor}}disabled{{/unless}}><i class="fa-solid fa-shirt"></i> {{#if suggest.armor}}★ {{/if}}Armor</button>{{/if}}
+        {{#if show.foci}}<button type="button" class="{{#if suggest.foci}}fs-suggested{{/if}}" data-action="addItem" data-kind="foci" data-tooltip="Magic: the item you cast spells through" {{#unless canAddMagic}}disabled{{/unless}}><i class="fa-solid fa-wand-sparkles"></i> {{#if suggest.foci}}★ {{/if}}Foci</button>{{/if}}
+        {{#if show.shroud}}<button type="button" class="{{#if suggest.shroud}}fs-suggested{{/if}}" data-action="addItem" data-kind="shroud" data-tooltip="Magic: a protective layer that soaks damage before armor" {{#unless canAddMagic}}disabled{{/unless}}><i class="fa-solid fa-ghost"></i> {{#if suggest.shroud}}★ {{/if}}Shroud</button>{{/if}}
+        {{#if show.icon}}<button type="button" class="{{#if suggest.icon}}fs-suggested{{/if}}" data-action="addItem" data-kind="icon" data-tooltip="Mental: a Form with a Ward effect" {{#unless canAddMagic}}disabled{{/unless}}><i class="fa-solid fa-hands-praying"></i> {{#if suggest.icon}}★ {{/if}}Icon</button>{{/if}}
+        {{#if show.affix}}<button type="button" class="{{#if suggest.affix}}fs-suggested{{/if}}" data-action="addItem" data-kind="affix" data-tooltip="Magic: a gem attuned on its own, to its Offensive or Defensive form" {{#unless canAddAffix}}disabled{{/unless}}><i class="fa-solid fa-gem"></i> {{#if suggest.affix}}★ {{/if}}Affix</button>{{/if}}
+        <button type="button" data-action="addItem" data-kind="potion" data-tooltip="A free Lesser Health or Energy potion, for one item pick (as many times as you like)" {{#unless canAddPotion}}disabled{{/unless}}><i class="fa-solid fa-flask"></i> Potion</button>
         {{#if canAddNamed}}<button type="button" data-action="addItem" data-kind="named" data-tooltip="One of the GM's named items from the catalog"><i class="fa-solid fa-star"></i> Named item</button>{{/if}}
       </div>
+      {{#if unusable.length}}<p class="hint">Not offered with these stats: {{#each unusable}}{{this}}{{#unless @last}}; {{/unless}}{{/each}}.</p>{{/if}}
     </div>
     {{/if}}
 

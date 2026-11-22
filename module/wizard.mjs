@@ -5,6 +5,7 @@ import { STATS, DAMAGE_TYPES } from "./rules.mjs";
 import { WEAPON_TYPES, WEIGHTS, ARMOR_WEIGHTS, RARITIES, THROW, WEAPON_MATERIALS, ARMOR_MATERIALS, weaponProfile, armorProfile, describeTags } from "./martial.mjs";
 import * as creation from "./creation.mjs";
 import { ITEM_CATALOG, ITEM_TYPES, entrySummary } from "./catalog.mjs";
+import { POTIONS, lesserPotions, potionKey } from "./consumables-rules.mjs";
 import * as mentalRules from "./mental-rules.mjs";
 import { FOCI_TYPES, SHROUD_TYPES, CASTING_FORMS, AFFIXES, AFFIX_SIDES, fociProfile, shroudProfile } from "./magic.mjs";
 import * as actions from "./actions.mjs";
@@ -134,10 +135,19 @@ export class CharacterWizard extends HandlebarsApplicationMixin(ApplicationV2) {
     const fact = (label, value, tip = "") => ({ label, value: String(value), tip });
     const link = (label, codex) => ({ label, codex });
     const rar = k => (k ? { key: k, label: RARITIES[k] ?? k } : null);
+    // What the character can use with these stats: the other kinds' Add buttons are hidden (and a named item of such a kind isn't offered).
+    const usable = creation.usableKinds(pv.effective);
     const items = st.items.map((slot, index) => {
+      if (slot.kind === "potion") {
+        const pt = POTIONS[slot.potion];
+        return { index, ...slot, potionSlot: true, name: creation.slotName(slot), potionChoices: lesserPotions(),
+          summary: pt ? `${pt.kind === "energy" ? "Energy" : "Health"} potion · free, for one item pick · 1 AP to drink, one potion per rest` : "Pick a potion.",
+          effect: "", rarity: rar(pt?.rarity), links: ITEM_CATALOG[potionKey(slot.potion)] ? [link(pt.label, `item:${potionKey(slot.potion)}`)] : [], facts: [], notes: [] };
+      }
       if (slot.kind === "named") {
         const e = ITEM_CATALOG[slot.key];
-        return { index, ...slot, namedSlot: true, name: creation.slotName(slot), namedChoices: creation.allowedNamed(rules.maxRarity),
+        return { index, ...slot, namedSlot: true, name: creation.slotName(slot),
+          namedChoices: Object.fromEntries(Object.entries(creation.allowedNamed(rules.maxRarity)).filter(([k]) => k === slot.key || usable[ITEM_CATALOG[k]?.type] !== false)),
           summary: e ? `${ITEM_TYPES[e.type]?.one ?? e.type} · ${entrySummary(e, { CASTING_FORMS })}` : "Pick a named item.",
           effect: e?.description ? String(e.description).replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim() : "",
           rarity: rar(e?.rarity), links: e ? [link(e.name, `item:${slot.key}`)] : [], facts: [], notes: [] };
@@ -228,6 +238,8 @@ export class CharacterWizard extends HandlebarsApplicationMixin(ApplicationV2) {
         notes: p.valid && p.effect ? [{ label: armor ? ARMOR_MATERIALS[slot.material]?.label ?? "Material" : WEAPON_MATERIALS[slot.material]?.label ?? "Material", text: p.effect }] : []
       };
     });
+    // A slot added before the stats were lowered says why it can't be used yet.
+    for (const it of items) it.why ||= usable[creation.slotKind(st.items[it.index])] === false ? `Can't be used yet: ${creation.UNUSABLE_WHY[creation.slotKind(st.items[it.index])]}.` : "";
     // A tree's tiers as the Skill Trees step shows them (entries, costs, Codex links; a Wonder's table worked out for these stats).
     const tierList = (t, owned, from = 1) => t.tiers.filter(x => x.tier >= from && (x.tier > 0 || x.entries.some(e => e.name || e.text))).map(x => ({ tier: x.tier, summary: x.summary, owned: x.tier <= owned,
       entries: x.entries.filter(e => e.name || e.text).map(e => ({ ...creation.entryBlurb(e), codex: e.name ? `entry:${t.id}:${String(e.name).replace(/^#\s*/, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "")}` : null })) }));
@@ -358,10 +370,13 @@ export class CharacterWizard extends HandlebarsApplicationMixin(ApplicationV2) {
       skillPoints: sp, spentSP, remainingSP: sp - spentSP, treeRows, pickedTrees,
       archetypes: treeGroups.map(a => ({ id: a.id, label: a.label, selected: a.id === arch.id })), archPlaceholder: "",
       lockedTrees: arch.trees.length - available.length, theoryName: arch.coreName,
+      // Only the kinds this character can use show (each still needs a pick left; armor at most one). A Lesser potion is for anyone.
+      show: usable, unusable: Object.entries(usable).filter(([, ok]) => !ok).map(([k]) => creation.UNUSABLE_WHY[k]),
       canAddWeapon: st.items.length < rules.items, canAddArmor: st.items.length < rules.items && armorCount < 1,
       canAddMagic: st.items.length < rules.items,
       canAddAffix: st.items.length < rules.items,
-      canAddNamed: st.items.length < rules.items && Object.keys(creation.allowedNamed(rules.maxRarity)).length > 0,
+      canAddPotion: st.items.length < rules.items && Object.keys(lesserPotions()).length > 0,
+      canAddNamed: st.items.length < rules.items && Object.keys(creation.allowedNamed(rules.maxRarity)).some(k => usable[ITEM_CATALOG[k]?.type] !== false),
       errors: this.editActor ? [...free.errors, ...abcRules.cultureErrors(abc)] : errors,
       ready: this.editActor ? !free.errors.length && !abcRules.cultureErrors(abc).length : !errors.length
     };
@@ -403,6 +418,9 @@ export class CharacterWizard extends HandlebarsApplicationMixin(ApplicationV2) {
   static onAddItem(event, target) {
     const rules = creationRules();
     if (this.state.items.length >= rules.items) return;
+    // Only what the character can use with these stats (the button is hidden for the rest).
+    const kind = target.dataset.kind;
+    if (creation.usableKinds(creation.preview(this.state, rules).effective)[kind] === false) return ui.notifications.warn(`Not with these stats: ${creation.UNUSABLE_WHY[kind]}.`);
     this.state.items.push(creation.newSlot(target.dataset.kind, rules.maxRarity));
     this.render();
   }

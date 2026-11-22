@@ -74,6 +74,14 @@ export function bonusExpired(state, { time = 0, combatId = null, round = 0 } = {
 /** A Festival Token's uses left (a new one is full). */
 export const tokenUses = sys => (sys?.charges === null || sys?.charges === undefined ? TOKEN.uses : Math.max(0, Number(sys.charges) || 0));
 
+/** The Lesser potions (the lowest potency of each kind, Health and Energy): what a new character can take for a starting item slot. */
+export function lesserPotions() {
+  const list = Object.entries(POTIONS).filter(([, p]) => !p.hidden);
+  const low = {};
+  for (const [, p] of list) low[p.kind] = Math.min(low[p.kind] ?? Infinity, Number(p.potency) || 0);
+  return Object.fromEntries(list.filter(([, p]) => (Number(p.potency) || 0) === low[p.kind]).map(([k, p]) => [k, p.label]));
+}
+
 /** The catalog key of a potion, and back. */
 export const potionKey = key => `potion.${key}`;
 export const TOKEN_KEY = "gear.festivalToken";

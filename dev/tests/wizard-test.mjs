@@ -12,7 +12,8 @@ globalThis.Actor = { create: async d => { created.push(d); return { id: "NEW", n
 globalThis.ChatMessage = { create: async d => chats.push(d) };
 const log = (...a) => console.log(" ", ...a);
 const actions = await import("../../module/actions.mjs");
-const { CharacterWizard, createCharacterForUser } = await import("../../module/wizard.mjs");
+const { CharacterWizard, createCharacterForUser, creationRules } = await import("../../module/wizard.mjs");
+const { startingItems } = await import("../../module/creation.mjs");
 actions.GM_ACTIONS.createCharacter = createCharacterForUser;
 let emitted = null; game.socket = { emit: (ch, d) => { emitted = d; } };
 
@@ -101,6 +102,15 @@ log("can add another armor?", v.ctx.canAddArmor, "| slots left:", v.ctx.slotsLef
   if (!f(arm, "Limit") || !f(arm, "Speed") || !f(arm, "Stealth") || !arm.links.some(l => l.codex.startsWith("armorMaterial:"))) throw new Error("FAIL the armor's details");
   log("weapon:", wpn.facts.map(x => `${x.label} ${x.value}`).join(", "), "|", wpn.rarity.label, "|", wpn.notes.map(n => n.label).join(", "));
   const seen = [];
+  // Only what the stats can use is offered: with 5 Reach, Grasp, Build and Will (8 with the Stat Bonus) there's no Foci, Shroud, Icon or Affix button.
+  v = await view();
+  if (v.ctx.show.foci || v.ctx.show.shroud || v.ctx.show.icon || v.ctx.show.affix || !v.ctx.show.weapon || !v.ctx.show.armor) throw new Error("FAIL the Add buttons for what the stats can't use aren't hidden");
+  if (!/Not offered with these stats: a Foci needs 10 Reach or Grasp/.test(v.text) || /data-kind="foci"/.test(tpl(v.ctx))) throw new Error("FAIL the hidden kinds aren't named");
+  CharacterWizard.onAddItem.call(w, null, { dataset: { kind: "foci" } });
+  if (w.state.items.length !== 2) throw new Error("FAIL a Foci was added anyway");
+  log("hidden with these stats:", v.ctx.unusable.join("; "));
+  const saved = { ...w.state.stats };
+  change({ "stats.reach": 10, "stats.build": 10, "stats.will": 10 });          // for a look at each card (put back after)
   for (const k of ["foci", "shroud", "icon", "affix"]) {
     CharacterWizard.onAddItem.call(w, null, { dataset: { kind: k } });
     const v2 = await view(), it = v2.ctx.items[2];
@@ -110,6 +120,17 @@ log("can add another armor?", v.ctx.canAddArmor, "| slots left:", v.ctx.slotsLef
     CharacterWizard.onRemoveItem.call(w, null, { dataset: { index: "2" } });
   }
   log("magic/mental:", seen.join(" | "));
+  // A Lesser potion for an item pick, as many as there are picks: they stack into one item per potion.
+  const keepItems = w.state.items; w.state.items = [];
+  CharacterWizard.onAddItem.call(w, null, { dataset: { kind: "potion" } }); CharacterWizard.onAddItem.call(w, null, { dataset: { kind: "potion" } });
+  v = await view();
+  const pots = v.ctx.items.filter(i => i.potionSlot);
+  if (pots.length !== 2 || Object.keys(pots[0].potionChoices).join() !== "healthLesser,energyLesser" || !/data-kind="potion"/.test(tpl(v.ctx))) throw new Error("FAIL the potion picks");
+  const made = startingItems(w.state.items, creationRules());
+  const pItem = made.find(i => i.system?.use === "potion");
+  if (pItem?.system.quantity !== 2 || pItem.system.potion !== "healthLesser") throw new Error(`FAIL two Lesser Health potions aren't one stack of 2 (${pItem?.system.quantity})`);
+  log("potions:", pots.map(p => p.name).join(", "), "→", `${pItem.name} ×${pItem.system.quantity}`);
+  w.state.items = keepItems; w.state.stats = saved;
   v = await view(); }
 CharacterWizard.onNext.call(w);
 console.log("== Step 6: Culture (last before the Notes)");

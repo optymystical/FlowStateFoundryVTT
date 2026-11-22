@@ -134,7 +134,7 @@ console.log("== Named items in the character wizard");
   ok(allowed["named.longbow"] && allowed["named.vest"] && !allowed["named.plate"] && !allowed["named.rope"], "Named items within the rarity limit can be picked (not Rare plate, not a Misc item)");
   const slots = [CR.newSlot("named", "uncommon"), { kind: "named", key: "named.vest" }];
   slots[0].key = "named.longbow";
-  const choice = { name: "Ash", stats: { ...CR.emptyStats(), str: 10 }, items: slots, trees: {} };
+  const choice = { name: "Ash", stats: { ...CR.emptyStats(), str: 10, con: 10 }, items: slots, trees: {} };
   ok(!CR.validate(choice, rules).some(e => /Item/.test(e)), "A pick of them is valid");
   ok(CR.validate({ ...choice, items: [...slots, { kind: "armor", weight: "light", material: "cloth" }] }, rules).some(e => /at most one armor/.test(e)), "A named armor counts toward the one armor");
   ok(CR.validate({ ...choice, items: [{ kind: "named", key: "named.plate" }] }, rules).some(e => /above the Uncommon limit/.test(e)), "…and one above the limit is refused");
@@ -155,7 +155,7 @@ console.log("== Starting Icons and the rarity limit");
   ok(ok2r.aegis && ok2r.prism && !ok2r.anchor && !ok2r.premonition && !ok2r.echo, "Up to Uncommon: Aegis and Prism can be picked, not Rare Anchor or Very Rare Premonition and Echo");
   ok(Object.keys(CR.allowedForms("veryRare")).length === 14, "…all 14 when the limit is Very Rare");
   ok(CR.newSlot("icon", "common").iconForm === "aegis" && CR.normalizeSlot({ kind: "icon", iconForm: "echo" }, "uncommon").iconForm === "aegis", "A new or out-of-limit Icon slot falls back to an allowed Form");
-  const base = { name: "Ash", stats: CR.emptyStats(), trees: {} }, rules = { ...CR.DEFAULT_RULES, maxRarity: "uncommon" };
+  const base = { name: "Ash", stats: { ...CR.emptyStats(), will: 10 }, trees: {} }, rules = { ...CR.DEFAULT_RULES, maxRarity: "uncommon" };
   ok(CR.validate({ ...base, items: [{ kind: "icon", iconForm: "premonition" }] }, rules).some(e => /Premonition is above the Uncommon limit/.test(e))
     && !CR.validate({ ...base, items: [{ kind: "icon", iconForm: "veil" }] }, rules).some(e => /Item/.test(e)), "The GM's check refuses a Very Rare Form and accepts a Common one"); }
 

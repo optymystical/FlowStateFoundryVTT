@@ -116,7 +116,7 @@ export class TutorialWizard extends CharacterWizard {
     return new this().render(true);
   }
 
-  /** Which popups have shown: step ids, "welcome", "gland", "choices:<background>", "statsArchetype". */
+  /** Which popups have shown: step ids, "welcome", "gland", "choices:<background>", "archetype". */
   tut = { seen: {}, archSet: false };
   #queue = Promise.resolve();
 
@@ -221,12 +221,11 @@ export class TutorialWizard extends CharacterWizard {
       }
     }
     if (step === "culture") await show("culture", POPUPS.culture({ ancestry: f.anc?.name ?? "", background: f.pkg?.name ?? "" }));
-    if (step === "stats") {
-      const statLabels = Object.fromEntries(Object.entries(STATS).map(([k, v]) => [k, v.label]));
-      await show("stats", POPUPS.stats({ points: f.rules.statPoints, statLabels }));
-      await show("statsArchetype", POPUPS.statsArchetype({ preset: presetArchetypes(f.free.trees), statLabels }));
-    }
+    const statLabels = Object.fromEntries(Object.entries(STATS).map(([k, v]) => [k, v.label]));
+    // Skill Trees come before Stats: the Archetype is chosen with the trees, and the Stats step suggests that Archetype's stats.
+    if (step === "stats") await show("stats", POPUPS.stats({ points: f.rules.statPoints, statLabels, lean: presetArchetypes({ ...f.free.trees, ...f.st.trees }) }));
     if (step === "skills") {
+      await show("archetype", POPUPS.archetype({ preset: presetArchetypes(f.free.trees), statLabels }));
       const s = suggestedArchetype({ stats: f.st.stats, freeTrees: f.free.trees });
       const free = Object.entries(f.free.trees).filter(([, t]) => t > 0).map(([id, t]) => `[[tree:${id}|${esc(skills.treeById(id)?.name ?? id)}]] ${t}`);
       await show("skills", POPUPS.skills({ free, sp: f.pv.skillPoints - skills.spentPoints(f.st.trees, f.free.trees), archetype: s.id, why: s.why }));
@@ -255,7 +254,7 @@ export class TutorialWizard extends CharacterWizard {
   /** The current step's explanation, again. */
   static onTutorialAgain() {
     const step = this.steps[this.state.step]?.id;
-    for (const k of Object.keys(this.tut.seen)) if (k === step || (step === "stats" && k === "statsArchetype") || (step === "background" && k.startsWith("choices:"))) delete this.tut.seen[k];
+    for (const k of Object.keys(this.tut.seen)) if (k === step || (step === "skills" && k === "archetype") || (step === "background" && k.startsWith("choices:"))) delete this.tut.seen[k];
     this.#queue = this.#queue.then(() => this.coach()).catch(err => console.error("flowstate | tutorial", err));
   }
 

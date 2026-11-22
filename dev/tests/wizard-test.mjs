@@ -73,16 +73,7 @@ CharacterWizard.onPickBackground.call(w, null, { dataset: { id: "recruit" } });
     log("focus picked on the card:", withFocus.name, "→", f0);
   } }
 CharacterWizard.onNext.call(w);
-console.log("== Step 3: Culture");
-v = await view(); log("Homelands:", v.ctx.homelands.map(h => h.name).join(", ")); log("Circles:", v.ctx.circles.map(c => c.name).join(", "));
-change({ "abc.homeland": "dwarf.iron-republic", "abc.circle": "recruit.barracks-raised" });
-CharacterWizard.onNext.call(w);
-console.log("== Step 4: stats (spend 40 of 45)");
-change({ "stats.str": 15, "stats.dex": 5, "stats.con": 10, "stats.will": 5, "stats.build": 5 });
-v = await view(); log(v.text.match(/\d+ of 45 stat points left[^.]*\./)[0]); log(v.text.slice(v.text.indexOf("HP "), v.text.indexOf("HP ") + 110));
-change({ "stats.dex": -4 }); log("negative Dex clamps to", w.state.stats.dex); change({ "stats.dex": 5 });
-CharacterWizard.onNext.call(w);
-console.log("== Step 5: skill trees (15 SP; the Background's tiers are free)");
+console.log("== Step 3: skill trees (15 SP; the Background's tiers are free)");
 v = await view(); log(`${v.ctx.remainingSP} of ${v.ctx.skillPoints} SP left; groups: ${v.ctx.archetypes.map(a => a.label).slice(0, 3).join(", ")}...`);
 log("ancestry rows:", v.ctx.treeRows.map(r => `${r.name} ${r.tier}`).join(", "));
 CharacterWizard.onTreeUp.call(w, null, { dataset: { tree: "ancestry-wusonian" } });
@@ -92,7 +83,12 @@ CharacterWizard.onTreeDown.call(w, null, { dataset: { tree: "martial-heavy-armor
 CharacterWizard.onTreeUp.call(w, null, { dataset: { tree: "martial-heavy-armor" } });
 v = await view(); log(`Heavy Armor to 3 costs 3: ${v.ctx.remainingSP} SP left`);
 CharacterWizard.onNext.call(w);
-console.log("== Step 4: equipment");
+console.log("== Step 4: stats (spend 40 of 45)");
+change({ "stats.str": 15, "stats.dex": 5, "stats.con": 10, "stats.will": 5, "stats.build": 5 });
+v = await view(); log(v.text.match(/\d+ of 45 stat points left[^.]*\./)[0]); log(v.text.slice(v.text.indexOf("HP "), v.text.indexOf("HP ") + 110));
+change({ "stats.dex": -4 }); log("negative Dex clamps to", w.state.stats.dex); change({ "stats.dex": 5 });
+CharacterWizard.onNext.call(w);
+console.log("== Step 5: equipment");
 CharacterWizard.onAddItem.call(w, null, { dataset: { kind: "weapon" } });
 CharacterWizard.onAddItem.call(w, null, { dataset: { kind: "armor" } });
 change({ "items.0.type": "bladed", "items.0.weight": "heavy" });   // hardwood isn't heavy → auto-fixes to iron
@@ -115,6 +111,10 @@ log("can add another armor?", v.ctx.canAddArmor, "| slots left:", v.ctx.slotsLef
   }
   log("magic/mental:", seen.join(" | "));
   v = await view(); }
+CharacterWizard.onNext.call(w);
+console.log("== Step 6: Culture (last before the Notes)");
+v = await view(); log("Homelands:", v.ctx.homelands.map(h => h.name).join(", ")); log("Circles:", v.ctx.circles.map(c => c.name).join(", "));
+change({ "abc.homeland": "dwarf.iron-republic", "abc.circle": "recruit.barracks-raised" });
 CharacterWizard.onNext.call(w);
 console.log("== Step 7: Notes"); change({ name: "Kara Voss", img: "", "details.age": "22", "details.backstory": "Ran away from the arms-works." });
 v = await view(); log("errors:", v.ctx.errors.length ? v.ctx.errors : "none", "| Create enabled:", v.ctx.ready);

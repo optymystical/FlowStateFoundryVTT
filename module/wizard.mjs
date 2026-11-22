@@ -14,16 +14,19 @@ import { esc, DialogV2 } from "./html.mjs";
 
 const { HandlebarsApplicationMixin, ApplicationV2 } = foundry.applications.api;
 
-// Flow State - ABCs: Ancestry, then Background, then Culture; then stats, the remaining Skill Points, equipment, and the notes that finish it.
+// Ancestry, then Background, then the Skill Trees its free points start (the user's order, from play), stats, equipment, then Culture (roleplay, so it
+// comes last, once the character is built) and the notes that finish it.
 const STEPS = [
   { id: "ancestry", label: "Ancestry" },
   { id: "background", label: "Background" },
-  { id: "culture", label: "Culture" },
-  { id: "stats", label: "Stats" },
   { id: "skills", label: "Skill Trees" },
+  { id: "stats", label: "Stats" },
   { id: "equipment", label: "Equipment" },
+  { id: "culture", label: "Culture" },
   { id: "notes", label: "Notes" }
 ];
+/** Editing an existing character's ABCs: only its Ancestry, Background and Culture. */
+const ABC_STEPS = ["ancestry", "background", "culture"];
 const blankAbc = () => ({ ancestry: "", wasteling: false, background: "", focus: "", picks: {}, alloc: {}, homeland: "", circle: "", element: "", element2: "" });
 
 /** World creation rules from settings. */
@@ -95,7 +98,7 @@ export class CharacterWizard extends HandlebarsApplicationMixin(ApplicationV2) {
     return app.render(true);
   }
   editActor = null;
-  get steps() { return this.editActor ? STEPS.slice(0, 3) : STEPS; }
+  get steps() { return this.editActor ? STEPS.filter(s => ABC_STEPS.includes(s.id)) : STEPS; }
 
   state = { step: 0, name: "", img: creation.DEFAULT_IMG, stats: creation.emptyStats(), items: [], trees: {}, freeTrees: {}, skillArch: "ancestry", openTree: null, abc: blankAbc(), details: {} };
 

@@ -46,7 +46,7 @@ export const POPUPS = {
 
   background: c => ({ title: "Step 2: Background", html: [
     p(`Your <strong>[[entry:ancestry-abc-rules:background|Background]]</strong> is how you were raised and what you did before the story began. The list shows the Backgrounds open to ${esc(c.ancestry)}.`),
-    p("Each Background gives you <strong>15 free points</strong> of skill trees to start with. They're free: they don't come out of the Skill Points you'll spend later. The buttons on each card show those trees; click one to read it."),
+    p("Each Background gives you <strong>15 free points</strong> of skill trees to start with. They're free: they don't come out of the Skill Points you'll spend in the next step. The buttons on each card show those trees; click one to read it."),
     tip("Some Backgrounds hand you an <strong>[[doc:rules/ch3-archetypes/what-are-the-archetypes|Archetype]]</strong> ([[archetype:martial|Martial]], [[archetype:magic|Magic]] or [[archetype:mental|Mental]]) through its Theory tree: Recruit leans Martial, Apprentice Mage leans Magic, Novice leans Mental. If you already know which kind of character you want to play, pick a Background that gives you that one."),
     p("Like before, picking one hides the others; click it again (or <strong>Change</strong>) to see the whole list.")
   ].join("") }),
@@ -56,7 +56,7 @@ export const POPUPS = {
     p("Click the circle beside a tree to pick it (click it again to unpick). Click a tree's name to read it before you choose. You'll be able to hit Next once every row has a pick.")
   ].join("") }),
 
-  culture: c => ({ title: "Step 3: Culture", html: [
+  culture: c => ({ title: "Step 6: Culture", html: [
     p("Your <strong>[[entry:ancestry-abc-rules:culture|Culture]]</strong> is where you come from and who you grew up with. It's made of two picks:"),
     ul([`<strong>Homeland:</strong> the people and place you come from. You can pick one of ${esc(c.ancestry)}'s Homelands or a Shared one anyone can have.`,
       `<strong>Circle:</strong> the group you came up in through your Background. You can pick one of ${esc(c.background)}'s Circles or a Shared one.`]),
@@ -66,24 +66,25 @@ export const POPUPS = {
 
   stats: c => ({ title: "Step 4: Stats", html: [
     p(`You have <strong>${c.points}</strong> stat points to place. There are nine stats, three for each <strong>[[doc:rules/ch3-archetypes/what-are-the-archetypes|Archetype]]</strong>, the three ways to play:`),
+    c.lean?.length ? p(`Your skill trees are in <strong>${list(c.lean.map(id => ARCHETYPES[id].label))}</strong>, so put most of your points into ${list(c.lean.flatMap(id => ARCHETYPES[id].stats).map(k => `<strong>${esc(c.statLabels[k])}</strong>`))}.`) : "",
     ...Object.values(ARCHETYPES).map(a => `<h4 class="fs-tut-head">[[archetype:${a.id}|${a.label}]]: ${a.blurb}</h4>${ul(a.stats.map(k => `<strong>[[stat:${k}|${esc(c.statLabels[k])}]]:</strong> ${STAT_TEXT[k]}`))}`),
     p("Some things to know:"),
     ul(["Your <strong>Health</strong> comes from Constitution, Willpower and Build together (drop below half of it, your [[entry:generic-endurance:pain-threshold|Pain Threshold]], and you fall unconscious), whichever Archetype you play.",
       "A weapon rolls one die for every full 10 points of its stat, so under 10 it rolls none. Foci, Shrouds and Icons also get stronger as their stat goes up.",
-      `Every stat also gets a free bonus as you earn Skill Points (1 for every 5), so none of them is ever really zero.`])
+      `Every stat also gets a free bonus as you earn Skill Points (1 for every 5), so none of them is ever really zero.`]),
+    tip("A simple start: most of your points into your main attacking stat, the rest into that Archetype's defensive stat. Points you don't place are banked for later.")
   ].join("") }),
-  statsArchetype: c => ({ title: "Which Archetype?", html: [
+  archetype: c => ({ title: "Which Archetype?", html: [
     ...(c.preset.length
-      ? [p(`Your Background already started you in <strong>${list(c.preset.map(id => ARCHETYPES[id].label))}</strong>. To keep things simple, we suggest you play that: put your points into ${list(c.preset.flatMap(id => ARCHETYPES[id].stats).map(k => `<strong>${esc(c.statLabels[k])}</strong>`))}.`)]
-      : [p("Your Background didn't pick an Archetype for you, so it's your choice: Martial, Magic or Mental.")]),
+      ? [p(`Your Background already started you in <strong>${list(c.preset.map(id => ARCHETYPES[id].label))}</strong>. To keep things simple, we suggest you play that: grow its trees here, and in the next step put your points into ${list(c.preset.flatMap(id => ARCHETYPES[id].stats).map(k => `<strong>${esc(c.statLabels[k])}</strong>`))}.`)]
+      : [p("Your Background didn't pick an Archetype for you, so it's your choice: Martial, Magic or Mental. You choose one here by starting its <strong>Theory</strong> tree; in the next step you'll put your stat points into its stats.")]),
     p("For your first character, <strong>stick to one Archetype</strong>. Every Archetype can play any role (dealing damage, protecting others, helping, hindering), and one is plenty to learn."),
     ul(["<strong>Martial:</strong> Strength for heavy weapons, or Dexterity for light ones, plus Constitution for armor.",
       "<strong>Magic:</strong> Reach (Channeler) or Grasp (Igniter) to cast, or both for a Multi Foci, plus Build for a Shroud.",
-      "<strong>Mental:</strong> Ponderance for Dreams or Snappence for Nightmares, plus Willpower for your Icon's Ward."]),
-    tip("A simple start: most of your points into your main attacking stat, the rest into that Archetype's defensive stat. Points you don't place are banked for later.")
+      "<strong>Mental:</strong> Ponderance for Dreams or Snappence for Nightmares, plus Willpower for your Icon's Ward."])
   ].join("") }),
 
-  skills: c => ({ title: "Step 5: Skill Trees", html: [
+  skills: c => ({ title: "Step 3: Skill Trees", html: [
     p("<strong>[[doc:rules/ch4-skill-trees-groups/what-is-a-skill-tree|Skill trees]]</strong> are where your abilities come from. Each tree has five tiers; each tier unlocks something new, and you need the tier before it first. A tier costs its number in Skill Points: Tier 1 costs 1, Tier 2 costs 2, and so on (15 for all five)."),
     c.free.length ? p(`Your Background already gave you these, for free: ${list(c.free.map(f => `<strong>${f}</strong>`))}.`) : "",
     p(`Now you have <strong>${c.sp}</strong> Skill Points of your own to spend on anything you like. Points you don't spend are banked for later.`),
@@ -95,7 +96,7 @@ export const POPUPS = {
     tip("Click a tree's name to read its tiers before you buy them. The <strong>Archetype or Group</strong> box at the top switches between lists: your Ancestry's trees, the three Archetypes, and the Generic Groups (Perception, Stealth, Persuasion...) anyone can learn.")
   ].join("") }),
 
-  equipment: c => ({ title: "Step 6: Equipment", html: [
+  equipment: c => ({ title: "Step 5: Equipment", html: [
     p(`You can start with up to <strong>${c.items}</strong> items, ${esc(c.rarity)} or lower. Each card shows what the item does: its numbers, what its material or type adds, and book icons that open it in the Codex.`),
     c.lines.length ? `<h4 class="fs-tut-head">What fits your character</h4>${ul(c.lines)}` : p("Pick what sounds fun: a weapon, armor, or your Archetype's gear."),
     tip("The <strong>★</strong> marks the add buttons and the choices in each box that fit what you picked. They're only suggestions."),

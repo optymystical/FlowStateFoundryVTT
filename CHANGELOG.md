@@ -2,6 +2,8 @@
 
 Newest first. Short notes; the rules as implemented are in `dev/AUTOMATION.md`.
 
+**0.103.3:** The New Character wizard's steps are reordered (from play): Ancestry, Background, Skill Trees, Stats, Equipment, Culture, Notes. The tutorial follows: "Which Archetype?" now comes with the Skill Trees, and the Stats step suggests the stats of the Archetype your trees are in. The GM's change of an existing character's ABCs still runs Ancestry, Background and Culture.
+
 **0.103.2:** Living Metal Arm (Sworan): reshaping it into an open hand (Unarmed) frees that hand, so the Sworan holds things and two-hands weapons like anyone; as a Weapon, Foci or Icon Form it takes the hand (one other thing, one-handed).
 
 **0.103.1:** Bestiary doc distances: Overgrowth (Growth T5) is a 10 ft aura; Quarry (Death T2) is lost while an ally of the Quarry is within 10 ft (and is tracked within 1,000 ft); Carrion Feast reaches 10 ft; a Split piece breaks away within 10 ft; Noonlight stops stealth in the Blazehart's bright light (its token's bright radius).

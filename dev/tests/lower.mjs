@@ -56,3 +56,12 @@ shown = ""; await actions.lowerTier(hero, "martial-bladed-weapons");
 ok(hero.system.trees["martial-bladed-weapons"] === 1 && !shown, "lowering a normal tree doesn't prompt");
 confirmed = true; await actions.lowerTier(hero, "martial-theory"); await actions.lowerTier(hero, "martial-theory");
 ok(hero.system.trees["martial-theory"] === 0 && hero.system.trees["martial-bladed-weapons"] === 0 && hero.system.trees["martial-strength-methods"] === 0, "down to 0 clears everything above");
+
+// Ancestry trees: tiers bought with Skill Points can be lowered (the user's ruling); the Background's free tiers can't.
+const kin = mkActor("Kin", { abc: { ancestry: "human" }, freeTrees: { "ancestry-commonkin": 1 } }, { "ancestry-commonkin": 3 });
+await actions.lowerTier(kin, "ancestry-commonkin");
+ok(kin.system.trees["ancestry-commonkin"] === 2, "an Ancestry tree's bought tier is lowered");
+await actions.lowerTier(kin, "ancestry-commonkin");
+ok(kin.system.trees["ancestry-commonkin"] === 1, "down to the free tier");
+await actions.lowerTier(kin, "ancestry-commonkin");
+ok(kin.system.trees["ancestry-commonkin"] === 1, "the Background's free tier stays");

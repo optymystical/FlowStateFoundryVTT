@@ -6529,8 +6529,7 @@ export async function lowerTier(actor, treeId) {
   const tree = skills.treeById(treeId);
   const current = skills.tierOf(actor.system.trees, treeId);
   if (!tree || current < 1) return;
-  // Ancestry trees are never lowered (they change only with the character's Background), and nothing goes below what the Background gave for free.
-  if (tree.archetype === "ancestry") return ui.notifications.warn(`Ancestry trees can't be lowered. Change ${actor.name}'s Background instead (the sheet's ABCs).`);
+  // Nothing goes below what the Background gave for free (Ancestry trees included); tiers bought with Skill Points can be removed in any tree.
   if (current <= skills.tierOf(actor.system.freeTrees ?? {}, treeId)) return ui.notifications.warn(`${tree.name} Tier ${current} comes free with ${actor.name}'s Background: change the Background instead.`);
   const next = current - 1;
   const update = { [`system.trees.${treeId}`]: next };

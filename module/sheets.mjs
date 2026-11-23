@@ -1218,7 +1218,7 @@ export class FlowStateActorSheet extends HandlebarsApplicationMixin(ActorSheetV2
             free: t.tier === 0, background: t.tier > 0 && t.tier <= freeTier,
             cost: t.tier, canUnlock: isNext && next?.ok && this.isEditable,
             reason: isNext ? next.reason : `Unlock Tier ${t.tier - 1} first.`,
-            canLower: game.user.isGM && owned && t.tier === current && t.tier > 0 && t.tier > freeTier && tree.archetype !== "ancestry",
+            canLower: game.user.isGM && owned && t.tier === current && t.tier > 0 && t.tier > freeTier,
             automated: AUTOMATED[tree.id]?.[t.tier] ?? "",
             automatedLabel: AUTOMATED[tree.id]?.[t.tier]?.startsWith("Passive") ? "Passive" : "Automated"
           };

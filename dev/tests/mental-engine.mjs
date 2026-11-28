@@ -171,6 +171,14 @@ ok2(hero.system.hp.value === 400 - (80 - 8 * wm) && hero.system.rp.value === 5 &
 answers = [null]; refresh(); hero.system.hp.value = 400;
 await actions.applyDamage(hero, 12, "physical", { silent: true });
 ok2(hero.system.hp.value === 388 && hero.system.rp.value === 6, "Declining spends nothing");
+// Innate (Willpower Arts T3) works for the Nightmare Wards too (the user's ruling): the first Ward each turn is free and Enhanced.
+{ const was = hero.system.trees["mental-willpower-arts"]; hero.system.trees["mental-willpower-arts"] = 3; hero.system.prepareDerivedData();
+  await hero.unsetFlag("flowstate", "innateTurn");
+  answers = [{}, {}, null]; refresh(); hero.system.hp.value = 400;
+  await actions.applyDamage(hero, 80, "physical", { silent: true });
+  const negated = hero.system.hp.value - (400 - 80);
+  ok2(hero.system.rp.value === 5 && hero.system.energy.value === 200 && negated >= 8 * wm + 4 * wm, `Innate: the first Nightmare Ward of the turn costs no RP and is Enhanced for free; the next costs 1 RP as usual (negated ${negated})`);
+  hero.system.trees["mental-willpower-arts"] = was; hero.system.prepareDerivedData(); await hero.unsetFlag("flowstate", "innateTurn"); }
 const grudgeI = mkIcon(hero, "Grudge", { form: "grudge", attuned: true }); await veil.update({ "system.attuned": false });
 answers = [{}, {}, {}, null]; refresh(); hero.system.hp.value = 400;
 await actions.applyDamage(hero, 200, "physical", { silent: true });

@@ -74,6 +74,8 @@ export async function onHit(ctx) {
   const stackBonus = (o.stacks ?? 0) + (ctx.result?.critStacks ?? 0);          // every Strengthened/Weakened stack scales the bolded numbers
   const dealt = sp.hold ? sp.holdRoll ?? 0 : 0;
   let stackAmount = 0, chain = null;
+  const ignitedAtHit = igniteTotal(target.system.conditions ?? {});          // Ignition goes by what they had as the Spell hits
+  let igniteGiven = 0;
   for (const e of profile.effects ?? []) {
     if (e.at !== "hit" && !sp.hold) continue;       // a held spell applies its usual effects with no damage dealt
     if (e.stack) {
@@ -84,7 +86,9 @@ export async function onHit(ctx) {
         else amount = fx.amountSpec(e.stack, dealt, power);
         amount = applyStacks(amount, stackBonus);
       }
+      if (e.stack.kind === "ignite" && m.ignition && !ignitedAtHit) amount *= fx.ignitionPlan(0).mult;          // Ignition: three times as many on a target with none
       const kind = fx.stainKindFor(e.stack.kind, m);
+      if (kind === "ignite") igniteGiven += amount;
       stackAmount = amount;
       const line = await giveStacks(target, kind, amount, { first: e.stack.where === "first" || !!sp.hold, caster: attacker });
       if (line) html.push(`<div class="fs-result">${line}</div>`);
@@ -125,6 +129,8 @@ export async function onHit(ctx) {
       description: `The next time they would restore Energy they restore ${amount} less and take that much cold damage.`, stack: true });
     html.push(`<div class="fs-notes">Freeze: the next time ${esc(target.name)} restores Energy, ${amount} less and ${amount} cold damage.</div>`);
   }
+  // Ignition on a target that was already burning, for a Spell whose Ignite lands here (a held Flame, Flame + Frost): the stacks trigger, then burn out.
+  if (m.ignition && ignitedAtHit > 0 && igniteGiven > 0 && (sp.hold || !profile.damage)) html.push(...await igniteTrigger(target));
   if (chain) html.push(chainRow(attacker, chain, sp.chain?.depth ?? 0));
   return { html: html.join(""), rolls, chain };
 }
@@ -184,6 +190,16 @@ async function trackStain(target, caster, amount) {
   await setActorFlag(target, "stainFrom", Object.entries(cur));
 }
 
+/** Ignition on a burning target: every Ignite stack triggers as heat damage, then they are gone (Searing Stain counts as Ignite, so it goes too). */
+async function igniteTrigger(target) {
+  const total = igniteTotal(target.system.conditions);
+  if (!(total > 0)) return [];
+  const out = [`<div class="fs-notes">Ignition: ${total} Ignite stacks trigger, then burn out.</div>`, await dealDamage(target, total, "heat")];
+  const clear = { "system.conditions.ignite": 0, ...((target.system.conditions?.searing ?? 0) > 0 ? { "system.conditions.searing": 0 } : {}) };
+  if (target.isOwner) await target.update(clear); else await requestGM("updateActor", { uuid: target.uuid, data: clear });
+  return out;
+}
+
 /**
  * Everything a Tier 2 spell does once its damage has landed.
  * ctx: { o, attacker, target, defense, outcome, dealt, type, profile, facts, baseTotal, setOutcomes }
@@ -204,6 +220,7 @@ export async function afterDamage(ctx) {
   };
   const ig = fx.ignitionPlan(ignitedBefore);
   const effects = profile.effects ?? [];
+  let igniteGiven = 0;
 
   // How many stacks the spell itself would apply (Force + Glob compares against this).
   const stainEffect = effects.find(e => e.stack && (e.stack.kind === "stain"));
@@ -217,6 +234,7 @@ export async function afterDamage(ctx) {
       if (e.stack.kind === "ignite" && m.ignition && ig.mult > 1) amount *= ig.mult;
       if (amount > 0) {
         const kind = fx.stainKindFor(e.stack.kind, m);
+        if (kind === "ignite") igniteGiven += amount;
         const line = await giveStacks(target, kind, amount, { outcome: e.stack.where === "target" ? { toHp: 1, armorLoss: 0 } : outcome, caster: attacker });
         if (line) html.push(`<div class="fs-result">${line}</div>`);
         if (kind === "stain" || kind === "solid") await trackStain(target, attacker, amount);
@@ -255,17 +273,14 @@ export async function afterDamage(ctx) {
   // Frostbite on a damaging spell whose own effects removed no Energy (Slam + Frost, a Stab + Frost that didn't crit): it removes its extra Energy by itself.
   if (m.frostbite && !frostbiteDone && !sp.hold) await frostbiteAlone({ attacker, target, m, power, stacks: st, html, rolls, chillDmgOpts: { shroudCtx: ctx.dmgOpts?.shroudCtx } });
 
-  // Ignition (Heat T2): a target that already had Ignite has it triggered once everything else is done, then loses all of its Ignite stacks
-  // (Searing Stain counts as Ignite, so it goes too).
-  if (m.ignition && ig.trigger) {
-    const total = igniteTotal(target.system.conditions);
-    if (total > 0) {
-      html.push(`<div class="fs-notes">Ignition: ${total} Ignite stacks trigger, then burn out.</div>`);
-      html.push(await dealDamage(target, total, "heat"));
-      const clear = { "system.conditions.ignite": 0, ...((target.system.conditions?.searing ?? 0) > 0 ? { "system.conditions.searing": 0 } : {}) };
-      if (target.isOwner) await target.update(clear); else await requestGM("updateActor", { uuid: target.uuid, data: clear });
-    }
+  // Ignition (Heat T2) on a target with no Ignite, when this cast applied none of its own (a Slam + Flame, a Stab + Flame that didn't crit): it applies
+  // Ignite equal to double the damage dealt instead.
+  if (m.ignition && !ig.trigger && !igniteGiven && dealt > 0 && !effects.some(e => e.at === "hit" && e.stack?.kind === "ignite")) {
+    const line = await giveStacks(target, "ignite", 2 * dealt, { outcome, caster: attacker });
+    if (line) html.push(`<div class="fs-result">Ignition (the Spell applies no Ignite of its own: double the damage dealt): ${line}</div>`);
   }
+  // Ignition on a target that already had Ignite: it is triggered once everything else is done, then they lose all of their Ignite stacks.
+  if (m.ignition && ig.trigger) html.push(...await igniteTrigger(target));
   // Catalyst (Acid T5): the Stains you applied to them deal their damage now.
   if (m.catalyst) {
     const mine = Math.min(stainsFrom(target)[attacker.uuid] ?? 0, stainTotal(target.system.conditions));

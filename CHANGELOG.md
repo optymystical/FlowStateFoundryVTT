@@ -2,6 +2,8 @@
 
 Newest first. Short notes; the rules as implemented are in `dev/AUTOMATION.md`.
 
+**0.106.0:** Rulings from the audit. A Melee or Ranged Manifest has one target (Enhanced Riptide two; an Area for more). Innate and Innate Mastery work for the Nightmare Wards too: the first Ward of each turn costs no RP and is Enhanced. Quickload on a Mark shot, Riposte, Blade Flurry or Palisade spends that attack's RP. Uproot and Crush are normal Force. Ignition applies double the damage dealt as Ignite when the Spell applies none of its own (and works on a held Flame and Flame + Frost). Guard and Bloodbond use up to one stack per instance of damage. Enhanced Vigil's recovery succeeds on its own.
+
 **0.105.0:** Code audit: a full review of the code, with about a hundred fixes (the list is in `dev/AUTOMATION.md`, "Code audit"). The ones you'd notice in play: end-of-turn effects are judged by the turn that ended (Overexert's debt, Pace Yourself, Delta, Overclock, Red Tide, Pinned and others ended or paid out wrongly); Crunch's Controlled and Wild Swing give both effects; Summons no longer fall unconscious at their first damage; Delayed spells fire on anyone's turn; Cook, Electrify, Force + Flame and Catalyst count properly in a real world; players can trade at shops; initiative ties settle when a player rolls; Echo lasts to your next turn; saving the sheet no longer writes a raised Lift or sense back; Palisade triggers at the strike's real range. The GM relay now checks the requests that carried a player's data. Cleanup: dead code and CSS removed, the Combo list generator fixed, the bolded Mental numbers regenerated (Toll, Grind, Stasis).
 
 **0.104.1:** The GM can lower Ancestry tree tiers bought with Skill Points (only the Background's free tiers stay locked).

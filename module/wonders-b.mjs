@@ -583,9 +583,11 @@ export async function adjust({ attacker, target, amount, type, o = null, crit = 
     const ans = await askFor(a, { react: "dampen", title: `${a.name}: Dampen`, ok: "Dampen", html: `<p>${esc(target.name)} is about to take <strong>${n}</strong> ${esc(type)} damage. Reduce it by <strong>${tn.mult}d10</strong>?</p>` });
     if (ans && (!again || await impulseHook.use(a, "Dampen"))) { await markUsed(a, "dampen"); n += await dealDice(await mantraHook.offer(a, tn.mult, "Dampen"), 10, "Dampen", notes, -1); }
   }
+  const guardAsked = new Set(), bondAsked = new Set();          // "consume up to one stack": each caster is asked once per instance of damage
   for (const e of fx(target, "guard")) {
     const d = dataOf(e), caster = fromU(d.caster);
-    if (!caster || n <= 0 || caster.uuid === target.uuid) continue;
+    if (!caster || n <= 0 || caster.uuid === target.uuid || guardAsked.has(caster.uuid)) continue;
+    guardAsked.add(caster.uuid);
     const cap = bold(d.bstacks, 15 * d.power);
     const ans = await askFor(caster, { react: "guard", title: `${caster.name}: Guard`, ok: "Redirect", html: `<p>${esc(target.name)} is about to take <strong>${n}</strong> ${esc(type)} damage. Consume a Guard stack to redirect up to <strong>${cap}</strong> of it to yourself${d.enhanced ? " (you take it at the start of your next turn)" : ""}?</p>` });
     if (!ans) continue;
@@ -599,12 +601,13 @@ export async function adjust({ attacker, target, amount, type, o = null, crit = 
   // Bloodbond (War T5): the one dealing damage carries a Bloodbond: duplicate part of it onto someone else.
   if (attacker) for (const e of fx(attacker, "bloodbond")) {
     const d = dataOf(e), caster = fromU(d.caster);
-    if (!caster || n <= 0) continue;
+    if (!caster || n <= 0 || bondAsked.has(caster.uuid)) continue;
     const cap = bold(d.bstacks, 10 * d.power), take = Math.min(cap, n);
     const reach = d.range === "melee" ? caster.system.derived?.size?.melee ?? 5 : 100;
     const ct = attackerToken(caster);
     const cands = (globalThis.canvas?.tokens?.placeables ?? []).filter(t => t.actor && !notCreature(t.actor) && t.actor.uuid !== target.uuid && t.actor.uuid !== caster.uuid && (!ct || tokenDistance(ct, t) <= reach)).map(t => t.actor);
     if (!cands.length) continue;
+    bondAsked.add(caster.uuid);
     const ans = await askFor(caster, { react: "bloodbond", title: `${caster.name}: Bloodbond`, ok: "Duplicate", html: `<p>${esc(attacker.name)} deals <strong>${n}</strong> ${esc(type)} damage while Bloodbonded. Duplicate up to <strong>${take}</strong> of it onto another target (a new attack roll)?</p><div class="fs-field"><label>Onto</label><select name="who">${cands.map(a => `<option value="${a.uuid}">${esc(a.name)}</option>`).join("")}</select></div>` });
     if (!ans?.who) continue;
     const victim = cands.find(a => a.uuid === ans.who);

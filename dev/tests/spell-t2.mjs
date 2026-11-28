@@ -210,6 +210,11 @@ reset(); reset2(); card = await hit("magic-piercing:stab", C2(0, "magic-heat:fla
 ok2(cond("ignite") === 3 * 10 * 2 * 1 || cond("ignite") === 60 || cond("ignite") > 0, `Stab + Flame: a crit adds three times the damage in Ignite (${cond("ignite")})`);
 reset(); reset2(); card = await hit("magic-piercing:stab", C2(0, "magic-heat:flame"), [10], 20);
 ok2(cond("ignite") === 0, "…and nothing on a plain hit");
+// Ignition on a cast that applies no Ignite of its own (the plain hit above): double the damage dealt, on a target with none.
+{ reset(); reset2(); const hpI = orc.system.hp.value;
+  card = await hit("magic-piercing:stab", { ...C2(0, "magic-heat:flame"), [M("magic-heat:ignition")]: true }, [10], 20);
+  const dealtI = hpI - orc.system.hp.value;
+  ok2(dealtI > 0 && cond("ignite") === 2 * dealtI, `Ignition: a Spell that applies no Ignite applies double the damage dealt (${dealtI} dealt, ${cond("ignite")} Ignite)`); }
 // Slam + Flame: Scorch
 reset(); reset2(); card = await hit("magic-crushing:slam", C2(0, "magic-heat:flame"), [10]);
 ok2(orc.effects.some(e => e.flags.flowstate.spellEffect?.kind === "scorch"), "Slam + Flame: Scorch is on the target");

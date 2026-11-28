@@ -279,7 +279,7 @@ export async function anyHit({ attacker, target, result, o, hitKey = null }) {
   }
   if (g.uproot) {
     const by = fromU(g.uproot.by) ?? attacker;
-    const f = await forceRoll({ stacks: g.uproot.bs, target, attacker: by }, 12 * g.uproot.p * g.uproot.n, 8, "Uproot");
+    const f = await forceRoll({ stacks: g.uproot.bs, target, attacker: by }, 12 * g.uproot.p * g.uproot.n, 8, "Uproot", false, { normal: true });          // normal Force, like Gust (the user's ruling)
     await post(by, { title: `${esc(by.name)} — Uproot`, rolls: [f.r], body: `<div class="fs-result"><i class="fa-solid fa-seedling"></i> ${f.html}</div>${f.push ? knockbackRow(by.uuid, f.feet, "Uproot") : ""}`, flags: f.push ? { flowstate: { knockback: f.push } } : {} });
   }
 }
@@ -377,7 +377,7 @@ const EFFECTS = {
     return `Grind: <strong>${n}</strong> physical damage (${P * m}d12 = ${r.total}).${damageOutcomeHTML(t, n, "physical", outcome)}`;
   },
   async crush(t, caster, P, bs, m, rolls) {
-    const f = await forceRoll({ stacks: bs, target: t, attacker: caster }, 12 * P * m, 8, "Crush (downward)");
+    const f = await forceRoll({ stacks: bs, target: t, attacker: caster }, 12 * P * m, 8, "Crush (downward)", false, { normal: true });
     rolls.push(f.r);
     return `${f.html}${f.feet > 0 ? await slamDown(t, f.feet) : ""}`;
   }

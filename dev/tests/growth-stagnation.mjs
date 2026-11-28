@@ -137,8 +137,9 @@ target(orc); seq = [20]; refresh(); await actions.performAttack(ally, strike);
 const go = lastAtk().flags.flowstate.attack.opts.growth;
 ok2(!/Growth stack/.test(asked) && go?.uproot && go.pierce, "The next attack takes up the armed options without asking");
 seq = [12]; await actions.defend(lastAtk(), 0, "dodge");
-const up = messages.filter(m => m.flags?.flowstate?.knockback && /Uproot/.test(m.content)).at(-1);
-ok2(up && up.flags.flowstate.knockback.attacker === hero.uuid, "Uproot: on a hit, Force on the target, its direction the Cultivator's to choose");
+// Normal Force (the user's ruling, 27 Nov 2026): half the target's max HP comes off before it turns into feet, so a sturdy target isn't moved.
+const up = messages.filter(m => /Uproot: \d+d8/.test(m.content)).at(-1);
+ok2(up && /up to <strong>0 ft/.test(up.content) && !up.flags?.flowstate?.knockback, "Uproot: on a hit, normal Force on the target (half its max HP comes off first: this one stays put)");
 seq = [5]; await actions.rollExchangeDamage(messages.filter(m => m.flags?.flowstate?.defense).at(-1));
 ok2(/Pierce \(Growth\): ignores up to 30 more Limit/.test(text(messages.at(-1))) || /Pierce 30/.test(text(messages.at(-1))), `Pierce: the attack ignores ${10 * P_G} more Limit`);
 

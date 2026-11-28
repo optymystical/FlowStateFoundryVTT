@@ -2800,7 +2800,9 @@ export async function delta(actor, key) {
  */
 async function quickload(actor, item, pepperOk = false, followup = null) {
   const p = item.system.profile;
-  const paid = followup ? "the follow-up" : `${p.ap} AP`;
+  // "Forgo that attack, still using the resources needed for it": a free follow-up costs nothing, an RP one (a Mark shot, a Riposte, Blade Flurry, Palisade) its RP.
+  const rpCost = followup?.riposte || ["flurry", "mark", "palisade"].includes(followup?.kind) ? p.ap : 0;
+  const paid = rpCost ? `${rpCost} RP` : followup ? "the follow-up" : `${p.ap} AP`;
   const speed = ab.rapid(actor, item, 5);
   const cost = ab.RAPID_COST.speedloader(item);
   // Only Quickload on offer: no question. Otherwise the last pick is the default button.
@@ -2808,7 +2810,7 @@ async function quickload(actor, item, pepperOk = false, followup = null) {
   const choice = !pepperOk && !speed ? "quick" : await DialogV2().wait({
     window: { title: `${item.name} is empty` },
     content: `<p><strong>${esc(item.name)}</strong> is out of ammo.</p>
-      <p class="hint">Quickload: ${followup ? "forgo this free follow-up" : `spend the attack's ${p.ap} AP`} to reload instantly (no attack)${pepperOk ? ", or replace one Pepper shot with the reload and fire the rest (one less Disadvantage)" : ""}.${speed ? ` Speedloader: ${cost} Energy to reload and fire as normal (a Pepper attack has one less Disadvantage).` : ""}</p>`,
+      <p class="hint">Quickload: ${rpCost ? `spend this attack's ${rpCost} RP` : followup ? "forgo this free follow-up" : `spend the attack's ${p.ap} AP`} to reload instantly (no attack)${pepperOk ? ", or replace one Pepper shot with the reload and fire the rest (one less Disadvantage)" : ""}.${speed ? ` Speedloader: ${cost} Energy to reload and fire as normal (a Pepper attack has one less Disadvantage).` : ""}</p>`,
     buttons: [
       { action: "quick", label: `Quickload (${paid})`, icon: "fa-solid fa-rotate", default: !last || last === "quick" || (last === "pepper" && !pepperOk) || (last === "speed" && !speed) },
       ...(pepperOk ? [{ action: "pepper", label: "Quickload as a Pepper shot", icon: "fa-solid fa-arrows-rotate", default: last === "pepper" }] : []),
@@ -2819,7 +2821,8 @@ async function quickload(actor, item, pepperOk = false, followup = null) {
   });
   if (choice && choice !== "cancel" && (pepperOk || speed)) await rememberValues(actor, `ql:${item.id}`, { choice });
   if (choice === "quick") {
-    if (!followup && !(await spendAP(actor, p.ap, `Quickload with ${item.name}`))) return null;
+    if (rpCost) { if (!(await spendPoints(actor, "rp", rpCost, `Quickload with ${item.name}`))) return null; }
+    else if (!followup && !(await spendAP(actor, p.ap, `Quickload with ${item.name}`))) return null;
     await loadWeapon(actor, item);
     await post(actor, { title: `${esc(actor.name)} — Quickload`, body: `<div class="fs-result">${esc(item.name)} is reloaded (${paid}, no attack).</div>`,
       flags: followup?.source ? { flowstate: { followupOf: followup.source } } : {} });

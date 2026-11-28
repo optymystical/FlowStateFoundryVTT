@@ -328,6 +328,12 @@ export async function manifest(actor, preset = null, { free = false, wobs = null
   const forcedTokens = forced ? [attackerToken(forced)].filter(Boolean) : null;
   let targets = forced ? [forced] : [...(game.user?.targets ?? [])].map(t => t.actor).filter(a => a && !notCreature(a));
   let area = null;
+  // Melee and Ranged have one target; several are an Area's. Enhanced Riptide names a second creature (the user's ruling, 27 Nov 2026).
+  const most = plan.enhance && plan.mode.id.endsWith(":riptide") ? 2 : 1;
+  if (plan.range !== "area" && targets.length > most) {
+    ui.notifications.info(`${plan.mode.name} (${plan.range === "melee" ? "Melee" : "Ranged"}) has ${most === 1 ? "a single target" : "two targets"}: using ${targets.slice(0, most).map(a => a.name).join(" and ")}.`);
+    targets = targets.slice(0, most);
+  }
   // Channel (Esoteric Arts T2): the Manifest is made from your Omen's position.
   const from = plan.choices?.channel ? esoteric.channelFrom(actor, plan.choices.channel) : null;
   if (plan.range === "melee" && targets.length && !checkRange(actor, reach, `${plan.mode.name} (Melee)`, forcedTokens, from)) return null;
@@ -461,10 +467,13 @@ export async function activateWard(actor) {
   const targets = area ? area.actors : [ally ?? actor];
   const areaWeak = area && targets.length > 2 ? -1 : 0;          // an Area Ward that hits more than two targets is Weakened, like any Area Manifest
   const adv = wardFx.net + (out.clear ? 1 : 0);
+  // Vigil, Enhanced: the recovery attack automatically succeeds (a recovery: every target already holds your Vigil shielding).
+  const holdsVigil = t => spellEffects(t, "shield").some(e => e.flags.flowstate.spellEffect.ward === p.form && e.flags.flowstate.spellEffect.caster === actor.uuid);
+  const sureRecovery = !!form.recover && enhanced && targets.length > 0 && targets.every(holdsVigil);
   const mental = { ward: { form: p.form, enhanced, types: out.types ? [out.types, ...(enhanced && out.types2 && out.types2 !== out.types ? [out.types2] : [])] : null, recur: !!out.recur, clear: !!out.clear, caster: actor.uuid, icon: icon.uuid,
-    declared: enhanced && out.declared ? out.declared : "", amount: enhanced ? p.enhancedAmount : p.amount, recover: p.recover ?? 0, alignStacks: wardFx.stacks + areaWeak, autoHit: wardFx.autoHit } };
+    declared: enhanced && out.declared ? out.declared : "", amount: enhanced ? p.enhancedAmount : p.amount, recover: p.recover ?? 0, alignStacks: wardFx.stacks + areaWeak, autoHit: wardFx.autoHit || sureRecovery } };
   const notes = [`${p.name} Ward`, enhanced ? "Enhanced" : "", innate ? "Innate (free)" : "", wardFx.net > 0 ? `${R.alignmentLabel(align)}: ${[ "Advantage", wardFx.stacks ? "Strengthened" : "", wardFx.dodgeNet < 0 ? "half stealth (Disadvantage dodging)" : "", wardFx.autoHit ? "hits regardless (the roll decides a crit)" : ""].filter(Boolean).join(", ")}` : "", out.clear ? "Make Clear: Advantage" : "", out.expand ? "Expansion (Area)" : "",
-    wt >= 5 && innate ? "Innate Mastery: the target has Disadvantage on their roll against it" : ""].filter(Boolean);
+    wt >= 5 && innate ? "Innate Mastery: the target has Disadvantage on their roll against it" : "", sureRecovery ? "Enhanced: the recovery succeeds on its own" : ""].filter(Boolean);
   return performAttack(actor, { ...baseAttack, label: `${p.name} Ward`, net: adv, melee: false, area: !!area, singleRoll: !!area, notes, mental, targetActors: targets, dodgeNet: (wt >= 5 && innate ? -1 : 0) + wardFx.dodgeNet,
     stacks: wardFx.stacks + areaWeak });
 }
@@ -768,27 +777,31 @@ async function negate(actor, amount, type, { source = null, attacker = null, mag
     notes.push(`Echo negates ${n} for free (×${echo.n})`);
   }
   for (;;) {
-    if (left <= 0 || ((actor.system.rp?.value ?? 0) < 1 && inActiveCombat(actor))) break;
-    const n = Math.min(left, per(uses, false, near));
+    // Innate (Willpower Arts T3): your first Ward each turn costs no RP and is Enhanced for free; Innate Mastery (T5) gives your own roll against it Disadvantage.
+    const innate = willTier(actor) >= 3 && inActiveCombat(actor) && !mark(actor, "innateTurn");
+    if (left <= 0 || (!innate && (actor.system.rp?.value ?? 0) < 1 && inActiveCombat(actor))) break;
+    const n = Math.min(left, per(uses, innate, near));
     const ask = await charges.askFor(actor, {
       react: "ward", title: `${p.name} Ward`,
-      html: `<p><strong>${left}</strong> ${esc(type)} damage is coming. Spend 1 RP to negate up to <strong>${n}</strong> of it with ${esc(p.name)}?</p>
+      html: `<p><strong>${left}</strong> ${esc(type)} damage is coming. ${innate ? "<strong>Innate:</strong> this Ward costs no RP and is Enhanced. Negate" : "Spend 1 RP to negate"} up to <strong>${n}</strong> of it with ${esc(p.name)}?</p>
         ${form.near ? `<label class="fs-cast-mod"><input type="checkbox" name="near" ${near ? "checked" : ""}> The source is within my melee range (${Math.floor(applyStacks(p.amount, R.alignmentWard(align, p.align).stacks))} instead of ${Math.floor(applyStacks(p.other, R.alignmentWard(align, p.align).stacks))})</label>` : ""}
-        ${th >= 1 ? `<label class="fs-cast-mod"><input type="checkbox" name="enhance"> <strong>Enhance</strong> <small>${willMin} Energy: ${esc(p.enhance)}</small></label>` : ""}
+        ${th >= 1 && !innate ? `<label class="fs-cast-mod"><input type="checkbox" name="enhance"> <strong>Enhance</strong> <small>${willMin} Energy: ${esc(p.enhance)}</small></label>` : ""}
         ${willTier(actor) >= 2 ? `<label class="fs-cast-mod"><input type="checkbox" name="clear"> <strong>Make Clear</strong> <small>${willMin} Energy: Advantage on the activation roll, and one reroll if it misses</small></label>` : ""}
         <p class="hint">A Ward is used with a self attack roll: your attack roll against your own dodge roll. A miss still costs the RP and negates nothing.</p>
         ${uses ? `<small>Used ${uses} time${uses === 1 ? "" : "s"} already on this damage.</small>` : ""}`,
-      ok: "Negate (1 RP)"
+      ok: innate ? "Negate (Innate: free)" : "Negate (1 RP)"
     });                                          // asked of the Ward owner's player, whichever client is applying the damage
     if (!ask) break;
     near = form.near ? !!ask.near : near;
-    const enh = !!ask.enhance && th >= 1;
+    const enh = innate || (!!ask.enhance && th >= 1);
     let nn = Math.min(left, per(uses, enh, near));
     const clear = !!ask.clear && willTier(actor) >= 2;
-    if (!(await pay(actor, { rp: 1, energy: (enh ? willMin : 0) + (clear ? willMin : 0) }, `${p.name}'s Ward`))) break;
+    if (!(await pay(actor, { rp: innate ? 0 : 1, energy: (enh && !innate ? willMin : 0) + (clear ? willMin : 0) }, `${p.name}'s Ward`))) break;
+    if (innate) await setActorFlag(actor, "innateTurn", turnKey());
+    const paidText = innate ? "Innate: free and Enhanced" : `1 RP${enh ? `, Enhanced for ${willMin} Energy` : ""}`;
     // Wards need an attack roll (Rules: "a self attack"): your attack roll against your own dodge roll. A miss spends the RP and negates nothing.
     const wfx = R.alignmentWard(align, p.align), pole = bestiary.wardNet(actor);          // Follow the Pole (Bestiary, Wonderborn T3): Advantage
-    const dNet = wfx.dodgeNet + dodgeNetKnown(actor);
+    const dNet = wfx.dodgeNet + dodgeNetKnown(actor) - (innate && willTier(actor) >= 5 ? 1 : 0);          // Innate Mastery
     const dd = await new Roll(poolFormula(2, actor.system.derived.dodgeDie, dNet)).evaluate();
     let atk = await new Roll(poolFormula(1, actor.system.derived.attackDie, wfx.net + pole.net + (clear ? 1 : 0))).evaluate();
     if (pole.net) notes.push(pole.note);
@@ -797,7 +810,7 @@ async function negate(actor, amount, type, { source = null, attacker = null, mag
     if (!res.hit && clear) { atk = await new Roll(poolFormula(1, actor.system.derived.attackDie, 0)).evaluate(); res = resolveAttack(atk.total, dd.total); rolls.push(atk); }
     if (wfx.autoHit && !res.hit) res = { ...res, hit: true, outcome: "Hit" };       // Alignment 4: it hits regardless; the roll only decides a crit
     await post(actor, { title: `${esc(actor.name)} — ${esc(p.name)} Ward`, rolls, body: `<div class="fs-notes">Attack roll <strong>${atk.total}</strong> against a dodge of <strong>${dd.total}</strong>${clear ? " (Make Clear)" : ""}: <strong>${res.hit ? "hit" : "miss"}</strong>.</div>` });
-    if (!res.hit) { notes.push(`${p.name} misses (1 RP${enh ? `, ${willMin} Energy` : ""} spent, nothing negated)`); continue; }
+    if (!res.hit) { notes.push(`${p.name} misses (${paidText}; nothing negated)`); continue; }
     if (res.crit) nn = Math.min(left, per(uses, enh, near, res.critStacks ?? 2));          // a crit on the activation roll is doubly Strengthened
     left -= nn; uses++;
     if (enh) enhancedUsed = true;
@@ -805,7 +818,7 @@ async function negate(actor, amount, type, { source = null, attacker = null, mag
     if (enh && form.needs === "deepNightmare" && res.crit && R.alignedTo(align, "nightmare") && align.level >= 4 && !weakened) { weakened = true; const before = left; left = Math.floor(applyStacks(left, -1)); notes.push(`Zealot (critical, 4 Nightmare): the rest is Weakened, ${before} → ${left}`); }
     // Bane, Enhanced: incoming damage of the chosen type gets a stack of Weakened when the Ward hits (once per damage instance).
     if (enh && form.chooses && cats.includes(icon.system.chosen) && !weakened) { weakened = true; const before = left; left = Math.floor(applyStacks(left, -1)); notes.push(`Bane: the ${esc(type)} damage is Weakened, ${before} → ${left}`); }
-    notes.push(`${p.name} negates ${nn} (1 RP${enh ? `, Enhanced for ${willMin} Energy` : ""})`);
+    notes.push(`${p.name} negates ${nn} (${paidText})`);
   }
   if (form.echo && left <= 0 && amount > 0) {
     const cur = actor.getFlag("flowstate", "echoWard");

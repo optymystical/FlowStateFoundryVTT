@@ -102,5 +102,37 @@ ok(S.firstOpenerIndex(sc, { openers: ["b", "d"] }) === 1 && S.nextOpenerIndex(sc
 ok(S.displayRound(sc) === 0 && S.displayRound({ ...sc, round: 3 }) === 2, "The tracker shows it as round 0, and the rounds after it one lower");
 ok(S.nextOpenerIndex({ ...sc, round: 2 }, 0) === undefined, "After the surprise round, turns go as usual");
 
+console.log("== The end of a turn is judged by the turn that ended (the tracker has already moved on when it runs)");
+{
+  const runner = mkActor("Runner", { "generic-stamina": 5 });
+  const other = mkActor("Other");
+  const cR = { id: "cR", actor: runner }, cO = { id: "cO", actor: other };
+  combat.started = true; combat.id = "CT"; combat.round = 1; combat.turn = 0; combat.combatants.length = 0; combat.combatants.push(cR, cO); combat.combatant = cR;
+  const mine = actions.turnKey();
+  // Overexert on your turn: Energy may go below 0; its debt is settled when that turn ends.
+  await generic.run(runner, "overexert");
+  runner.system.energy.value = 5;
+  ok(actions.canPayEnergy(runner, 40) && (await actions.spendEnergy(runner, 40, "a test")) && runner.system.energy.value === -35, "Overexert: a cost beyond your Energy can be paid (and the checks before paying agree)");
+  const hp0 = runner.system.hp.value;
+  combat.turn = 1; combat.combatant = cO;                                // Foundry advances the turn, then runs the end-of-turn code
+  await actions.endOfTurn(runner, mine);
+  ok(runner.system.energy.value === 0 && runner.system.hp.value === hp0 - 7 && !runner.getFlag("flowstate", "overexert"), "…and at the end of that turn the debt is settled: a fifth of it in health, Energy back to 0");
+  // Pace Yourself: no Energy regained on a turn you spent some.
+  combat.round = 2; combat.turn = 0; combat.combatant = cR;
+  const second = actions.turnKey();
+  runner.system.energy.value = 100;
+  await actions.spendEnergy(runner, 10, "a test");
+  combat.turn = 1; combat.combatant = cO;
+  await actions.endOfTurn(runner, second);
+  ok(runner.system.energy.value === 90, "Pace Yourself: nothing is regained at the end of a turn you spent Energy in");
+  combat.round = 3; combat.turn = 0; combat.combatant = cR;
+  const third = actions.turnKey();
+  combat.turn = 1; combat.combatant = cO;
+  await actions.endOfTurn(runner, third);
+  ok(runner.system.energy.value === 105, "…and half your Skill Points come back at the end of one you didn't");
+  ok(mine === "CT:1:cR", "A turn's key names its combatant (what Delta counts Swift hits by)");
+  combat.started = false; combat.combatant = null;
+}
+
 console.log(fails ? `${fails} failed` : "all passed");
 if (fails) process.exitCode = 1;

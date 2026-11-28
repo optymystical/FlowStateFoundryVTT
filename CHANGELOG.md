@@ -2,6 +2,8 @@
 
 Newest first. Short notes; the rules as implemented are in `dev/AUTOMATION.md`.
 
+**0.105.0:** Code audit: a full review of the code, with about a hundred fixes (the list is in `dev/AUTOMATION.md`, "Code audit"). The ones you'd notice in play: end-of-turn effects are judged by the turn that ended (Overexert's debt, Pace Yourself, Delta, Overclock, Red Tide, Pinned and others ended or paid out wrongly); Crunch's Controlled and Wild Swing give both effects; Summons no longer fall unconscious at their first damage; Delayed spells fire on anyone's turn; Cook, Electrify, Force + Flame and Catalyst count properly in a real world; players can trade at shops; initiative ties settle when a player rolls; Echo lasts to your next turn; saving the sheet no longer writes a raised Lift or sense back; Palisade triggers at the strike's real range. The GM relay now checks the requests that carried a player's data. Cleanup: dead code and CSS removed, the Combo list generator fixed, the bolded Mental numbers regenerated (Toll, Grind, Stasis).
+
 **0.104.1:** The GM can lower Ancestry tree tiers bought with Skill Points (only the Background's free tiers stay locked).
 
 **0.104.0:** The New Character wizard's Equipment step only offers what your stats can use: no Weapon without 10 Strength or Dexterity, no Armor without 10 Constitution, no Foci without 10 Reach or Grasp, no Shroud without 10 Build, no Icon without 10 Ponderance, Snappence or Willpower, no Affix without a Foci or Shroud (the Stat Bonus counts). A new **Potion** button spends an item pick on a free Lesser Health or Energy potion, as often as you like.

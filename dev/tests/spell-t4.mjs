@@ -1,3 +1,4 @@
+import { mergedFlag } from "./support/flags.mjs";
 // Tier 4 spells: Summoning, Creation, Animation (real temporary actors and items) and Build Arcana's Mods.
 import { installFoundry } from "./support/foundry.mjs";
 let seq = []; const messages = []; const uuids = new Map();
@@ -11,7 +12,7 @@ function mkActor(name, extra={}, trees={}) {
   const a = { name, uuid: "Actor."+name, isOwner: true, items: [], statuses: new Set(), flags: {} };
   a.items.get = id => a.items.find(i => i.id === id);
   a.update = async u => { for (const [k,v] of Object.entries(u)) set(a, k, v); };
-  a.setFlag = async (s,k,v) => set(a.flags, `${s}.${k}`, v);
+  a.setFlag = async (s,k,v) => set(a.flags, `${s}.${k}`, mergedFlag(a.flags, `${s}.${k}`, v));
   a.getFlag = (s,k) => foundry.utils.getProperty(a.flags, `${s}.${k}`);
   a.unsetFlag = async (s,k) => set(a.flags, `${s}.${k}`, undefined);
   a.toggleStatusEffect = async (id, { active }) => { active ? a.statuses.add(id) : a.statuses.delete(id); };

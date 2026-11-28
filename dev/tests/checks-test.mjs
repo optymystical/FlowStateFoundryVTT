@@ -1,3 +1,4 @@
+import { mergedFlag } from "./support/flags.mjs";
 // Non Stat Checks (Generic Groups): the plain attack die, static targets, contests (the acting side wins ties), the Tier 3 rerolls and Push Through.
 import { installFoundry } from "./support/foundry.mjs";
 let seq = []; const messages = []; const uuids = new Map();
@@ -13,7 +14,7 @@ function mkActor(name, trees = {}, extra = {}) {
   const a = { name, uuid: "Actor." + name, isOwner: true, items: [], statuses: new Set(), flags: {} };
   a.items.get = id => a.items.find(i => i.id === id);
   a.update = async u => { for (const [k, v] of Object.entries(u)) set(a, k, v); };
-  a.setFlag = async (s, k, v) => set(a.flags, `${s}.${k}`, v);
+  a.setFlag = async (s, k, v) => set(a.flags, `${s}.${k}`, mergedFlag(a.flags, `${s}.${k}`, v));
   a.getFlag = (s, k) => foundry.utils.getProperty(a.flags, `${s}.${k}`);
   a.unsetFlag = async (s, k) => set(a.flags, `${s}.${k}`, undefined);
   a.getActiveTokens = () => [];

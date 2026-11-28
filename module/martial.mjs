@@ -5,7 +5,7 @@
 
 export const RARITIES = { common: "Common", uncommon: "Uncommon", rare: "Rare", veryRare: "Very Rare" };
 /** A rarity's key, however it's written ("very rare", "Very Rare" → "veryRare"); nothing is Common. */
-export const rarityKey = r => (/^very\s*rare$/i.test(String(r ?? "")) ? "veryRare" : String(r ?? "").replace(/\s+/g, "") || "common");
+export const rarityKey = r => { const k = String(r ?? "").trim().toLowerCase().replace(/\s+/g, ""); return k === "veryrare" ? "veryRare" : k || "common"; };          // "Rare", "very rare" and "Very Rare" are all found
 /** A rarity's place in the order (Common 0 … Very Rare 3; anything unknown counts as Common). */
 export const rarityRank = r => Math.max(0, Object.keys(RARITIES).indexOf(rarityKey(r)));
 

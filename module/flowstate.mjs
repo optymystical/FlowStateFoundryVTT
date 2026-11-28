@@ -792,7 +792,7 @@ Hooks.on("preUpdateToken", (token, changes, options) => {
   const actor = token.actor;
   if (!game.user.isGM) {
     if (actions.helpless(actor)) {
-      ui.notifications.warn(`${token.name} is ${actor.statuses.has("dead") ? "dead" : "unconscious"} and can't move.`);
+      ui.notifications.warn(`${token.name} is ${actions.downWord(actor)} and can't move.`);
       return false;
     }
     if (actor?.getFlag("flowstate", "lockedDown")) {
@@ -979,14 +979,15 @@ async function grantDialog(targets) {
 /** Actor sidebar right-click entries (v13 name, plus the older name for safety). */
 function actorContextEntries(entries) {
   const actorFrom = li => game.actors.get(li?.dataset?.entryId ?? li?.dataset?.documentId ?? li?.data?.("documentId"));
+  const shown = li => game.user.isGM && ["character", "npc"].includes(actorFrom(li)?.type);
   entries.push(
-    { name: "Grant Points", icon: '<i class="fa-solid fa-gift"></i>',
-      condition: li => game.user.isGM && ["character", "npc"].includes(actorFrom(li)?.type),
-      callback: li => grantDialog([actorFrom(li)]) }
+    // Foundry v14 names an entry's fields label / visible / onClick; v13 reads name / condition / callback. Both are given, so neither version warns.
+    { name: "Grant Points", label: "Grant Points", icon: '<i class="fa-solid fa-gift"></i>',
+      condition: shown, visible: shown,
+      callback: li => grantDialog([actorFrom(li)]), onClick: (event, li) => grantDialog([actorFrom(li)]) }
   );
 }
 Hooks.on("getActorContextOptions", (app, entries) => actorContextEntries(entries));
-Hooks.on("getActorDirectoryEntryContext", (html, entries) => actorContextEntries(entries));
 
 /** Chat command: /grant <stat points> [skill points] → all player characters. GM only. */
 Hooks.on("chatMessage", (log, message) => {
@@ -1815,7 +1816,7 @@ Hooks.on("createActiveEffect", async effect => {
   if (!victims.length) return;
   for (const v of victims) await actions.setGrapple(v, null);
   ChatMessage.create({ speaker: ChatMessage.getSpeaker({ actor }),
-    content: `<div class="flowstate-card"><header class="fs-card-title">Grapple released</header><div class="fs-notes">${esc(actor.name)} is ${effect.statuses.has("dead") ? "dead" : "unconscious"}: ${victims.map(v => esc(v.name)).join(", ")} ${victims.length === 1 ? "is" : "are"} no longer grappled.</div></div>` });
+    content: `<div class="flowstate-card"><header class="fs-card-title">Grapple released</header><div class="fs-notes">${esc(actor.name)} is ${effect.statuses.has("dead") ? "dead" : effect.statuses.has("dormant") ? "dormant" : "unconscious"}: ${victims.map(v => esc(v.name)).join(", ")} ${victims.length === 1 ? "is" : "are"} no longer grappled.</div></div>` });
 });
 
 

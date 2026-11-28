@@ -388,13 +388,13 @@ function newRows(actor, row, inCombat) {
     t("ancestry-namuh-tree") >= 5 ? "2 AP" : `2 AP · ${actor.system.skillPoints ?? 0} Energy`, "accelHeal", "fa-solid fa-heart-pulse", { disabled: used(actor, "accelHeal", "turn") });
   if (hasAncestryTree(actor.system, "ancestry-sworan-tree")) {
     const cur = livingArm(actor), t5 = t("ancestry-sworan-tree") >= 5;
-    row("Living Metal Arm", `Now: ${cur ? `${esc(cur.name)} (it takes that hand)` : "an open hand (Unarmed)"}. Reshape it into a Foci, an Icon Form, a Weapon of an absorbed material (${armMaterials(actor).map(m => WEAPON_MATERIALS[m]?.label ?? m).join(", ")}), or an open hand, which frees it`,
+    row("Living Metal Arm", `Now: ${cur ? `${cur.name} (it takes that hand)` : "an open hand (Unarmed)"}. Reshape it into a Foci, an Icon Form, a Weapon of an absorbed material (${armMaterials(actor).map(m => WEAPON_MATERIALS[m]?.label ?? m).join(", ")}), or an open hand, which frees it`,
       t5 && inCombat ? "1 AP" : "1 minute", "arm", "fa-solid fa-hand-fist", { disabled: inCombat && (!t5 || used(actor, "reshape", "round")) });
     if (!inCombat) row("Living Metal Arm: absorb a material", `Over an 8 hour rest, merge an item (or the raw material) of a ${t("ancestry-sworan-tree") >= 4 ? "Common, Uncommon or Rare" : t("ancestry-sworan-tree") >= 2 ? "Common or Uncommon" : "Common"} Weapon material into your arm; the item is used up`, "Rest", "absorb", "fa-solid fa-magnet");
   }
   if (hasAncestryTree(actor.system, "ancestry-minotaur-tree") && !inCombat) {
     const hide = actor.items?.find(i => i.getFlag?.("flowstate", "thickHide"));
-    row("Thick Hide", `${hide ? `Grown out: ${esc(hide.name)}` : "Shed"}. Over an 8 hour rest, grow it out as ${t("ancestry-minotaur-tree") >= 4 ? "Light, Medium, Heavy or Titanic" : "Light or Medium"} Armor, or shed it`, "Rest", "hide", "fa-solid fa-shield-cat");
+    row("Thick Hide", `${hide ? `Grown out: ${hide.name}` : "Shed"}. Over an 8 hour rest, grow it out as ${t("ancestry-minotaur-tree") >= 4 ? "Light, Medium, Heavy or Titanic" : "Light or Medium"} Armor, or shed it`, "Rest", "hide", "fa-solid fa-shield-cat");
   }
   if (t("ancestry-lakeborn") >= 3 && inCombat) row("Lake Surge", `Until the start of your next turn: Stage 1 movement slows don't affect you; Advantage on checks to resist being grappled, moved or knocked Prone · once per ${scopeOf(actor, "ancestry-lakeborn")}`,
     "2 AP", "lakeSurge", "fa-solid fa-water", { disabled: used(actor, "lakeSurge", scopeOf(actor, "ancestry-lakeborn")) });

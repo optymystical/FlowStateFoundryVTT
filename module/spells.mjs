@@ -101,8 +101,8 @@ export function castingOptions(ctx) {
     const ok = reach >= MIN_CAST_STAT && grasp >= MIN_CAST_STAT && !extra.reason;
     out.push({
       key, label, form: "raw", ap: [1, 2, 3], trByAp: { 1: 1, 2: 2, 3: 3 },
-      scaling: Math.min(reach, grasp), scalingStat: reach <= grasp ? "reach" : "grasp",
-      ok, reason: extra.reason ?? (ok ? "" : `Raw Casting needs at least ${MIN_CAST_STAT} Reach and ${MIN_CAST_STAT} Grasp.`), ...extra
+      scaling: Math.min(reach, grasp), scalingStat: reach <= grasp ? "reach" : "grasp", ...extra,
+      ok, reason: extra.reason || (ok ? "" : `Raw Casting needs at least ${MIN_CAST_STAT} Reach and ${MIN_CAST_STAT} Grasp.`)          // a Multi Foci with nothing wrong of its own still says why it can't be cast through
     });
   };
   for (const f of foci) {

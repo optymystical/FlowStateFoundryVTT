@@ -361,8 +361,8 @@ export async function turnEnd(actor) {
 
 /** A creature that stops Stealthing (any way, the token HUD included) is no longer spotted by anyone. Rests clear First Aid and Overexert. */
 export function registerGenericHooks() {
-  Hooks.on("deleteActiveEffect", effect => {
+  Hooks.on("deleteActiveEffect", (effect, options, userId) => {
     const a = effect.parent;
-    if (a instanceof Actor && effect.statuses?.has?.("stealth") && a.isOwner && (a.getFlag("flowstate", "spottedBy") ?? []).length) a.setFlag("flowstate", "spottedBy", []);
+    if (userId === game.user.id && a instanceof Actor && effect.statuses?.has?.("stealth") && a.isOwner && (a.getFlag("flowstate", "spottedBy") ?? []).length) a.setFlag("flowstate", "spottedBy", []);
   });
 }

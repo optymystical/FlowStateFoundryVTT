@@ -511,15 +511,14 @@ async function resolveSpell(actor, plan, profile, ids, ritualOf, targets, melee,
   const area = plan.applied.some(a => ["Gravity Field", "Blast", "Aura"].includes(a.mod.name)) || rangedPlusArea;
   if (targetActors.length > 1 && !area) { ui.notifications.info(`${profile.name} has a single target: using ${targetActors[0].name}.`); targetActors = targetActors.slice(0, 1); }
   const pinpoint = plan.applied.some(a => a.mod.name === "Pinpoint");
-  const mods0 = fx.modCounts(plan.applied);
+  const mods = fx.modCounts(plan.applied);
   // Snipe: Disadvantage on the initial attack roll when the target is in the extra range.
   let farNet = 0;
   const srcTok = attackerToken(actor), dstTok = targetActors[0]?.getActiveTokens?.()[0];
-  if (mods0.snipe && !melee && srcTok && dstTok && globalThis.canvas?.grid && tokenDistance(srcTok, dstTok) > normalRange) farNet = -1;
+  if (mods.snipe && !melee && srcTok && dstTok && globalThis.canvas?.grid && tokenDistance(srcTok, dstTok) > normalRange) farNet = -1;
   const notes = [pinpoint ? "Pinpoint: Advantage" : "", melee ? "Cast in melee range: Advantage" : "", farNet ? "Snipe: target is in the extra range (Disadvantage)" : "", weave ? "Woven into an attack: no AP/RP, no TR" : ""].filter(Boolean);
   const dice = profile.damage ? fx.damageDice(profile, plan.power) : null;
   const holdRoll = plan.hold && dice ? (await new Roll(`${dice.n}d${dice.sides}`).evaluate()).total : 0;
-  const mods = mods0;
   const replaced = Object.fromEntries(plan.applied.filter(a => a.replace).map(a => [a.mod.name.toLowerCase(), true]));
   const dampen = plan.applied.filter(a => a.mod.name === "Dampen").map(a => a.archetype);
   // Exploit: how much Energy comes back if some stacks have no Advantage to consume (worked out against the real attack roll).

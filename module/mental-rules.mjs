@@ -143,8 +143,8 @@ export function fortuneBand(total, die, doubleDown = false) {
   return { self: false, stacks: 2, label: "one half to under three quarters: 2 Strengthened" };
 }
 /**
- * Ruin's Bands: the attack roll that resolves a creature's Jinxes, as a fraction of its die's max. Under one half they all fizzle; one half to under three quarters
- * gives them 2 Strengthened, three quarters or higher 4.
+ * Ruin's Bands: the attack roll that resolves a creature's Jinxes, as a fraction of its die's max. Half or higher they all fizzle; one quarter to under one half
+ * gives them 2 Strengthened, under one quarter 4 (a low roll is good for the Jinxes).
  */
 export function ruinBand(total, die) {
   const f = (Number(total) || 0) / Math.max(1, Number(die) || 1);

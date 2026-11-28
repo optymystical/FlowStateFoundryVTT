@@ -1,3 +1,4 @@
+import { mergedFlag } from "./support/flags.mjs";
 // Ancestry abilities in play (ancestry.mjs) and Environments (environment-rules.mjs): passives, the Action List, attack and dodge Advantage,
 // Unlucky / Indomitable after the dodge, incoming damage stacks, Lingering Spirit, Searing Zeal, and the biome/Hazard rules.
 import { installFoundry } from "./support/foundry.mjs";
@@ -17,7 +18,7 @@ function mkActor(name, trees = {}, extra = {}, abc = {}) {
   const a = { name, uuid: "Actor." + name, isOwner: true, items: [], statuses: new Set(), flags: {}, effects: [] };
   a.items.get = id => a.items.find(i => i.id === id);
   a.update = async u => { for (const [k, v] of Object.entries(u)) set(a, k, v); a.system.prepareDerivedData(); };
-  a.setFlag = async (s, k, v) => set(a.flags, `${s}.${k}`, v);
+  a.setFlag = async (s, k, v) => set(a.flags, `${s}.${k}`, mergedFlag(a.flags, `${s}.${k}`, v));
   a.getFlag = (s, k) => foundry.utils.getProperty(a.flags, `${s}.${k}`);
   a.unsetFlag = async (s, k) => set(a.flags, `${s}.${k}`, undefined);
   a.toggleStatusEffect = async (id, { active }) => { active ? a.statuses.add(id) : a.statuses.delete(id); };

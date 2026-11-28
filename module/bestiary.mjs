@@ -33,6 +33,8 @@ const use = async (actor, name, scope) => { const k = scopeKey(scope); if (k) aw
 const tokenOf = actor => attackerToken(actor) ?? actor?.getActiveTokens?.()[0] ?? null;
 const dist = (a, b) => { const x = tokenOf(a), y = tokenOf(b); return x && y && globalThis.canvas?.grid ? tokenDistance(x, y) : null; };
 const targetsOf = () => [...(game.user?.targets ?? [])].map(t => t.actor).filter(a => a && !notCreature(a));
+/** Is this the one GM client that does the world's bookkeeping (with two GMs connected, only the active one)? */
+const gmHere = () => !!(globalThis.game?.user?.isActiveGM ?? globalThis.game?.user?.isGM);
 const sceneCreatures = () => [...(globalThis.canvas?.scene?.tokens ?? [])].map(t => t.actor).filter(a => a && !notCreature(a));
 const wonderName = id => wonderById(id)?.name ?? "its Wonder";
 const ancOf = a => ANCESTRIES[a?.system?.abc?.ancestry] ?? null;
@@ -61,7 +63,7 @@ export function actionRows(actor) {
   const w = B.wonderOf(actor);
   if (t.wonderborn >= 1) row("Recognition", `Whether the targeted creatures serve ${wonderName(w)}, oppose it, or neither`, "—", "recognize", "fa-solid fa-eye");
   if (t.dream >= 1 || t.nightmare >= 1) row(t.dream >= 1 ? "Allure: newcomers resist" : "Dread: newcomers resist", `The targeted creatures (or every opposed one here that hasn't yet) resist it as Fear: ${B.presenceNeed(actor)} needed${(t.dream >= 5 || t.nightmare >= 5) ? ", with Disadvantage" : ""}. Done for everyone as a fight starts`, "—", "presence", "fa-solid fa-ghost");
-  if (t.wonderborn >= 4) row("Sustain", `1 hour feeding on ${esc(ancOf(actor)?.profile?.find(p => /feeds on/i.test(p.name))?.text?.replace(/\.$/, "").toLowerCase() ?? "its surroundings")}: all HP back`, "1 hour", "sustain", "fa-solid fa-utensils", { disabled: inCombat });
+  if (t.wonderborn >= 4) row("Sustain", `1 hour feeding on ${ancOf(actor)?.profile?.find(p => /feeds on/i.test(p.name))?.text?.replace(/\.$/, "").toLowerCase() ?? "its surroundings"}: all HP back`, "1 hour", "sustain", "fa-solid fa-utensils", { disabled: inCombat });
   if (t.wonderborn >= 5) {
     const p = actor.getFlag?.("flowstate", "portent");
     row(p?.scene === globalThis.canvas?.scene?.id ? "Portent: move it here" : "Portent: this area", `After a day here (about 1,000 ft across), Manifests of ${wonderName(w)} are Strengthened and of ${wonderName(B.pairOf(w))} Weakened within it`, "1 day", "portent", "fa-solid fa-cloud-moon");
@@ -72,7 +74,7 @@ export function actionRows(actor) {
   }
   if (t.order >= 2) {
     const ed = actor.getFlag?.("flowstate", "edicts")?.list ?? [];
-    row(ed.length ? "Edicts: declare anew" : "Edicts: declare", ed.length ? `Now: ${ed.map(e => `“${esc(e)}”`).join(", ")}` : "Two plain rules, each forbidding one kind of action (at the start of a fight and each dawn)", "—", "edicts", "fa-solid fa-scroll");
+    row(ed.length ? "Edicts: declare anew" : "Edicts: declare", ed.length ? `Now: ${ed.map(e => `“${e}”`).join(", ")}` : "Two plain rules, each forbidding one kind of action (at the start of a fight and each dawn)", "—", "edicts", "fa-solid fa-scroll");
     if (ed.length) row("An Edict is broken", `The targeted creatures within 100 ft broke one: ${t.order >= 5 ? "each resists its Allure first (on a failure it can't take that action this turn); " : ""}1d10 × ${power} Supernatural damage, once per round each`, "—", "edictBroken", "fa-solid fa-gavel");
   }
   if (t.chaos >= 2) row(actor.statuses?.has?.("pinned") ? "Pinned (unpin it)" : "Pinned (its true name, an Order effigy)", "Pinned until the end of its next turn: it can't Split, and it can be grappled. Iron weapons and Order Manifests pin it on a hit by themselves", "—", "pin", "fa-solid fa-thumbtack");
@@ -431,7 +433,7 @@ async function split(actor, damage) {
 /** The end of a Smear's turn: its pieces from before this turn that still stand become Smears. */
 async function ripenPieces(actor, ended = null) {
   const scene = globalThis.canvas?.scene;
-  if (!scene || !game.user?.isGM) return;
+  if (!scene || !gmHere()) return;
   for (const td of scene.tokens ?? []) {
     const f = td.actor?.getFlag?.("flowstate", "smearPiece");
     if (!f || f.of !== actor.uuid || f.armed === (ended ?? turnKey())) continue;
@@ -449,7 +451,7 @@ async function ripenPieces(actor, ended = null) {
 
 /** A creature died (GM, as its Dead status goes on): Carrion Feast heals the Death Wonderborn near it, Carrion Flock raises it, Quarry moves on. */
 export async function died(actor) {
-  if (!actor || !game.user?.isGM) return;
+  if (!actor || !gmHere()) return;
   const pain = Number(actor.system?.hp?.pain) || 0;
   for (const w of sceneCreatures()) {
     if (w.uuid === actor.uuid || !alive(w)) continue;
@@ -665,7 +667,7 @@ async function goDormant(actor) {
 }
 /** It wakes (the Dormant status ended): full HP. */
 export async function wake(actor) {
-  if (!actor || !game.user.isGM) return;
+  if (!actor || !gmHere()) return;
   await actor.update({ "system.hp.value": actor.system.hp.max });
   await card(actor, "Regrown", `<div class="fs-result">${esc(actor.name)} has regrown: it wakes at full health.</div>`);
 }
@@ -684,7 +686,7 @@ export function refreshAuras() {
 }
 async function syncAuras() {
   const scene = globalThis.canvas?.scene;
-  if (!scene || !game.user.isGM) return;
+  if (!scene || !gmHere()) return;
   const want = new Map();
   for (const tok of scene.tokens ?? []) {
     const a = tok.actor;
@@ -722,7 +724,7 @@ export function registerHooks() {
     setTimeout(() => card(actor, "Funeral by Funeral", `<div class="fs-result">${esc(w.name)} damaged ${esc(actor.name)} since the start of its last turn: the healing is doubly Weakened (${next - cur} → ${cut - cur}).</div>`), 0);
   });
   Hooks.on("updateToken", (doc, change) => {
-    if (!game.user.isGM || !("x" in change || "y" in change)) return;
+    if (!gmHere() || !("x" in change || "y" in change)) return;
     const t = T(doc.actor);
     if (t.life >= 5 || t.growth >= 5) refreshAuras();
   });

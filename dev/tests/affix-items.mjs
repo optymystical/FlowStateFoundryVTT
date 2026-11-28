@@ -1,3 +1,4 @@
+import { mergedFlag } from "./support/flags.mjs";
 // Affixes as items of their own: attuned separately (Offensive → Foci and raw casting, Defensive → Shroud), speed per form, migration.
 import { installFoundry } from "./support/foundry.mjs";
 let seq = []; const messages = []; const uuids = new Map();
@@ -14,7 +15,7 @@ function mkActor(name) {
   const a = { name, uuid: "Actor." + name, isOwner: true, items: [], statuses: new Set(), flags: {} };
   a.items.get = id => a.items.find(i => i.id === id);
   a.update = async u => { for (const [k, v] of Object.entries(u)) set(a, k, v); };
-  a.setFlag = async (s, k, v) => set(a.flags, `${s}.${k}`, v);
+  a.setFlag = async (s, k, v) => set(a.flags, `${s}.${k}`, mergedFlag(a.flags, `${s}.${k}`, v));
   a.getFlag = (s, k) => foundry.utils.getProperty(a.flags, `${s}.${k}`);
   a.getActiveTokens = () => [];
   a.system = Object.assign(Object.create(FlowStateActorData.prototype), { stats: { str: 30, dex: 30, con: 30, pon: 10, snap: 10, will: 10, reach: 30, grasp: 30, build: 30 }, skillPoints: 30, unspentStats: 0, statCarry: 0, trees: {}, size: 3, hp: { value: 432, lost: 0 }, energy: { value: 50 }, ap: { value: 6 }, rp: { value: 6 }, conditions: { ignite: 0, stain: 0, slow: 0, haste: 0 }, lift: 0, daysWithoutRest: 0 }, { parent: a });

@@ -488,7 +488,14 @@ async function animateEquipment({ actor, plan, mods, targets, ritualOf }) {
   const maxGrade = madeGrade(actor, plan);
   const picks = pool.filter(i => (i.system.grade ?? 9) <= maxGrade);
   if (!picks.length) { ui.notifications.warn(`${tgt.name} has no ${armor ? "armor or Shroud" : "weapon, Icon or Foci"} of Grade ${maxGrade} or lower to animate.`); return 0; }
-  const item = picks[0];
+  // Several things could be animated: the caster says which (closing the question takes the first, the cast is already paid for).
+  let item = picks[0];
+  if (picks.length > 1) {
+    const id = await DialogV2().prompt({ window: { title: `Animate: which of ${tgt.name}'s` }, rejectClose: false,
+      content: `<div class="fs-field"><label>Animate</label><select name="item">${picks.map(i => `<option value="${esc(i.id)}">${esc(i.name)}</option>`).join("")}</select></div>`,
+      ok: { label: "Animate", callback: (event, button) => button.form.elements.item.value } });
+    item = picks.find(i => i.id === id) ?? picks[0];
+  }
   const acts = [];
   if (!armor && item.type === "weapon") acts.push({ act: "weapon", caster: actor.uuid, item: item.uuid, name: item.name });
   if (armor) {
@@ -500,7 +507,7 @@ async function animateEquipment({ actor, plan, mods, targets, ritualOf }) {
     const type = shroud ? "arcane" : "physical";
     acts.push({ act: "suffocate", wearer: tgt.uuid, caster: actor.uuid, dice, type, name: item.name }, { act: "mould", wearer: tgt.uuid, caster: actor.uuid, dice, type, name: item.name });
   }
-  await putSpellEffect(tgt, { kind: "animatedEquip", caster: actor.uuid, ritualOf, name: `Animated: ${item.name}`, item: item.uuid, description: `${item.name} is animated under ${actor.name}'s control until the start of their next turn.` });
+  await putSpellEffect(tgt, { kind: "animatedEquip", caster: actor.uuid, ritualOf, name: `Animated: ${item.name}`, item: item.uuid, description: `${esc(item.name)} is animated under ${esc(actor.name)}'s control until the start of their next turn.` });
   const rows = acts.map((a, i) => `<div class="fs-brawl-row" data-role="attacker" data-owner="${actor.uuid}"><button type="button" class="fs-conjure-act" data-i="${i}"><i class="fa-solid fa-hand-fist"></i> ${a.act === "weapon" ? `Attack with ${esc(a.name)}` : a.act === "suffocate" ? `Suffocate ${esc(tgt.name)}` : "Mold it into a strike"} ${a.act === "weapon" ? "" : ` (${a.dice}d12 ${a.type}, 2 AP/RP)`}</button></div>`).join("");
   await post(actor, { title: `${esc(actor.name)} — Animate ${armor ? "Armor/Shroud" : "Weapon/Icon/Foci"}`, body: `<div class="fs-result">${esc(item.name)} is animated under ${esc(actor.name)}'s control until the start of ${ritualOf ? "the Ritual's end" : "their next turn"}.</div>
     <div class="fs-notes">${armor ? "Spend 2 AP or RP (also as a reaction) to suffocate its wearer (melee attack roll with Advantage) or mold it into a strike on someone in melee range of it (melee attack roll)." : `Spend AP or RP equal to its attack cost to move it up to ${plan.scaling ? Math.min(plan.scaling, 999) : "your Scaling Stat min"} ft and attack with it as if you held it (Foci: cast through it; Icon: manifest through it and use its Ward). You resolve the attacks at the table.`}</div>${rows}`,
@@ -621,15 +628,17 @@ export async function riderAfter({ attacker, target, o, outcome, defense, stacks
     for (const m of mud) await putSpellEffect(target, { kind: "muddy", stack: true, caster: o.muddy.caster, name: `Muddy: ${m.text}`, penalty: { roll: m.roll, amount: 1 }, description: `${m.text} until the start of the caster's next turn.` });
     if (mud.length) await post(attacker, { title: `${esc(attacker.name)} — Muddy`, body: `<div class="fs-result">${esc(target.name)} is fouled: ${mud.map(m => m.text).join(", ")} until your next turn.</div>` });
   }
-  // Illusion Combos: whoever is hit makes a coin flip or is afraid until their turn ends (success: immune while it lasts).
-  if (fear && (outcome?.toHp ?? 0) >= 0 && !notCreature(target)) {
+  // Illusion Combos: whoever it hits flips a coin or is afraid until their turn ends. A won flip makes them immune to it until the start of the caster's
+  // next turn (the Combo List's Creation + Illusion; a Summon's or an Animation's "while it remains in melee" is kept the same way).
+  const fearFrom = kind => spellEffects(target, kind).some(e => e.flags.flowstate.spellEffect.caster === ownerUuid);
+  if (fear && !notCreature(target) && !fearFrom("fearImmune") && !fearFrom("fearTimed")) {
     const flip = await roll("1d2");
     const scared = flip.total === 1;
     if (scared) {
       await requestGM("setStatus", { target: target.uuid, status: "fear", active: true });
       await putSpellEffect(target, { kind: "fearTimed", caster: ownerUuid, name: "Afraid (until their turn ends)", onTargetTurn: true, description: "Afraid: can't gain Energy. Ends when their turn ends." });
-    }
-    await post(attacker, { title: `${esc(attacker.name)} — Fear`, rolls: [flip], body: `<div class="fs-result">${esc(target.name)} flips a coin: ${scared ? "<strong>afraid</strong> until their turn ends" : "unafraid (immune while it lasts)"}.</div>` });
+    } else await putSpellEffect(target, { kind: "fearImmune", caster: ownerUuid, name: "Unafraid (immune to this fear)", description: "Won the coin flip: this creation's fear can't take hold until the start of its caster's next turn." });
+    await post(attacker, { title: `${esc(attacker.name)} — Fear`, rolls: [flip], body: `<div class="fs-result">${esc(target.name)} flips a coin: ${scared ? "<strong>afraid</strong> until their turn ends" : "unafraid, and immune to it until the start of the caster's next turn"}.</div>` });
   }
   if (!r) return;
   const rd = R.RIDERS[r.core];

@@ -145,7 +145,7 @@ export class NpcWizard extends HandlebarsApplicationMixin(ApplicationV2) {
     return {
       steps: STEPS.map((s, i) => ({ ...s, index: i, num: i + 1, active: i === st.step, done: i < st.step })),
       step, isFirst: st.step === 0, isLast: st.step === STEPS.length - 1, [`is_${step}`]: true,
-      name: st.name, img: st.img, canBrowse: game.user.can?.("FILES_BROWSE") ?? false,
+      name: st.name, img: st.img,
       sizes: Object.fromEntries([1, 2, 3, 4, 5, 6, 7].map(n => [n, `Size ${n}${n > 5 ? " (rare)" : ""}`])), size: st.size,
       dispositions: npc.DISPOSITIONS, disposition: String(st.disposition),
       ancestries: { "": "— Pick an Ancestry —", ...Object.fromEntries(npc.npcAncestries().map(a => [a.id, a.bestiary ? `Bestiary: ${best.bestiaryLabel(a)}` : `${a.name} (Size ${a.size})`])) }, ancestry: st.ancestry,
@@ -227,7 +227,6 @@ export class NpcWizard extends HandlebarsApplicationMixin(ApplicationV2) {
         st.items[i] = npc.normalizeNpcSlot(merged);
       }
     }
-    // Trees that no longer fit the Skill Points (they were lowered) are trimmed from the top.
     this.render();
   }
 

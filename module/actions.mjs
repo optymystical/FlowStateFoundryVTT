@@ -149,7 +149,7 @@ export async function removeImprovised(actor) {
 /** Unconscious or dead characters can't act, and attacks against them land as if from full stealth. */
 export const helpless = actor => !!(actor?.statuses?.has("unconscious") || actor?.statuses?.has("dead") || actor?.statuses?.has("dormant"));
 /** The word for why a helpless creature is helpless. */
-const downWord = actor => (actor?.statuses?.has("dead") ? "dead" : actor?.statuses?.has("dormant") ? "dormant" : "unconscious");
+export const downWord = actor => (actor?.statuses?.has("dead") ? "dead" : actor?.statuses?.has("dormant") ? "dormant" : "unconscious");
 /** Warn and return true if the actor can't act right now. */
 function cantAct(actor, what = "act") {
   if (!helpless(actor)) return false;
@@ -262,6 +262,8 @@ const sizeNet = (derived, o) => (o?.sizeStacks ?? derived?.size?.physical ?? 0);
 
 /** A weapon's normal attack AP (for RP costs like Riposte and Blade Flurry). */
 const p0Ap = (item, unarmed) => (unarmed ? 2 : item.system.profile?.ap ?? 2);
+/** The creatures an attack is aimed at while its dialog is built: a follow-up's own targets, else whoever is targeted. */
+const aimedAt = followup => (followup?.targetActors ?? [...(game.user.targets ?? [])].map(t => t.actor)).filter(a => a && !notCreature(a));
 
 /** Limber (Medium Armor T1): the next attack/dodge/parry roll has Advantage, then it's used up. */
 const limberNet = actor => (actor?.statuses?.has("limber") ? 1 : 0);
@@ -646,7 +648,7 @@ function attackFields(actor, item, base, followup = null, { presetGrapple = fals
   // Martial Theory T0 Grappling: Light = grapple instead of damage, Heavy = damage + grapple. Your size or smaller.
   // Follow-ups (Fast, Solitary, Riposte...) can grapple too, when a target is small enough to grab.
   const grabSize = actor.system.size + (ab.grappling(actor, 3) ? 1 : 0);
-  const grabTargets = (followup?.targetActors ?? [...(game.user.targets ?? [])].map(t => t.actor)).filter(a => a && !notCreature(a));
+  const grabTargets = aimedAt(followup);
   const canGrab = !followup || (!followup.whirlwind && grabTargets.length > 0 && grabTargets.every(a => (a.system?.size ?? 3) <= grabSize));
   const grappleOpt = unarmed && canGrab
     ? `<div class="form-group"><label>Grapple (${followup?.weight === "heavy" ? "Heavy: damage + grapple" : followup?.weight === "light" ? "Light: grapple only, no damage" : "Light: grapple only · Heavy: damage + grapple"})</label><input type="checkbox" name="grapple" ${presetGrapple ? "checked" : ""}></div>` : "";
@@ -742,7 +744,7 @@ function attackFields(actor, item, base, followup = null, { presetGrapple = fals
   }
 
   // T2 Martial trees: Strength Methods, Striker, Defender, Weighted, Assault.
-  const dlgTargets = (followup?.targetActors ?? [...(game.user.targets ?? [])].map(t => t.actor)).filter(a => a && !notCreature(a));
+  const dlgTargets = aimedAt(followup);
   const allProne = dlgTargets.length > 0 && dlgTargets.every(a => a.statuses?.has("prone"));
   let t2Opts = "";
   if (ab.strength(actor, 2) && (unarmed ? followup?.weight !== "light" : w.weight === "heavy")) {
@@ -857,7 +859,7 @@ function attackFields(actor, item, base, followup = null, { presetGrapple = fals
   }
 
   // Targeting (Ch8): with one creature targeted, you can aim at one of its equipped items instead of the creature.
-  const aimTargets = (followup?.targetActors ?? [...(game.user.targets ?? [])].map(t => t.actor)).filter(a => a && !notCreature(a));
+  const aimTargets = aimedAt(followup);
   const aimables = aimTargets.length === 1 ? aimableItems(aimTargets[0]) : [];
   const aimField = aimables.length ? `<div class="form-group"><label>Target</label><select name="aim">
       <option value="">${esc(aimTargets[0].name)}</option>
@@ -1876,7 +1878,7 @@ async function untargetedAttack(actor, opts) {
     rolls,
     body: `${header}${await rollBlock(atk, `Attack (d${d.attackDie})`)}
       ${netNote(baseNet, attackNetParts(actor, opts))}
-      ${(uc?.notes ?? []).map(n => `<div class="fs-notes fs-charge-note"><i class="fa-solid fa-link"></i> ${n}</div>`).join("")}
+      ${chargeNotesHTML(uc)}
       ${dmgHTML}
       <p class="hint">No targets selected — compare against a dodge manually. Target modifiers (Arcane, Supernatural) aren't included.</p>
       ${followupsPending(opts)}`,
@@ -2045,7 +2047,7 @@ async function startExchange(actor, opts, targets) {
       ${await rollBlock(atk, `Attack (d${atkDie})`)}
       ${netNote(atkNet, attackNetParts(actor, opts, target))}
       ${spellNotes.map(n => `<div class="fs-notes">${esc(n)}</div>`).join("")}
-      ${chargeNotes.map(n => `<div class="fs-notes fs-charge-note"><i class="fa-solid fa-link"></i> ${n}</div>`).join("")}
+      ${chargeNotesHTML({ notes: chargeNotes })}
       ${guardNote}
       <div class="fs-status" data-index="${index}"></div>
       ${react}${allyRow}
@@ -2222,7 +2224,7 @@ export async function defend(message, index, choice) {
   }
 
   if (choice === "perfectParry" || choice === "perfectBlock") return perfectRoll(message, index, target, entry, o, { kind: choice });
-  if (choice === "distract") return distractingFire(message, index, target, entry, o);
+  if (choice === "distract") return distractingFire(message, index, target, entry);
   if (choice === "dash") return dashReaction(message, index, target, entry);
   if (choice === "shift") return shift(message, index, target, entry);
 
@@ -2312,7 +2314,7 @@ export async function defend(message, index, choice) {
     if (atkBox.total !== entry.total) chargeNotes.push(`The attack roll is now ${atkBox.total}.`);
   }
   return postDefense(target, message, index, target, result, dodge, reasons.join(" · "), null,
-    chargeNotes.length || chargeRolls.length ? { rolls: chargeRolls, html: chargeNotes.map(n => `<div class="fs-notes fs-charge-note"><i class="fa-solid fa-link"></i> ${n}</div>`).join("") } : null);
+    chargeNotes.length || chargeRolls.length ? { rolls: chargeRolls, html: chargeNotesHTML({ notes: chargeNotes }) } : null);
 }
 
 /* ---- Martial Theory T1: Parry (a stance until your next turn) ---- */
@@ -2800,9 +2802,9 @@ export async function delta(actor, key) {
   const hits = swiftHitsInTurn(actor, key);
   if (hits < 12) return;
   const before = actor.system.rp.value;
-  const after = Math.min(6, before + 6);
+  const after = Math.min(actor.system.rp.max ?? 6, before + 6);
   if (after > before) await actor.update({ "system.rp.value": after });
-  await post(actor, { title: `${esc(actor.name)} — Delta`, body: `<div class="fs-result">${hits} Light Swift attacks landed this turn: RP ${before} → ${after}.</div>` });
+  await post(actor, { title: `${esc(actor.name)} — Delta`, body: `<div class="fs-result">${hits} Light Swift attacks landed this turn: ${after > before ? `RP ${before} → ${after}` : "RP is already full"}.</div>` });
 }
 
 /* ---- Rapid Weapons ---- */
@@ -2930,8 +2932,6 @@ export async function clearMarks(marker) {
   for (const t of globalThis.canvas?.tokens?.placeables ?? []) if (t.actor) pool.set(t.actor.uuid, t.actor);
   for (const a of pool.values()) if (a.getFlag?.("flowstate", "markedBy")?.marker === marker.uuid) await a.unsetFlag("flowstate", "markedBy");
 }
-
-/* ---- Medium Armor ---- */
 
 /* ---- Automation: Auto-Dodge, Auto-Limber ---- */
 
@@ -3611,7 +3611,7 @@ export function sheathBlocked(actor) {
   return "";
 }
 
-/** Sheath Weapon (Curved T4): at the end of your turn, repeat this turn's direct Curved damage as twice as much normal damage. */
+/** Sheath Weapon (Curved T4): at the end of your turn, repeat this turn's direct Curved damage, once, as normal damage (armor applies). */
 export async function sheathWeapon(actor) {
   const blocked = sheathBlocked(actor);
   if (blocked) return ui.notifications.warn(`Sheath Weapon: ${blocked}`);
@@ -4061,8 +4061,7 @@ export async function throwGrappled(actor) {
         ${await slamDown(victim, feet)}` });
     }
     const d = DIRECTIONS[opts.dir] ?? DIRECTIONS.n;
-    const len = Math.hypot(d.x, d.y);
-    const flight = await flyThrown(victim, { x: d.x / len, y: d.y / len }, feet);
+    const flight = await flyThrown(victim, compassUnit(opts.dir), feet);
     return post(actor, { title: `Throw ${esc(victim.name)}`, body: `<div class="fs-result">Force ${force} → ${esc(victim.name)} is thrown ${d.label.toLowerCase()} and released.</div>
       ${await flightHTML(victim, flight, feet)}` });
   }
@@ -4456,7 +4455,7 @@ async function spellHit(attacker, target, o, result, entry = null, dodgeTotal = 
     if (standing.length && best >= hp) {
       html.push(`<div class="fs-result"><i class="fa-solid fa-shield"></i> ${esc(target.name)} already has a Shield with ${best} health; Shields don't stack, so this one adds nothing.</div>`);
     } else {
-    await putSpellEffect(target, { kind: "shield", caster, name: `Shield (${esc(attacker.name)})`, hp, max: hp, ritualOf, replaceAll: true,
+    await putSpellEffect(target, { kind: "shield", caster, name: `Shield (${attacker.name})`, hp, max: hp, ritualOf, replaceAll: true,
       reflect: !!m.reflect, adjust: !!m.adjust, dampen: sp.dampen ?? [], order: "default", reactive: !!m.reactive, reform: !!m.reform, reformMark: hp,
       description: `Absorbs the next ${hp} damage. ${ritualOf ? "Lasts until the ritual ends or the Shield breaks." : "Until the start of the caster's next turn."}` });
     html.push(`<div class="fs-result"><i class="fa-solid fa-shield"></i> ${esc(target.name)} is protected by a Shield with <strong>${hp} health</strong>${ritualOf ? " (until the ritual ends or it breaks)" : " until the start of your next turn"}.</div>`);
@@ -4498,7 +4497,7 @@ async function spellHit(attacker, target, o, result, entry = null, dodgeTotal = 
       const size = target.system.size ?? 3;
       const min = Math.max(1, Math.floor(2 * sp.power * mult * stackMultiplier(stackBonus) * Math.pow(2, 3 - size)));          // the stacks scale the bolded 2, before the size halving rounds it
       const held = (await setGrapple(target, attacker.uuid)) !== false;          // Unfixed: it slips the hold
-      if (held) await putSpellEffect(target, { kind: "hold", caster, name: `Held by ${esc(attacker.name)} (≥ ${min})`, holdMin: min, ritualOf,
+      if (held) await putSpellEffect(target, { kind: "hold", caster, name: `Held by ${attacker.name} (≥ ${min})`, holdMin: min, ritualOf,
         description: `Magically held: breaking free needs a roll of ${min} or more. Ends at the start of the caster's next turn.` });
       if (held) html.push(`<div class="fs-result">${esc(target.name)} is held in a magical grapple: breaking free needs a <strong>${min}</strong> or more${sp.ritualOf ? " (until the ritual ends or they are free)" : ", until the start of your next turn"}.</div>`);
     }
@@ -4633,10 +4632,7 @@ export async function knockback(message) {
       const a = attackerToken(attacker), t = target.getActiveTokens?.()[0];
       const dx = t && a ? tokenCentre(t).x - tokenCentre(a).x : 1, dy = t && a ? tokenCentre(t).y - tokenCentre(a).y : 0, len = Math.hypot(dx, dy) || 1;
       dir = { x: dx / len, y: dy / len };
-    } else {
-      const d = DIRECTIONS[opts.dir] ?? DIRECTIONS.n, len = Math.hypot(d.x, d.y);
-      dir = { x: d.x / len, y: d.y / len };
-    }
+    } else dir = compassUnit(opts.dir);
     const flight = await flyThrown(target, dir, feet);
     body = await flightHTML(target, flight, feet);
     collided = !!(flight.wall || (flight.events ?? []).length);
@@ -4672,10 +4668,7 @@ async function seaKnockback(message, info, attacker, target) {
     const dx = (tokenCentre(tok).x - tokenCentre(anchor).x) * sign, dy = (tokenCentre(tok).y - tokenCentre(anchor).y) * sign, len = Math.hypot(dx, dy) || 1;
     dir = { x: dx / len, y: dy / len };
     if (sign < 0 && globalThis.canvas?.grid) feet = Math.min(feet, Math.floor(tokenDistance(tok, anchor)));          // a pull stops beside them
-  } else {
-    const d = DIRECTIONS[opts.dir] ?? DIRECTIONS.n, len = Math.hypot(d.x, d.y);
-    dir = { x: d.x / len, y: d.y / len };
-  }
+  } else dir = compassUnit(opts.dir);
   const flight = feet > 0 ? await flyThrown(target, dir, feet, { source: info.sea ? `sea:${info.sea}` : null }) : null;
   let body = flight ? await flightHTML(target, flight, feet) : `<div class="fs-notes">${esc(target.name)} is already beside ${esc((other ?? attacker).name)}.</div>`;
   // Riptide: a move that causes Force damage (a wall, a barrier) deals more (Power d6, scaled by the Manifest's stacks).
@@ -4695,6 +4688,11 @@ const DIRECTIONS = {
   se: { label: "South-east", x: 1, y: 1 }, s: { label: "South", x: 0, y: 1 }, sw: { label: "South-west", x: -1, y: 1 },
   w: { label: "West", x: -1, y: 0 }, nw: { label: "North-west", x: -1, y: -1 }
 };
+/** A compass direction as a unit vector (north when the key isn't one). */
+function compassUnit(key) {
+  const d = DIRECTIONS[key] ?? DIRECTIONS.n, len = Math.hypot(d.x, d.y);
+  return { x: d.x / len, y: d.y / len };
+}
 
 /** First wall a move from `a` to `b` (canvas points) would hit, or null. */
 function wallHit(a, b) {
@@ -4890,7 +4888,7 @@ export function findDistract(attackMessageId, index) {
  * range. Make an attack roll against the incoming attack roll; on a hit, the attack is re-rolled with Disadvantage and its
  * damage is Weakened. It only damages whatever the attack is (not the attacker), so no damage is rolled here.
  */
-async function distractingFire(message, index, target, entry, o) {
+async function distractingFire(message, index, target, entry) {
   if (findDistract(message.id, index)) return ui.notifications.info("Distracting Fire was already used against this attack.");
   const attacker = await fromUuid(message.getFlag("flowstate", "attack")?.attacker);
   const weapons = distractWeapons(target, attacker);
@@ -4962,12 +4960,6 @@ function breathingFree(actor, key, info) {
 }
 async function useBreathing(actor, key) { if (roundKey()) await actor.setFlag("flowstate", `breathing.${key}`, roundKey()); }
 
-/** Why Dash can't be used now ("" if it can). */
-function dashBlocked(actor) {
-  const info = ab.dashInfo(actor);
-  if (!info) return "Needs Dash (Light Armor T2 in Light armor, or Unarmored T1 with no armor).";
-  return "";
-}
 /** RP/AP for a move-based ability: 1, plus any movement slow (tempo). */
 const slowedCost = actor => Math.max(1, 1 + Math.max(0, actor.system.movement?.tempo ?? 0));
 /**
@@ -5000,7 +4992,7 @@ export async function dash(actor) {
   if (cantAct(actor, "move")) return;
   if (loadBlocks(actor, "ability")) return ui.notifications.warn(loadBlocks(actor, "ability"));
   const info = ab.dashInfo(actor);
-  if (!info) return ui.notifications.warn(`${actor.name}: ${dashBlocked(actor)}`);
+  if (!info) return ui.notifications.warn(`${actor.name} needs Dash (Light Armor T2 in Light armor, or Unarmored T1 with no armor).`);
   const rp = slowedCost(actor);
   const free = breathingFree(actor, "dash", info);
   const cost = free ? 0 : info.cost;
@@ -5028,7 +5020,7 @@ export async function leap(actor) {
   if (free) await useBreathing(actor, "leap");
   const speed = actor.system.movement?.speed ?? 0;
   await post(actor, { title: `${esc(actor.name)} — Leap`, body: `<div class="fs-result">Jump: up to ${Math.floor(speed / 5)} ft up and ${speed} ft across (the peak is at the midpoint).</div>
-    <div class="fs-notes">${info.tree} · ${ap} AP · ${cost ? `${cost} Energy` : "free (Breathing Room)"}</div>` });
+    <div class="fs-notes">${info.tree} · ${ap} AP · ${cost ? `${cost} Energy` : free ? "free (Breathing Room)" : "no Energy"}</div>` });
 }
 
 /** The Close Quarters re-roll for one target of an attack card, if used. */
@@ -5845,7 +5837,7 @@ async function rollExchangeDamageNow(defenseMessage, { auto = false } = {}) {
       const cut = Math.min(incoming, Math.max(0, r.amount - (r.used ?? 0)));
       r.used = (r.used ?? 0) + cut;
       incoming -= cut;
-      extraHTML += `<div class="fs-notes">${tag(i)}${r.label}: −${cut} → ${incoming}</div>`;
+      if (cut > 0) extraHTML += `<div class="fs-notes">${tag(i)}${r.label}: −${cut} → ${incoming}</div>`;          // one already used up by an earlier instance has nothing to say
       if (r.label.startsWith("Dip") && incoming === 0 && inst > 0) dipZero = true;
     }
     // Mental: damage dealt and taken is changed by Wonder effects (Pacify, Warzone, Absolution, Irradiate, Guard, ...).

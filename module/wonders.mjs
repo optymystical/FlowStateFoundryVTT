@@ -5,9 +5,8 @@
  * effects on the target that turn into the real effect when their turn starts (`pendingTurnStart`).
  */
 import {
-  post, requestGM, putSpellEffect, spellEffects, changeEffect, setActorFlag, requestDamage, damageOutcome, knockbackRow, setGrapple, gridFor, feedExtra
+  post, requestGM, putSpellEffect, spellEffects, changeEffect, setActorFlag, requestDamage, damageOutcome, knockbackRow, setGrapple, tokenDistance, feedExtra
 } from "./actions.mjs";
-import { centreDistance, tokenCentre } from "./distance.mjs";
 import { setHp, reevaluate, healingDown, restoreSince, restorable } from "./arcana.mjs";
 import { askFor, runOnOwner, setActRunner } from "./ask.mjs";
 import { resolveForce, applyStacks } from "./rules.mjs";
@@ -137,7 +136,7 @@ export async function heal(target, caster, n) {
   const stamp = restoreSince(caster);
   const dead = target.statuses?.has("dead");
   const diedSince = !stamp || (target.getFlag?.("flowstate", "diedAt") ?? 0) >= stamp;
-  if (dead && !diedSince) return `${esc(target.name)} died before the start of your last turn: Renewal can't reach them.`;
+  if (dead && !diedSince) return `${esc(target.name)} died before the start of your last turn: this healing can't reach them.`;
   const hp = target.system.hp.value, max = target.system.hp.max;
   const room = Math.max(0, max - hp);
   const lost = dead ? Infinity : restorable(target, stamp);
@@ -297,7 +296,7 @@ export async function resolveMode(c) {
     html = typeof out === "string" ? out : out.html;
     push = typeof out === "string" ? null : out.push ?? null;
   }
-  const all = c.now || !c.hit ? (c.hit ? [] : await missActs(c)) : [...(await abilityActs(c)), ...(MODES_CHARGES_READY ? chargeActs(c) : [])];
+  const all = c.now || !c.hit ? (c.hit ? [] : await missActs(c)) : [...(await abilityActs(c)), ...chargeActs(c)];
   // Tenets aren't buttons: they pop up for the Mental user (offerTenets) whenever their condition is met, until used that round.
   return { html, push, rolls: [...rolled], acts: all.filter(a => !a.tenet), tenets: all.filter(a => a.tenet) };
 }
@@ -538,10 +537,11 @@ export async function momentum(actor, collided = null) {
   if (tier(actor, "mental-beyond-dream") < 2) return;
   const power = Math.max(1, R.wonderPower(eff(actor, "pon")));
   const target = collided ?? [...(game.user?.targets ?? [])].map(t => t.actor).find(a => a && !notCreature(a)) ?? await mental.pickAnother(actor, { title: "Momentum: the one that collided", within: Infinity, anchors: [] });
-  if (!target) return;
-  if (!(await mental.pay(actor, { energy: minOf(actor, "pon") }, "Momentum"))) return;
+  if (!target) return false;
+  if (!(await mental.pay(actor, { energy: minOf(actor, "pon") }, "Momentum"))) return false;
   const f = await forceRoll({ stacks: 0, target, attacker: actor }, 12 * power, 8, "Momentum", false, { normal: true });
   await post(actor, { title: `${esc(actor.name)} — Momentum`, rolls: [f.r], body: `<div class="fs-result">${esc(target.name)}: ${f.html}${f.push ? knockbackRow(actor.uuid, f.feet, "Momentum") : ""} <small>(Momentum can chain with itself)</small></div>`, flags: f.push ? { flowstate: { knockback: f.push } } : {} });
+  return true;
 }
 
 /**
@@ -553,7 +553,7 @@ export async function momentumOffer(caster, collided) {
   const acts = [{ id: "momentumNow", label: `Momentum on ${collided.name}`, tip: "12d8 Force × Power on the one that collided, in a new direction (no attack roll; it can chain)", cost: `⚡ ${minOf(caster, "pon")}`, caster: caster.uuid, target: collided.uuid }];
   await post(caster, { title: `${esc(caster.name)} — Beyond`, body: `<div class="fs-notes">${esc(collided.name)} collided after being moved by your Beyond Mode.</div>${actButtons(acts)}`, flags: { flowstate: { mentalAct: { acts } } } });
 }
-ACTS.momentumNow = async (x, caster, target) => { await momentum(caster, target); return true; };
+ACTS.momentumNow = async (x, caster, target) => (await momentum(caster, target)) === true;          // not used up if it wasn't paid for
 
 /** Redirect (Beyond T3): spend a stored charge against an attack that hit within its range: an attack roll against that attack's result. */
 export async function useRedirect(actor) {
@@ -575,7 +575,6 @@ export async function useRedirect(actor) {
 /* -------------------------------------------- */
 /*  Order and Chaos: charges                    */
 /* -------------------------------------------- */
-const MODES_CHARGES_READY = true;
 
 /**
  * Order (Dream) and Chaos (Nightmare) Modes store a charge on the target until the start of your next turn; you cash it in when the target
@@ -742,7 +741,8 @@ async function runChargeAct(x, caster, target) {
   }
   return false;
 }
-const mentalDistance = (a, b) => (globalThis.canvas?.grid ? centreDistance(tokenCentre(a), tokenCentre(b), gridFor(canvas.grid)) : 0);
+/** Feet between two tokens, border to border like every range in the system. */
+const mentalDistance = (a, b) => (globalThis.canvas?.grid ? tokenDistance(a, b) : 0);
 
 /** Preordained (Order T4): when you finish a rest, roll one of your dodge dice: that is your Preordained Number. */
 export async function afterRest(actor) {

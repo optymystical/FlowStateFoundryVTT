@@ -436,7 +436,7 @@ async function amplifySpell(entry, gain = 1) {          // `gain`: Power levels 
     const upd = { id: entry.message.id, power: p + gain };
     if (dmg) upd.damage = `${Math.round(Number(dmg[1]) / p * (p + gain))}d${dmg[2]}`;
     await requestGM("castChange", upd);
-    return `${entry.label} is amplified: Power ${p} → ${p + gain}${upd.damage ? `, ${dmg[0]} → ${upd.damage}` : ""}. It lands with the new numbers.`;
+    return `${esc(entry.label)} is amplified: Power ${p} → ${p + gain}${upd.damage ? `, ${dmg[0]} → ${upd.damage}` : ""}. It lands with the new numbers.`;
   }
   if (entry.kind === "barrier") {
     await requestGM("tplFlags", { sceneId: entry.sceneId, id: entry.tplId, flags: { health: entry.tpl.flags.flowstate.health + 10 * gain, limit: (entry.tpl.flags.flowstate.limit ?? entry.tpl.flags.flowstate.health) + 10 * gain, amplified: true } });
@@ -462,20 +462,20 @@ async function ripSpell(entry, caster, mode, newTarget, ritualOf, limit = 5) {
   if (scalingOf(entry) > limit) return `That Spell was cast with ${scalingOf(entry)} Scaling Stat: Rip needs ${limit} or less.`;
   if (entry.kind === "cast") {
     await cancelCast(entry, `${caster.name} Ripped it`);
-    if (mode !== "redirect" || !newTarget) return `${entry.label} dissipates.`;
+    if (mode !== "redirect" || !newTarget) return `${esc(entry.label)} dissipates.`;
     // Redirected: the same spell goes at the new target as a fresh attack roll, now under the Ripper's control.
     await performAttack(caster, { ...entry.opts, targetActors: [newTarget], spell: { ...entry.opts.spell, ritualOf: null, hpLeft: undefined } });
-    return `${entry.label} is redirected to ${newTarget.name} (under ${caster.name}'s control, with a new attack roll).`;
+    return `${esc(entry.label)} is redirected to ${esc(newTarget.name)} (under ${esc(caster.name)}'s control, with a new attack roll).`;
   }
-  if (mode !== "redirect" || !newTarget || entry.kind === "barrier") { await destroySpell(entry); return `${entry.label} dissipates.`; }
+  if (mode !== "redirect" || !newTarget || entry.kind === "barrier") { await destroySpell(entry); return `${esc(entry.label)} dissipates.`; }
   if (entry.kind === "summon") {
     await requestGM("takeControl", { actor: entry.id.slice(7), caster: caster.uuid });
-    return `${caster.name} takes control of ${entry.label}.`;
+    return `${esc(caster.name)} takes control of ${esc(entry.label)}.`;
   }
   const e = entry.effect, d = { ...data(e) };
   await changeEffect(e, null);
   await putSpellEffect(newTarget, { ...d, caster: caster.uuid, ritualOf: ritualOf ?? e.flags?.flowstate?.ritualOf ?? null, name: e.name, description: e.description });
-  return `${e.name} is redirected to ${newTarget.name} (under ${caster.name}'s control).`;
+  return `${esc(e.name)} is redirected to ${esc(newTarget.name)} (under ${esc(caster.name)}'s control).`;
 }
 
 GM_ACTIONS.tplFlags = async ({ sceneId, id, flags }) => {
@@ -542,7 +542,7 @@ export async function resolveStrike({ actor, plan, profile, mods, spec, ritualOf
     const dmg = await roll(`${profile.damage.n * Math.max(1, plan.power)}d${profile.damage.sides}`);
     const dealtTo = applyStacks(dmg.total, castStacks(actor, plan));
     const res = await damageSpell(entry, dealtTo);
-    body = `Strike hits ${entry.label} for ${dealtTo} arcane (${entry.hp} health → ${res.left}).${res.destroyed ? " <strong>It is destroyed.</strong>" : ""}`;
+    body = `Strike hits ${esc(entry.label)} for ${dealtTo} arcane (${entry.hp} health → ${res.left}).${res.destroyed ? " <strong>It is destroyed.</strong>" : ""}`;
     if (res.destroyed && mods.absorb) {
       const gain = entry.power, maxE = actor.system.energy.max, haveE = actor.system.energy.value;
       const upd = { "system.energy.value": Math.min(maxE, haveE + gain) };

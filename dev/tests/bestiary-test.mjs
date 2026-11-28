@@ -1,3 +1,4 @@
+import { mergedFlag } from "./support/flags.mjs";
 // The Bestiary (Flow State - Bestiary): the creature Ancestries and their Backgrounds (bestiary-rules.mjs, build_bestiary.py), the NPC build
 // (npc-creation.mjs), Pole-Bound for any Wonderborn (esoteric.mjs) and the abilities in play (bestiary.mjs, through ancestry.mjs's hooks).
 import { installFoundry } from "./support/foundry.mjs";
@@ -20,7 +21,7 @@ function mkActor(name, trees = {}, extra = {}, abc = {}, flags = {}) {
   const a = { name, uuid: "Actor." + name, isOwner: true, items: [], statuses: new Set(), flags: { flowstate: { ...flags } }, effects: [] };
   a.items.get = id => a.items.find(i => i.id === id);
   a.update = async u => { for (const [k, v] of Object.entries(u)) set(a, k, v); a.system.prepareDerivedData(); };
-  a.setFlag = async (s, k, v) => set(a.flags, `${s}.${k}`, v);
+  a.setFlag = async (s, k, v) => set(a.flags, `${s}.${k}`, mergedFlag(a.flags, `${s}.${k}`, v));
   a.getFlag = (s, k) => foundry.utils.getProperty(a.flags, `${s}.${k}`);
   a.unsetFlag = async (s, k) => set(a.flags, `${s}.${k}`, undefined);
   a.toggleStatusEffect = async (id, { active }) => { active ? a.statuses.add(id) : a.statuses.delete(id); };

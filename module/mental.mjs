@@ -60,7 +60,7 @@ export async function pay(actor, { ap = 0, rp = 0, energy = 0 }, what) {
     const s = actor.system;
     if (s.ap.value < ap) { ui.notifications.warn(`${actor.name} needs ${ap} AP for ${what} but has ${s.ap.value}.`); return false; }
     if (s.rp.value < rp) { ui.notifications.warn(`${actor.name} needs ${rp} RP for ${what} but has ${s.rp.value}.`); return false; }
-    if (energyHave(actor) < energy) { ui.notifications.warn(`${actor.name} needs ${energy} Energy for ${what} but has ${s.energy.value}.`); return false; }
+    if (energyHave(actor) < energy) { ui.notifications.warn(`${actor.name} needs ${energy} Energy for ${what} but has ${energyHave(actor)}.`); return false; }
   }
   // Paying for someone else's character (a charge's caster answering on another client): the GM applies it.
   if (!actor.isOwner) {
@@ -642,13 +642,12 @@ export async function landManifest({ attacker, target, o, m, mode, result, stack
     // A guard that took all of it earns a Riposte (and Dip's move, Redirect), as on a weapon's damage card.
     if (g.any && g.damaged && (g.direct === 0 || g.dipZero)) riposte = { items: g.riposteItems ?? [], noDamage: g.direct === 0, dipZero: !!g.dipZero };
   }
-  const tenet = "";
   const grow = hit && R.wonderById(m.wonder)?.kind === "dream" && R.alignedTo(alignmentOf(attacker), "dream") && alignmentOf(attacker).level >= 4 ? await growReverie(attacker, attacker.system.icon?.system.grade) : "";
   let crits = "";
   if (c.crit) for (const f of wonders.ON_CRIT) crits += (await f(c)) ?? "";
   // Tenets pop up once the card is out (and again next time if they aren't used).
   if (hit && out.tenets?.length) { if (m.forethought) await wonders.forethoughtTenets(c, out.tenets); else setTimeout(() => wonders.offerTenets(c, out.tenets), 0); }
-  const html = `<div class="fs-result"><i class="fa-solid fa-eye"></i> ${out.html}${result.crit ? " <em>(critical)</em>" : ""}${m.alignStacks ? ` <em>(Alignment: ${m.alignStacks > 0 ? "Strengthened" : "Weakened"})</em>` : ""}${tenet ? `<br>${tenet}` : ""}${grow ? `<br>${grow}` : ""}${crits ? `<br>${crits}` : ""}</div>`;
+  const html = `<div class="fs-result"><i class="fa-solid fa-eye"></i> ${out.html}${result.crit ? " <em>(critical)</em>" : ""}${m.alignStacks ? ` <em>(Alignment: ${m.alignStacks > 0 ? "Strengthened" : "Weakened"})</em>` : ""}${grow ? `<br>${grow}` : ""}${crits ? `<br>${crits}` : ""}</div>`;
   if (out.acts.length && !isDeclined(attacker, "wonderAbilities")) await post(attacker, { title: `${esc(attacker.name)} — ${esc(mode.name)}: abilities`, body: wonders.actButtons(out.acts), flags: { flowstate: { mentalAct: { acts: out.acts } } } });
   return { html, push: out.push, rolls: out.rolls, riposte };
 }

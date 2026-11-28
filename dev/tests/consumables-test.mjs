@@ -1,3 +1,4 @@
+import { mergedFlag } from "./support/flags.mjs";
 // Consumables: potions (health, bonus Energy, one per rest, giving), the bonus pool spent first and running out, the Festival Token's Advantage,
 // the starting purse, the catalog entries and the packs' stable ids.
 import { installFoundry } from "./support/foundry.mjs";
@@ -30,7 +31,7 @@ function mkActor(name, extra = {}) {
     for (const [k, v] of Object.entries(flatten(changes))) set(a, k, v);
     a.system.prepareDerivedData();
   };
-  a.setFlag = async (s, k, v) => set(a.flags, `${s}.${k}`, v);
+  a.setFlag = async (s, k, v) => set(a.flags, `${s}.${k}`, mergedFlag(a.flags, `${s}.${k}`, v));
   a.getFlag = (s, k) => foundry.utils.getProperty(a.flags, `${s}.${k}`);
   a.toggleStatusEffect = async (id, { active }) => { active ? a.statuses.add(id) : a.statuses.delete(id); };
   a.getActiveTokens = () => [];

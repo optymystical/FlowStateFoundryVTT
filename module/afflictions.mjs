@@ -207,7 +207,7 @@ async function applyVenomCombo(victim, d, caster) {
     body += await placeCharm(caster ?? victim, victim, { rollType: d.charmRoll, ritualOf: d.ritualOf, dot: { n: d.n, sides: d.sides, stacks: d.stacks ?? 0 }, turnsLeft: 1 });
   } else {
     const h = { ...hexBase(d.caster, d.power, d.ritualOf), trigger: d.hex?.trigger || "harm", roll: d.hex?.roll || "attack", outcome: d.hex?.outcome || "fail", detail: d.hex?.detail || "",
-      n: d.n, sides: d.sides, type: "health", noCheck: true, repeat: true, lastsToCaster: true, turnsLeft: 1, linger: 0, fester: 0, unravel: false, consume: false, extra: null, stacks: d.stacks ?? 0 };
+      n: d.n, sides: d.sides, type: "health", noCheck: true, repeat: true, lastsToCaster: true, turnsLeft: 1, linger: 0, fester: 0, unravel: false, consume: false, extra: null, stacks: d.stacks ?? 0, procs: 0, checks: 0, triggers: 0 };          // the counts a Hex keeps as it triggers
     await putSpellEffect(victim, hexEffect(h, { name: "Poison + Hex" }));
     body += hexCard(victim, h);
   }
@@ -504,8 +504,7 @@ function actRow(owner, i, act, label, icon, tip) {
   return `<div class="fs-brawl-row fs-afflict-row" data-role="attacker" data-owner="${owner.uuid}"><button type="button" class="fs-afflict-act" data-i="${i}" data-tooltip="${esc(tip ?? "")}"><i class="${icon}"></i> ${esc(label)}</button></div>`;
 }
 export function actButton(x, i) {
-  const ally = x.ally;
-  const label = x.act === "arc" ? `${x.label}${ally ? "" : ""} (${dice(x.n, x.sides)} ${typeLabel(x.type)})` : ACT_LABELS[x.act] ?? x.act;
+  const label = x.act === "arc" ? `${x.label} (${dice(x.n, x.sides)} ${typeLabel(x.type)})` : ACT_LABELS[x.act] ?? x.act;
   const tips = { arc: "Make a Ranged attack roll at a target within 100 ft of the afflicted; on a hit the damage repeats", spread: "Make an attack roll at a target within 100 ft of them and you; on a hit the Poison duplicates onto it",
     respread: "Make a Targeted attack roll at another target in range; on a hit the Hex is reapplied to them" };
   return actRow({ uuid: x.attacker }, i, x.act, label, x.act === "arc" ? "fa-solid fa-bolt" : "fa-solid fa-circle-nodes", tips[x.act]);

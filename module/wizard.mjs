@@ -2,7 +2,7 @@ import { askImage } from "./pictures.mjs";
 import { getCurrencies } from "./currency.mjs";
 import { startingPurse } from "./currency-rules.mjs";
 import { STATS, DAMAGE_TYPES } from "./rules.mjs";
-import { WEAPON_TYPES, WEIGHTS, ARMOR_WEIGHTS, RARITIES, THROW, WEAPON_MATERIALS, ARMOR_MATERIALS, weaponProfile, armorProfile, describeTags } from "./martial.mjs";
+import { WEAPON_TYPES, WEIGHTS, ARMOR_WEIGHTS, RARITIES, rarityKey, THROW, WEAPON_MATERIALS, ARMOR_MATERIALS, weaponProfile, armorProfile, describeTags } from "./martial.mjs";
 import * as creation from "./creation.mjs";
 import { ITEM_CATALOG, ITEM_TYPES, entrySummary } from "./catalog.mjs";
 import { POTIONS, lesserPotions, potionKey } from "./consumables-rules.mjs";
@@ -134,7 +134,7 @@ export class CharacterWizard extends HandlebarsApplicationMixin(ApplicationV2) {
     // Each piece's details: labeled numbers (facts), what its type/material/form does (notes), its rarity and Codex pages.
     const fact = (label, value, tip = "") => ({ label, value: String(value), tip });
     const link = (label, codex) => ({ label, codex });
-    const rar = k => (k ? { key: k, label: RARITIES[k] ?? k } : null);
+    const rar = r => (r ? { key: rarityKey(r), label: RARITIES[rarityKey(r)] ?? r } : null);          // Forms and Affixes write theirs as "very rare"
     // What the character can use with these stats: the other kinds' Add buttons are hidden (and a named item of such a kind isn't offered).
     const usable = creation.usableKinds(pv.effective);
     const items = st.items.map((slot, index) => {
@@ -352,7 +352,7 @@ export class CharacterWizard extends HandlebarsApplicationMixin(ApplicationV2) {
       [`is_${step}`]: true,
       rules, rarityLabel: RARITIES[rules.maxRarity],
       purse: getCurrencies().filter(c => rules.currency?.[c.id] > 0).map(c => `${rules.currency[c.id]} ${c.name}`).join(", "),
-      name: st.name, img: st.img, canBrowse: game.user.can?.("FILES_BROWSE") ?? false,
+      name: st.name, img: st.img,
       abc, ancestries, anc, backgrounds, pkg,
       allocRows, owed: free.owed ?? 0, allocCost: free.allocCost ?? 0, allocAny: !!free.anyTrees,
       glandChoices: abc.ancestry === "drakenblood" ? Object.entries(abcRules.GLAND_ELEMENTS).map(([k, v]) => ({ k, v, selected: k === abc.element })) : null,

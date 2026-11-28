@@ -1,3 +1,4 @@
+import { mergedFlag } from "./support/flags.mjs";
 // Mental Wonders: Life, Death, Order, Chaos, Beyond and Below (their Modes, Tenets and abilities, through the real attack exchange).
 import { installFoundry } from "./support/foundry.mjs";
 let seq = []; const messages = []; const uuids = new Map();
@@ -11,7 +12,7 @@ function mkActor(name, extra={}, trees={}) {
   const a = { name, uuid: "Actor."+name, isOwner: true, items: [], statuses: new Set(), flags: {} };
   a.items.get = id => a.items.find(i => i.id === id);
   a.update = async u => { for (const [k,v] of Object.entries(u)) set(a, k, v); };
-  a.setFlag = async (s,k,v) => set(a.flags, `${s}.${k}`, v);
+  a.setFlag = async (s,k,v) => set(a.flags, `${s}.${k}`, mergedFlag(a.flags, `${s}.${k}`, v));
   a.getFlag = (s,k) => foundry.utils.getProperty(a.flags, `${s}.${k}`);
   a.unsetFlag = async (s,k) => set(a.flags, `${s}.${k}`, undefined);
   a.toggleStatusEffect = async (id, { active }) => { active ? a.statuses.add(id) : a.statuses.delete(id); };
@@ -312,6 +313,17 @@ await hitMiss("mental-adaptation-dream:adaptive-skin");
 ok2(effs(orc, "skin").length === 1 && effs(hero, "adaptation").length === 1, "Adaptive Skin gives the target damage reduction and you a stack");
 orc.system.hp.value = 432; dialog = html => ({ n: "0" }); await actions.requestDamage(orc, 10, "physical", 0, null, { silent: true });
 ok2(hp(orc) === 432 - (10 - sPow * 0 - pPow), "…reducing all damage by 1 × Power");
+// The stacks consumed are counted for the instance (the doc): the first grants 1 × Power, the next one 2 × Power, across purchases too.
+orc.system.hp.value = 432; dialog = html => ({ n: "1" }); await actions.requestDamage(orc, 30, "physical", 0, null, { silent: true });
+ok2(hp(orc) === 432 - (30 - 2 * pPow) && effs(hero, "adaptation").length === 0 && effs(orc, "skin")[0].flags.flowstate.spellEffect.spent === 1, `…a consumed stack grants 1 × Power more against that type (${432 - hp(orc)} taken)`);
+dialog = html => ({ n: "0" }); orc.system.hp.value = 432; await actions.requestDamage(orc, 30, "physical", 0, null, { silent: true });
+ok2(hp(orc) === 432 - (30 - 2 * pPow), "…which lasts for later hits of that type");
+orc.system.hp.value = 432; await actions.requestDamage(orc, 30, "heat", 0, null, { silent: true });
+ok2(hp(orc) === 432 - (30 - pPow), "…and not for another type");
+await hitMiss("mental-adaptation-dream:second-wind");          // another Adaptation stack
+orc.system.hp.value = 432; dialog = html => ({ n: "1" }); await actions.requestDamage(orc, 30, "physical", 0, null, { silent: true });
+ok2(hp(orc) === 432 - (30 - 4 * pPow) && effs(orc, "skin")[0].flags.flowstate.spellEffect.spent === 2, `…the second stack consumed grants 2 × Power: a later purchase carries on (${432 - hp(orc)} taken)`);
+dialog = html => ({ n: "0" });
 clearAll(orc); clearAll(hero); reset();
 orc.system.energy.value = 50; orc.system.energy.max = 100;
 await hitMiss("mental-adaptation-dream:second-wind");

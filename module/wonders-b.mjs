@@ -4,7 +4,7 @@
  * (Hone, Tranquility, Provoke) and `damageStacks` (Hone) through `registerMental`.
  */
 import {
-  post, putSpellEffect, spellEffects, changeEffect, setActorFlag, requestDamage, damageOutcome, guardDamage, giveStacks, requestGM, tokenDistance, attackerToken, pickSceneTarget, setGrapple, findDefense
+  post, putSpellEffect, spellEffects, changeEffect, setActorFlag, requestDamage, damageOutcome, guardDamage, giveStacks, requestGM, tokenDistance, attackerToken, pickSceneTarget, setGrapple
 } from "./actions.mjs";
 import { applyStacks, poolFormula } from "./rules.mjs";
 import { removeEnergy } from "./elemental.mjs";
@@ -14,7 +14,7 @@ import { askFor, runOnOwner, actorsInPlay } from "./ask.mjs";
 import { tierOf } from "./skills.mjs";
 import { isDeclined } from "./reactions.mjs";
 import { mayHelp, mayHarm } from "./sides.mjs";
-import { mental, bold, MODES, ACTS, ACT_PROVIDERS, MISS_PROVIDERS, MISS_AUTO, MISS_MODES, DAMAGE_PROVIDERS, CHOICE_PROVIDERS, COST_PROVIDERS, TURN_START, BEFORE_CLEAR, ON_CRIT, rolled, tenetFor, mantraHook, impulseHook, tryOnce, onceUsed, markOnce, actButtons, negativeConditions } from "./wonders.mjs";
+import { mental, bold, MODES, ACTS, ACT_PROVIDERS, MISS_AUTO, MISS_MODES, DAMAGE_PROVIDERS, CHOICE_PROVIDERS, COST_PROVIDERS, TURN_START, BEFORE_CLEAR, ON_CRIT, rolled, tenetFor, mantraHook, impulseHook, tryOnce, onceUsed, markOnce, actButtons, negativeConditions } from "./wonders.mjs";
 import { notCreature, isLiving } from "./kinds.mjs";
 import { esc, DialogV2 } from "./html.mjs";
 import { energyHave } from "./consumables-rules.mjs";
@@ -408,7 +408,6 @@ MODES["mental-perfection-nightmare:masterstroke"] = async c => {
 };
 ACT_PROVIDERS.push(async c => c.mode.id === "mental-perfection-nightmare:masterstroke" && c.hit && c.masterDirect > 0
   ? [{ id: "masterReapply", label: "Masterstroke: reapply", tip: "The direct damage reapplies on another target within range that you can sense (no attack roll)", cost: "free", amount: c.masterDirect, dtype: ["physical", "heat", "cold", "radiation", "acid", "electric"].includes(c.choices.dtype) ? c.choices.dtype : "physical", target: c.target.uuid, caster: c.attacker.uuid, range: c.range }] : []);
-MISS_PROVIDERS.push(async () => []);
 ACTS.masterReapply = async (x, caster, target) => {
   const p = await mental.pickAnother(caster, { title: "Masterstroke: reapply the damage to", exclude: [target.uuid, caster.uuid] });
   if (!p) return false;
@@ -556,16 +555,21 @@ export async function adjust({ attacker, target, amount, type, o = null, crit = 
   for (const e of fx(target, "skin")) {
     const d = dataOf(e);
     if (d.dtype && d.dtype !== type) continue;
-    let cut = bold(d.bstacks, d.power);
-    // Extra reduction: the caster may spend Adaptation stacks (1, then 2, then 3, ... times the Power) against this damage's type.
+    // The doc counts the Adaptation stacks consumed for an instance: the first grants 1 (× Power), each one after it 1 more than the one before, for as
+    // long as the instance lasts (a second purchase carries on where the first stopped). An Enhanced instance "is resolved as though one Adaptation stack
+    // had already been consumed for it": it has that first stack's reduction from the start, and the first stack really consumed grants 2.
+    const head = d.enhanced ? 1 : 0, spent = Math.max(head, Number(d.spent) || 0);
+    const grant = (from, k) => bold(d.bstacks, (k * (2 * from + k + 1) / 2) * d.power);          // what stacks from+1 ... from+k grant together
+    let cut = bold(d.bstacks, d.power) + (head ? grant(0, 1) : 0);
     const caster = fromU(d.caster);
     const have = caster ? stacksOf(caster).length : 0;
     if (caster && have > 0 && n - cut > 0) {
-      const ans = await askFor(caster, { react: "adaptiveSkin", title: `${caster.name}: Adaptive Skin`, ok: "Adapt", html: `<p>${esc(target.name)} is about to take <strong>${n}</strong> ${esc(type)} damage. Spend Adaptation stacks (you have ${have}) for extra damage reduction against ${esc(type)} until your next turn: the first stack gives ${bold(d.bstacks, d.power)}, the next ${bold(d.bstacks, 2 * d.power)}, then ${bold(d.bstacks, 3 * d.power)}...${d.enhanced ? " (one stack's worth is already counted)" : ""}</p><div class="fs-field"><label>Stacks</label><input type="number" name="n" value="0" min="0" max="${have}"></div>` });
+      const ans = await askFor(caster, { react: "adaptiveSkin", title: `${caster.name}: Adaptive Skin`, ok: "Adapt", html: `<p>${esc(target.name)} is about to take <strong>${n}</strong> ${esc(type)} damage. Spend Adaptation stacks (you have ${have}) for extra damage reduction against ${esc(type)} until your next turn: the next stack gives ${grant(spent, 1)}, the one after ${grant(spent + 1, 1)}, then ${grant(spent + 2, 1)}...${spent ? ` (${spent} already counted for this Adaptive Skin)` : ""}</p><div class="fs-field"><label>Stacks</label><input type="number" name="n" value="0" min="0" max="${have}"></div>` });
       const k = Math.max(0, Math.min(have, Math.floor(num(ans?.n))));
       if (k) {
-        const total = bold(d.bstacks, (k + (d.enhanced ? 1 : 0)) * (k + (d.enhanced ? 1 : 0) + 1) / 2 * d.power);
+        const total = grant(spent, k);
         await spendStacks(caster, k);
+        await changeEffect(e, { "flags.flowstate.spellEffect.spent": spent + k });          // the next purchase carries on from here
         await putSpellEffect(target, { kind: "skinType", stack: true, caster: caster.uuid, name: `Adaptive Skin vs ${type} (−${total})`, dtype: type, dr: total, description: `Reduces ${type} damage by ${total} until the start of ${caster.name}'s next turn.` });
         cut += total; notes.push(`${k} Adaptation stack${k === 1 ? "" : "s"}: −${total} against ${esc(type)}`);
       }
@@ -648,25 +652,11 @@ TURN_START.push(async actor => {
 /** Second Wind (Enhanced): has this condition been warded off this creature until the caster's next turn? */
 export const blocked = (actor, key) => fx(actor, "wardOff").some(e => (dataOf(e).blocks ?? []).includes(key));
 
-/** Benediction (Peace T4): chosen in the Manifest dialog (Energy is paid before the roll); a miss refunds it. */
+/** Benediction (Peace T4): chosen in the Manifest dialog and paid before the roll. A miss keeps the Energy (the doc gives nothing back; the user's ruling). */
 CHOICE_PROVIDERS.push((actor, modeId) => modeId?.startsWith(`${ids.peace}:`) && tier(actor, ids.peace) >= 4
   ? [{ name: "benediction", label: `Benediction (⚡ ${2 * minOf(actor, "pon")}): duplicate it if it hits`, options: { no: "No", yes: "Yes" } }] : []);
 COST_PROVIDERS.push((actor, { wonder, choices }) => wonder.id === ids.peace && choices.benediction === "yes" && tier(actor, ids.peace) >= 4
   ? { energy: 2 * minOf(actor, "pon"), flags: { benediction: true }, notes: ["Benediction: it duplicates if it hits"] } : null);
-MISS_PROVIDERS.push(async c => {
-  if (c.mode.wonder !== ids.peace || !c.m.benediction) return [];
-  // One refund per Manifest, and only when it hit nobody: with several targets the last one to be settled gives it, if the others all missed.
-  const count = c.attackMessage?.getFlag?.("flowstate", "attack")?.targets?.length ?? 1;
-  for (let i = 0; i < count && count > 1; i++) {
-    if (i === c.index) continue;
-    const d = findDefense(c.attackMessage.id, i)?.getFlag?.("flowstate", "defense");
-    if (!d || d.result?.hit) return [];
-  }
-  const e = c.attacker.system.energy, back = Math.min(2 * minOf(c.attacker, "pon"), (e?.max ?? 0) - (e?.value ?? 0));
-  if (back > 0) await setCond(c.attacker, { "system.energy.value": e.value + back });
-  await post(c.attacker, { title: `${esc(c.attacker.name)} — Benediction`, body: `<div class="fs-notes">The Mode missed: Benediction's ${back} Energy is refunded.</div>` });
-  return [];
-});
 
 /** Adapt (Adaptation Tenet): when you would Manifest, spend a stack to make that Manifest Strengthened (once per round). Returns the extra Strengthened stacks. */
 export async function offerAdapt(actor) {

@@ -351,7 +351,7 @@ ACTS.weight = async (x, caster, target) => {
  */
 export async function offerTenets(c, acts) {
   for (const x of acts ?? []) {
-    if (onceUsed(c.attacker, x.id)) continue;
+    if (onceUsed(c.attacker, x.id) && !impulseHook.can(c.attacker)) continue;          // used this round: only Impulse (Snappence Arts T2) applies it again, and asks for its Energy
     const ans = await askFor(c.attacker, { react: "tenet", title: `${x.label} (Tenet)`, ok: `Use ${x.label}`, html: `<p><strong>${esc(x.label)}</strong>: ${esc(x.tip)}.</p><p>${esc(c.attacker.name)}'s ${esc(c.mode?.name ?? "Manifest")} hit ${esc(c.target.name)}. Use it now? (If not, it comes up again the next time it can be used this round.)</p>` });
     if (ans) await runOnOwner(c.attacker, x);
   }
@@ -385,8 +385,10 @@ async function runActOnce(x) {
   if (ACTS[x.id]) return ACTS[x.id](x, caster, target);
   const mode = R.modeById(x.mode);
   const energy = { pollinate: Math.floor(minOf(caster, "pon") / 2), fester: minOf(caster, "snap"), reap: minOf(caster, "snap") }[x.id] ?? 0;
-  if (["verdantSoul", "mortalCoil", "gust"].includes(x.id) && !(await tryOnce(caster, x.id))) { ui.notifications.info("Once per round: already used this round."); return false; }
-  if (energy && !(await mental.pay(caster, { energy }, x.label ?? x.id))) return false;
+  const once = async () => { if (await tryOnce(caster, x.id)) return true; ui.notifications.info("Once per round: already used this round."); return false; };
+  const payLate = x.id === "pollinate" || x.id === "reap";               // these pick something first: closing the picker costs nothing
+  if (x.id === "gust" && !(await once())) return false;
+  if (energy && !payLate && !(await mental.pay(caster, { energy }, x.label ?? x.id))) return false;
   if (x.id === "vice" || x.id === "quicksand") {
     const cost = x.id === "vice" ? Math.floor(minOf(caster, "snap") / 2) : 2 * minOf(caster, "snap");
     if (!(await mental.pay(caster, { energy: cost }, x.label))) return false;
@@ -402,7 +404,7 @@ async function runActOnce(x) {
   if (x.id === "ricochet" || x.id === "unbound") return runChargeAct(x, caster, target);
   if (x.id === "pollinate") {
     const picked = await mental.pickAnother(caster, { title: "Pollinate: spread it to", exclude: [target?.uuid, caster.uuid] });
-    if (!picked) return false;
+    if (!picked || !(await mental.pay(caster, { energy }, x.label ?? x.id))) return false;
     await mental.manifestAt(caster, mode, picked, { power: x.power, enhanced: x.enhanced, range: "ranged", choices: x.choices, spread: true, label: "Pollinate" });
     return true;
   }
@@ -414,22 +416,23 @@ async function runActOnce(x) {
   if (x.id === "reap") {
     const w = R.knownWonders(caster.system.trees).find(w => w.id === "mental-death-nightmare");
     const choice = await mental.pickMode(caster, w?.modes ?? [], "Reap: Manifest another Death Mode");
-    if (!choice) return false;
+    if (!choice || !(await mental.pay(caster, { energy }, x.label ?? x.id))) return false;
     await mental.manifest(caster, { mode: choice, range: x.range, enhance: x.enhanced, burst: false }, { free: true });
     return true;
   }
   if (x.id === "verdantSoul") {
     const n = bold(x.bstacks, 10 * x.mult);
     const who = await mental.pickOne(caster, [target, caster], `Verdant Soul: give ${n} temp HP to`);
-    if (!who) return false;
+    if (!who || !(await once())) return false;
     await putTemp(who, caster, n, "verdant-soul");
     await post(caster, { title: `${esc(caster.name)} — Verdant Soul`, body: `<div class="fs-result">${esc(who.name)} gets <strong>${n} temp HP</strong> until the start of ${esc(caster.name)}'s next turn.</div>` });
     return true;
   }
   if (x.id === "mortalCoil") {
+    if (!living(target)) { ui.notifications.warn("Mortal Coil needs a living target."); return false; }
+    if (!(await once())) return false;
     const r = await roll(`${x.mult}d8`);
     const n = bold(x.bstacks, r.total);
-    if (!living(target)) { ui.notifications.warn("Mortal Coil needs a living target."); return false; }
     // 1d8 Supernatural damage (Temp HP, shielding, Shrouds and Wards reduce it); the direct damage dealt becomes your Temp HP.
     const outcome = await damageOutcome(target, n, "supernatural", { archetype: "magic" });
     const res = await requestDamage(target, n, "supernatural", 0, null, { wantResult: true, silent: true, archetype: "magic", shroudCtx: { source: "type:supernatural", attacker: caster.uuid } });

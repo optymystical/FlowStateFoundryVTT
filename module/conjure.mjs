@@ -444,7 +444,8 @@ export async function autonomyTurn(actor) {
 
 /** Sense Swap (Summoning T4): swap senses with a Summon for 2 RP (again to swap back). Spells are cast from its position meanwhile. */
 export async function toggleSenseSwap(caster) {
-  const cur = caster.getFlag?.("flowstate", "senseSwap");
+  let cur = caster.getFlag?.("flowstate", "senseSwap");
+  if (cur && typeof globalThis.fromUuidSync === "function" && !globalThis.fromUuidSync(cur)) { await caster.unsetFlag("flowstate", "senseSwap"); cur = null; }          // the Summon it named is gone
   if (!(await spendPoints(caster, "rp", 2, "Sense Swap"))) return;
   if (cur) { await caster.unsetFlag("flowstate", "senseSwap"); return post(caster, { title: `${esc(caster.name)} — Sense Swap`, body: `<div class="fs-result">${esc(caster.name)} swaps their senses back.</div>` }); }
   const mine = allActors().filter(a => summonOf(a)?.owner === caster.uuid && summonOf(a).senseSwap);

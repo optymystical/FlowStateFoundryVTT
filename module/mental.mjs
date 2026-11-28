@@ -174,7 +174,7 @@ function manifestPlan(actor, ctx, v, { free = false } = {}) {
   if (rf) {
     cost.ap = 0; cost.burst = false;
     cost.rp = rf.afterimage ? 0 : R.RANGES[range].ap;
-    cost.energy = (v.enhance && !selfTrance ? enhanceCost : 0) + (rf.afterimage ? 0 : Math.floor(enhanceCost / 2));
+    cost.energy = (v.enhance && !selfTrance && !patronFree ? enhanceCost : 0) + (rf.afterimage ? 0 : Math.floor(enhanceCost / 2));
   }
   const choices = choiceValues(v);
   // Premeditate (Ponderance Arts T1): store the Wonder instead of applying it, for your Scaling Stat min in Energy.
@@ -729,13 +729,13 @@ async function negate(actor, amount, type, { source = null, attacker = null, mag
   for (const e of spellEffects(actor, "premonition")) {
     if (left <= 0) break;
     const d = e.flags.flowstate.spellEffect;
-    if (d.declared && source === d.declared) {
-      const weak = Math.floor(left / 2);
+    const declared = !!d.declared && source === d.declared, weak = declared ? Math.floor(left / 2) : left;
+    const yes = !!(await charges.askFor(actor, { react: "premonition", title: "Premonition", ok: "Consume", html: `<p>Consume a Premonition charge to negate up to <strong>${d.charge}</strong> of the ${weak} ${esc(type)} damage${declared ? ` (${left}, Weakened: it comes from the source you declared)` : ""}?</p>` }));
+    if (!yes) continue;
+    if (declared) {
       notes.push(`Premonition: the declared source (${sourceChoices()[d.declared] ?? d.declared}) gets a stack of Weakened, so ${left} becomes ${weak}`);
       left = weak; amount = left;
     }
-    const yes = !!(await charges.askFor(actor, { react: "premonition", title: "Premonition", ok: "Consume", html: `<p>Consume a Premonition charge to negate up to <strong>${d.charge}</strong> of the ${left} ${esc(type)} damage?</p>` }));
-    if (!yes) continue;
     const n = Math.min(d.charge, left);
     left -= n;
     notes.push(`Premonition negates ${n}`);
@@ -761,7 +761,8 @@ async function negate(actor, amount, type, { source = null, attacker = null, mag
   // Echo: once it has fully negated an attack, it keeps working for free until your next turn.
   const echo = actor.getFlag("flowstate", "echoWard");
   let uses = 0, near = !!source?.near, enhancedUsed = false, weakened = false;
-  if (form.echo && echo && echo.key === (turnKey() ?? "ooc") && echo.n > 0) {
+  const fight = inActiveCombat(actor) ? game.combat?.id ?? null : null;
+  if (form.echo && echo && fight && echo.combat === fight && echo.n > 0) {
     const n = Math.min(left, echo.n * per(0, false, false));          // the free negation is Strengthened at 4 Alignment too
     left -= n;
     notes.push(`Echo negates ${n} for free (×${echo.n})`);
@@ -808,8 +809,7 @@ async function negate(actor, amount, type, { source = null, attacker = null, mag
   }
   if (form.echo && left <= 0 && amount > 0) {
     const cur = actor.getFlag("flowstate", "echoWard");
-    const key = turnKey() ?? "ooc";
-    await setActorFlag(actor, "echoWard", { key, n: (cur?.key === key ? cur.n : 0) + 1 });
+    if (fight) await setActorFlag(actor, "echoWard", { combat: fight, n: (cur?.combat === fight ? cur.n : 0) + 1 });          // cleared at the start of your turn (turnStart)
     notes.push("Echo: it now negates every instance of damage for free until your next turn, and stacks");
   }
   // Warden and Riposte (Enhanced): once the damage resolves, one attack at its source; on a hit the negated damage is dealt to them.
@@ -900,6 +900,7 @@ function anchorWeak(actor) {
 export async function turnStart(actor) {
   await wonders.pendingTurnStart(actor);
   if (actor.getFlag("flowstate", "stolenRoll")) await setActorFlag(actor, "stolenRoll", null);      // Larceny: a stolen roll lasts until your next turn
+  if (actor.getFlag("flowstate", "echoWard")) await setActorFlag(actor, "echoWard", null);          // Echo's free negation lasts until now
   if (hasForm(actor, "anchor")) { const pos = posOf(actor); await setActorFlag(actor, "turnPos", pos); }
   const psion = actor.getFlag("flowstate", "psion");
   if (!psion) return;

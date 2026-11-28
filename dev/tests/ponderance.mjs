@@ -345,7 +345,7 @@ tree("mental-snappence-arts", 0);
 // Impulse through a Tenet button: the second use in a round asks for Impulse; declining leaves the usual "already used"
 tree("mental-snappence-arts", 2); refresh(); reset(); hero.flags.flowstate.mentalOnce = undefined; hero.flags.flowstate.impulse = undefined; tree("mental-life-dream", 5);
 const vs = { tenet: true, id: "verdantSoul", label: "Verdant Soul", mult: 1, caster: hero.uuid, target: orc.uuid, mode: "mental-life-dream:bloom", power: 1, bstacks: 0 };
-dialog = () => ({ who: "target" });
+dialog = () => orc.uuid;                                              // the "give it to" pick (the Tenet is only used up once someone is picked)
 await W.runAct(vs);
 const e1 = hero.system.energy.value;
 dialog = () => null; await W.runAct(vs);

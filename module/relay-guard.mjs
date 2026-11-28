@@ -10,7 +10,7 @@ const ACTOR_PATH = /^(system\.(hp\.(value|lost)|ap\.value|rp\.value|energy\.(val
 /** ...on an item: Durability, a Carapace, where a Ward is placed, a Shroud's Alexandrite/Diamond memory, conditions on it, and the system's own flags. */
 const ITEM_PATH = /^(system\.(wear|carapace|placedOn|lastType|hitSources|conditions\.[A-Za-z]+)|flags\.flowstate\.[\w.]+)$/;
 /** ...on an Active Effect the system made: its numbers, its name and its description. */
-const EFFECT_PATH = /^(flags\.flowstate\.spellEffect\.[\w.]+|name|description)$/;
+const EFFECT_PATH = /^(flags\.flowstate\.spellEffect\.[\w.]+|flags\.flowstate\.ritual\.freeCasts|name|description)$/;
 
 /** Statuses only the GM sets (Half / Full Stealth). */
 const GM_ONLY = new Set(["halfStealth", "fullStealth"]);
@@ -22,6 +22,8 @@ const str = v => typeof v === "string" && v.length > 0;
 /** A plain item to create: a known kind with a name. */
 const ITEM_KINDS = new Set(["weapon", "armor", "foci", "shroud", "affix", "icon", "gear"]);
 const itemData = i => isObject(i) && ITEM_KINDS.has(i.type) && str(i.name);
+/** A Summon or an Animation to create: a name, a picture, its numbers and the system's own flags (the summon flag names its caster). */
+const CREATION_KEYS = new Set(["name", "img", "system", "flags"]);
 /** What a spell may write on its own area Region (Amplify, the anti-magic Ritual). */
 const TPL_FLAGS = new Set(["spell", "ritualOf", "casterUuid", "power", "health", "limit", "amplified"]);
 /** A terrain square: one rectangle, the system's own flags, nothing else (no behaviors). */
@@ -48,6 +50,10 @@ const CHECKS = {
   createTerrain: p => str(p.sceneId) && terrainData(p.data),
   tplFlags: p => str(p.sceneId) && str(p.id) && isObject(p.flags) && Object.keys(p.flags).every(k => TPL_FLAGS.has(k)),
   takeControl: p => str(p.actor) && str(p.caster),
+  createCreation: p => isObject(p.data) && Object.keys(p.data).every(k => CREATION_KEYS.has(k)) && str(p.data.name) && isObject(p.data.system)
+    && isObject(p.data.flags) && Object.keys(p.data.flags).every(k => k === "flowstate") && str(p.data.flags.flowstate?.summon?.owner)
+    && (p.items === undefined || p.items === null || (Array.isArray(p.items) && p.items.length <= 50 && p.items.every(itemData)))
+    && finite(p.x) && finite(p.y) && (p.initiative === undefined || p.initiative === null || finite(p.initiative)),
   deleteCreation: p => str(p.actorId),
   deleteMade: p => Array.isArray(p.uuids) && p.uuids.every(str),
   giveItems: p => str(p.actor) && Array.isArray(p.items) && p.items.length <= 50 && p.items.every(itemData),

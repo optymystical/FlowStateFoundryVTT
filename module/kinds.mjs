@@ -11,6 +11,11 @@ export const notCreature = a => !!a && NON_CREATURES.has(a.type);
  * living-target checks use this.
  */
 export const isLiving = a => !!a && !notCreature(a) && !a.system?.magical && !a.flags?.flowstate?.summon;
+/**
+ * A key for one creature in a flag that lists creatures: an unlinked token's own id (every token of one NPC shares the NPC's actor id), else the actor's id.
+ * No dots, so Foundry keeps it as one key.
+ */
+export const actorKey = a => (a?.isToken && a.token?.id) || a?.id || "";
 
 /** The attuned Foci fused into this weapon (Fused Foci, Equipment doc), or null. */
 export function fusedFociOf(weapon) {

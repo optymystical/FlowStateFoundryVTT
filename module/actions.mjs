@@ -7,12 +7,12 @@ import * as ab from "./abilities.mjs";
 import * as fx from "./spellfx.mjs";
 import * as areas from "./areas.mjs";
 import { planAction, emptyLedger } from "./movement-rules.mjs";
-import { mayHelp } from "./sides.mjs";
+import { mayHelp, mayHarm } from "./sides.mjs";
 import { isDeclined } from "./reactions.mjs";
 import * as auto from "./automation-rules.mjs";
 import { borderDistance, gridFor, tokenPos, tokenCentre } from "./distance.mjs";
 import { pickSpot, candidateSpots } from "./placement.mjs";
-import { notCreature, isLiving, fusedFociOf } from "./kinds.mjs";
+import { notCreature, isLiving, fusedFociOf, actorKey } from "./kinds.mjs";
 import { esc, DialogV2, dialogHead } from "./html.mjs";
 import { takeEdge } from "./edge.mjs";
 import { envFor, lushAt } from "./environment-rules.mjs";
@@ -148,10 +148,12 @@ export async function removeImprovised(actor) {
 
 /** Unconscious or dead characters can't act, and attacks against them land as if from full stealth. */
 export const helpless = actor => !!(actor?.statuses?.has("unconscious") || actor?.statuses?.has("dead") || actor?.statuses?.has("dormant"));
+/** The word for why a helpless creature is helpless. */
+const downWord = actor => (actor?.statuses?.has("dead") ? "dead" : actor?.statuses?.has("dormant") ? "dormant" : "unconscious");
 /** Warn and return true if the actor can't act right now. */
 function cantAct(actor, what = "act") {
   if (!helpless(actor)) return false;
-  ui.notifications.warn(`${actor.name} is ${actor.statuses.has("dead") ? "dead" : "unconscious"} and can't ${what}.`);
+  ui.notifications.warn(`${actor.name} is ${downWord(actor)} and can't ${what}.`);
   return true;
 }
 
@@ -280,7 +282,7 @@ async function consumeDisrupt(actor) {
 }
 
 /** Momentum (Curved T3) this attacker has built on a target: { adv, str }. */
-export const momentumOf = (target, attacker) => target?.getFlag?.("flowstate", `momentum.${attacker.id}`) ?? { adv: 0, str: 0 };
+export const momentumOf = (target, attacker) => target?.getFlag?.("flowstate", `momentum.${actorKey(attacker)}`) ?? { adv: 0, str: 0 };
 
 /** Does this creature suffer any movement penalty (In a Barrel, Longshot T4)? */
 function movementPenalized(actor) {
@@ -334,11 +336,11 @@ async function rollBlock(roll, label) {
  * Answers for dialogs nobody sees, while an automatic response runs (Auto-Dodge): a dialog whose title starts with `prefix` answers itself with
  * `values` (else each select's first option). Scoped by title, so a dialog someone else opens meanwhile still shows.
  */
-let autoAnswer = null;
+const autoAnswers = [];          // every automatic response running right now (two creatures' Auto-Dodges can overlap)
 export async function withAutoAnswers(prefix, values, fn) {
-  const prev = autoAnswer;
-  autoAnswer = { prefix, values: values ?? {} };
-  try { return await fn(); } finally { autoAnswer = prev; }
+  const entry = { prefix, values: values ?? {} };
+  autoAnswers.push(entry);
+  try { return await fn(); } finally { autoAnswers.splice(autoAnswers.indexOf(entry), 1); }
 }
 
 /** A dialog's remembered values (flag `remember`, by key). */
@@ -371,7 +373,8 @@ async function optionsDialog(title, fieldsHTML, okLabel = "Roll", { skipIfEmpty 
   // Nothing to choose (e.g. the Advantage field is turned off): roll straight away.
   if (skipIfEmpty && !/\bname="/.test(fieldsHTML)) return { net: 0, stacks: 0, extra: 0 };
   if (preset) return { net: 0, stacks: 0, extra: 0, ...preset };
-  if (autoAnswer && String(title).startsWith(autoAnswer.prefix)) return auto.autoValues(fieldsHTML, autoAnswer.values);
+  const autoAnswer = autoAnswers.findLast(a => String(title).startsWith(a.prefix));
+  if (autoAnswer) return auto.autoValues(fieldsHTML, autoAnswer.values);
   const last = remember ? remembered(remember.actor, remember.key) : null;
   const out = await DialogV2().prompt({
     window: { title },
@@ -1261,10 +1264,11 @@ export async function rollWeaponAttack(actor, item, followup = null, { grapple: 
     if (!pepper) return ui.notifications.warn("Spin Down needs Pepper shots.");
     shots *= 2; energy += ab.RAPID_COST.spinDown(item); notes.push(`Spin Down (${shots} shots)`);
   }
-  if (speedloaded && pepper) { net += 1; notes.push("Speedloader (−1 Disadvantage)"); }
+  if (speedloaded && pepper && !pinpointPepper) { net += 1; notes.push("Speedloader (−1 Disadvantage)"); }          // Pinpoint already took Pepper's Disadvantage away
   if (pepperLoad) {
     if (!pepper) return ui.notifications.warn("Quickload with Pepper replaces one of the Pepper shots: pick at least 1.");
-    shots -= 1; net += 1; notes.push("Quickload replaces one Pepper shot (reloads; −1 Disadvantage)");
+    shots -= 1; if (!pinpointPepper) net += 1;
+    notes.push(`Quickload replaces one Pepper shot (reloads${pinpointPepper ? "" : "; −1 Disadvantage"})`);
   }
   // A planned follow-up whose options the Energy can't pay for is made without them.
   if (energy && preset && Object.keys(preset).some(k => k !== "mode") && !canPayEnergy(actor, energy)) return rollWeaponAttack(actor, item, followup, { grapple: presetGrapple, preset: { mode: preset.mode } });
@@ -1557,16 +1561,24 @@ export const GM_ACTIONS = {
   },
   async applyDamage({ target, amount, type, pierce, parryItem, parryItems, silent, bash, bypass, rend, cleave, cleaveToCreature, shroudCtx, halfLimit, maxHpLoss, archetype, brandBy, ignoreArmor, fromHex, mentalDone, wardDone, wardReflect, limitSpent, arcaneWeak, crit, reply }) {
     const actor = await fromUuid(target);
-    const out = actor ? await applyDamage(actor, amount, type, { pierce, parryItem, parryItems, silent, bash, bypass, rend, cleave, cleaveToCreature, shroudCtx, halfLimit, maxHpLoss, archetype, brandBy, ignoreArmor, fromHex, mentalDone, wardDone, wardReflect, limitSpent, arcaneWeak, crit: !!crit }) : null;
-    if (reply) game.socket.emit("system.flowstate", { action: "damageResult", to: reply.to, reqId: reply.reqId, result: summarizeDamage(out) });
+    let out = null;
+    try {
+      out = actor ? await applyDamage(actor, amount, type, { pierce, parryItem, parryItems, silent, bash, bypass, rend, cleave, cleaveToCreature, shroudCtx, halfLimit, maxHpLoss, archetype, brandBy, ignoreArmor, fromHex, mentalDone, wardDone, wardReflect, limitSpent, arcaneWeak, crit: !!crit }) : null;
+    } finally {          // the asker is waiting on this answer: it gets one even if applying the damage failed
+      if (reply) game.socket.emit("system.flowstate", { action: "damageResult", to: reply.to, reqId: reply.reqId, result: summarizeDamage(out) });
+    }
     return out;
   },
   /** A Ward's owner (the GM's client, for someone else's character) is asked to negate damage the attacker's client is about to settle. */
   async wardNegate({ target, amount, type, source, attacker, magic, reply }) {
     const actor = await fromUuid(target);
-    const r = actor && mentalHook?.negate ? await mentalHook.negate(actor, amount, type, { source, attacker, magic }) : null;
-    const result = r ? { amount: r.amount, html: r.html ?? "", reflect: r.reflect ?? null } : null;
-    if (reply) game.socket.emit("system.flowstate", { action: "damageResult", to: reply.to, reqId: reply.reqId, result });
+    let result = null;
+    try {
+      const r = actor && mentalHook?.negate ? await mentalHook.negate(actor, amount, type, { source, attacker, magic }) : null;
+      result = r ? { amount: r.amount, html: r.html ?? "", reflect: r.reflect ?? null } : null;
+    } finally {
+      if (reply) game.socket.emit("system.flowstate", { action: "damageResult", to: reply.to, reqId: reply.reqId, result });
+    }
     return result;
   },
   // Each of these writes only to the kind of document it is for (a uuid naming a chat card, a scene or a tile is refused).
@@ -1754,7 +1766,7 @@ export async function pickUp(pile, item) {
 /** Options carried through the exchange (serializable into chat message flags). */
 const EXCHANGE_KEYS = ["label", "bestiary", "natural", "growth", "type", "damage", "stacks", "physical", "shots", "critStacks", "vsSupernatural",
   "arcaneVsMagic", "sizeStacks", "pierce", "knockback", "knockbackAdd", "push", "stealth", "statusStealth", "melee", "area", "grapple", "grappleOnly",
-  "breakFree", "momentum", "thrasherThrown", "mental", "throwGrappled", "throwForce", "itemUuid", "unarmedWeight", "setKind", "flowChain", "dragonLash", "kickOut", "redirectOf", "bash", "deflectOf", "aimItem", "aimName", "knockInto", "knockbackOf", "smashKb", "autoFollowup", "swift", "turnKey", "leadBlind", "net", "rend", "swordBoard", "shieldToss", "bounceOf", "crunch", "launchForce", "harden", "dodgeNet", "letItRip", "pointBlank", "reachItem", "palisadeFrom", "thrasherGrapple", "getOverHere", "disarm", "omnislash", "fishy", "sliceSlow", "snipe", "overshield", "inABarrel", "curved", "momentumItem", "slamGrappled", "cleave", "striker", "shroudCounterOf", "inflict", "attackType", "spell", "swiftLight", "omega", "rider", "muddy", "magicStealth", "apCost", "dieOf", "dieOverride", "woven"];
+  "breakFree", "momentum", "thrasherThrown", "mental", "throwGrappled", "throwForce", "itemUuid", "unarmedWeight", "setKind", "flowChain", "dragonLash", "kickOut", "redirectOf", "bash", "deflectOf", "aimItem", "aimName", "knockInto", "knockbackOf", "smashKb", "autoFollowup", "swift", "turnKey", "leadBlind", "net", "rend", "swordBoard", "shieldToss", "bounceOf", "crunch", "launchForce", "harden", "dodgeNet", "letItRip", "pointBlank", "reachItem", "palisadeFrom", "thrasherGrapple", "getOverHere", "disarm", "omnislash", "fishy", "sliceSlow", "snipe", "overshield", "inABarrel", "curved", "momentumItem", "slamGrappled", "cleave", "striker", "shroudCounterOf", "inflict", "attackType", "spell", "swiftLight", "omega", "rider", "muddy", "magicStealth", "apCost", "dieOf", "dieOverride", "woven", "noRider"];
 
 /**
  * Ch8 attack. With targets, starts a step-by-step exchange:
@@ -2010,7 +2022,7 @@ async function startExchange(actor, opts, targets) {
     const cqCost = cq.length ? Math.min(...cq.map(ab.BLADED_COST.closeQuarters)) : 0;
 
     const react = opts.omnislash ? `<div class="fs-notes">Omnislash — ${esc(target.name)} can't react.</div>` : opts.stealth === "full" || helpless(target)
-      ? `<div class="fs-notes">${helpless(target) ? `${esc(target.name)} is ${target.statuses.has("dead") ? "dead" : "unconscious"}: attacked as if from full stealth` : "Full stealth"} — ${esc(target.name)} can't react.</div>`
+      ? `<div class="fs-notes">${helpless(target) ? `${esc(target.name)} is ${downWord(target)}: attacked as if from full stealth` : "Full stealth"} — ${esc(target.name)} can't react.</div>`
       : `<div class="fs-exchange-buttons" data-role="defender" data-owner="${target.uuid}">
            <button type="button" class="fs-defend" data-choice="dodge" data-index="${index}"><i class="fa-solid fa-person-running"></i> Dodge (2d${target.system.derived.dodgeDie})</button>
            ${canPerfectParry ? `<button type="button" class="fs-defend fs-perfect" data-choice="perfectParry" data-index="${index}" data-tooltip="Curved T2: roll with Advantage against this attack; on a success it's negated, on a miss your Curved weapon doesn't apply to it (you still respond)"><i class="fa-solid fa-moon"></i> Perfect Parry</button>` : ""}
@@ -2041,7 +2053,7 @@ async function startExchange(actor, opts, targets) {
   }
 
   if (disrupted) await consumeDisrupt(actor);
-  if (opts.omnislash && targets[0]) await setActorFlag(targets[0], `momentum.${actor.id}`, null);
+  if (opts.omnislash && targets[0]) await setActorFlag(targets[0], `momentum.${actorKey(actor)}`, null);
   const headNotes = [...(opts.notes ?? []), disrupted ? "Disrupted (Disadvantage)" : ""].filter(Boolean);
   const header = headNotes.length ? `<div class="fs-notes">${headNotes.map(esc).join(" · ")}</div>` : "";
   const attack = { attacker: actor.uuid, opts: foundry.utils.deepClone(Object.fromEntries(EXCHANGE_KEYS.map(k => [k, opts[k]]))), targets: entries };
@@ -3429,7 +3441,7 @@ export async function checkPalisade(token, dest) {
   const oldBox = { x: token.x, y: token.y, w, h }, newBox = { x: dest.x ?? token.x, y: dest.y ?? token.y, w, h };
   for (const t of canvas.tokens.placeables) {
     const a = t.actor;
-    if (!a || t.id === token.id || notCreature(a) || helpless(a) || t.document.disposition === token.disposition) continue;
+    if (!a || t.id === token.id || notCreature(a) || helpless(a) || !mayHarm(a, mover)) continue;
     const weapons = ab.reachHeld(a, 1);
     if (!weapons.length) continue;
     const reach = (a.system.derived?.size?.melee ?? 5) * Math.max(...weapons.map(i => i.system.profile.farstrike ?? 1));
@@ -3558,7 +3570,7 @@ export async function addMomentum(defenseMessage, kind) {
   if (!target) return;
   const cur = momentumOf(target, attacker);
   const next = { adv: cur.adv + (kind === "adv" ? 1 : 0), str: cur.str + (kind === "str" ? 1 : 0) };
-  await setActorFlag(target, `momentum.${attacker.id}`, next);
+  await setActorFlag(target, `momentum.${actorKey(attacker)}`, next);
   await post(attacker, { title: `${esc(attacker.name)} — Momentum`, body: `<div class="fs-result">Curved attacks on ${esc(target.name)}: +${next.adv} Advantage, +${next.str} Strengthened (${next.adv + next.str} stacks) until ${esc(attacker.name)}'s next turn.</div>`,
     flags: { flowstate: { momentumOf: defenseMessage.id } } });
 }
@@ -3570,7 +3582,7 @@ export async function clearPlacedEffects(owner) {
   for (const a of game.actors ?? []) pool.set(a.uuid, a);
   for (const t of globalThis.canvas?.tokens?.placeables ?? []) if (t.actor) pool.set(t.actor.uuid, t.actor);
   for (const a of pool.values()) {
-    if (a.getFlag?.("flowstate", `momentum.${owner.id}`)) await a.unsetFlag("flowstate", `momentum.${owner.id}`);
+    if (a.getFlag?.("flowstate", `momentum.${actorKey(owner)}`)) await a.unsetFlag("flowstate", `momentum.${actorKey(owner)}`);
     if (a.getFlag?.("flowstate", "fishyBy") === owner.uuid) { await a.unsetFlag("flowstate", "fishyBy"); if (a.statuses?.has("fishy")) await a.toggleStatusEffect("fishy", { active: false }); }
     if (a.getFlag?.("flowstate", "slicedBy") === owner.uuid) { await a.unsetFlag("flowstate", "slicedBy"); if (a.statuses?.has("sliced")) await a.toggleStatusEffect("sliced", { active: false }); }
     if (a.getFlag?.("flowstate", "tauntedBy")?.by === owner.uuid) { await a.unsetFlag("flowstate", "tauntedBy"); if (a.statuses?.has("taunted")) await a.toggleStatusEffect("taunted", { active: false }); }
@@ -4244,6 +4256,11 @@ export async function changeEffect(effect, data) {
   if (effect.isOwner !== false && effect.parent?.isOwner !== false) return data ? effect.update(data) : effect.delete();
   return requestGM("changeEffect", { uuid: effect.uuid, data });
 }
+/** Use up a Ritual's stored free cast (the Ritual effect on its caster). A hit is settled on the defender's client, which may not own the caster: relayed then. */
+export async function spendRitualCast(caster, id) {
+  const r = id ? Array.from(caster?.effects ?? []).find(e => e.id === id) : null;
+  if (r) await changeEffect(r, { "flags.flowstate.ritual.freeCasts": 0 });
+}
 
 /** Temp HP (Mental: Bloom, Verdant Soul, Mortal Coil) soaks what is about to reach HP, even damage that ignores protection. Returns what's left. */
 function soakTemp(actor, amount, lines, used, spent = null) {
@@ -4396,10 +4413,13 @@ export function castStacks(actor, plan = null) {
   const fromEffects = Array.from(actor?.effects ?? []).reduce((n, e) => n + (e.disabled ? 0 : Number(e.flags?.flowstate?.spellEffect?.strengthened) || 0), 0);
   return (Number(plan?.stacks) || 0) + fromEffects + fociSizeStacks(actor, plan);
 }
-/** A Foci's own Size (Equipment doc): each Size above 2 Strengthens the spells cast through it, each below Weakens them. Raw Casting has none. */
+/**
+ * A Foci's own Size (Equipment doc): each Size above 2 Strengthens the spells cast through it, each below Weakens them. A Multi Foci counts (it is cast
+ * through as Raw Casting, but it is a Foci); Raw Casting from a free hand has none.
+ */
 export function fociSizeStacks(actor, plan) {
   const o = plan?.option;
-  if (!o?.fociId || o.form === "raw") return 0;
+  if (!o?.fociId) return 0;
   return Number(actor?.items?.get?.(o.fociId)?.system?.profile?.sizeStacks) || 0;
 }
 
@@ -4676,10 +4696,11 @@ function wallHit(a, b) {
  * Move a token to a top-left position (snapped to the grid). Routed through the GM if we don't own it. It's a forced move: `feet` (else the distance
  * the token moved) is reported to the Mental hooks (Drown counts it; Undertow triggers unless `source` is the Undertow caster's own Sea).
  */
-async function moveTokenTopLeft(token, pos, { feet = null, source = null } = {}) {
+/** Immovable (Dwarf T4): 1 RP to ignore Force that would move you (asked when it isn't your own turn's move). */
+const standsFast = async token => !!(ancestryHook && token?.actor && game.combat?.combatant?.actor?.uuid !== token.actor.uuid && await ancestryHook.immovable(token.actor, "Force is about to move you"));
+async function moveTokenTopLeft(token, pos, { feet = null, source = null, asked = false } = {}) {
   const doc = token.document;
-  // Immovable (Dwarf T4): 1 RP to ignore Force that would move you (asked when it isn't your own turn's move).
-  if (ancestryHook && token.actor && game.combat?.combatant?.actor?.uuid !== token.actor.uuid && await ancestryHook.immovable(token.actor, "Force is about to move you")) return;
+  if (!asked && await standsFast(token)) return;
   const gs = canvas.grid.size;
   let { x, y } = snapTopLeft(doc, pos);
   const d = canvas.dimensions;
@@ -4701,6 +4722,7 @@ async function flyThrown(thrown, dir, feet, { source = null } = {}) {
   const tok = thrown.getActiveTokens?.()[0];
   const dims = globalThis.canvas?.dimensions;
   if (!tok || !dims || !feet) { await noteForced(thrown, feet, source); return { moved: false, traveled: feet, wall: false, damage: 0 }; }
+  if (await standsFast(tok)) return { moved: false, held: true, traveled: 0, wall: false, damage: 0 };          // before any wall or barrier damage: it never left
   const start = tokenCentre(tok);
   // Emplace barriers are objects: a creature thrown through one damages it and itself (3 × the untraveled feet each, capped by what the
   // other has left), is stopped by it if it holds, and carries on with the leftover distance if it breaks.
@@ -4722,12 +4744,13 @@ async function flyThrown(thrown, dir, feet, { source = null } = {}) {
     }
   }
   const w = (tok.document.width ?? 1) * dims.size, h = (tok.document.height ?? 1) * dims.size;
-  await moveTokenTopLeft(tok, { x: plan.end.x - w / 2, y: plan.end.y - h / 2 }, { feet: Math.floor(plan.traveled), source });
+  await moveTokenTopLeft(tok, { x: plan.end.x - w / 2, y: plan.end.y - h / 2 }, { feet: Math.floor(plan.traveled), source, asked: true });
   const wallEv = plan.events.find(e => e.kind === "wall");
   return { moved: true, traveled: Math.floor(plan.traveled), wall, damage: wallEv ? wallEv.creature : 0, untraveledAtWall: wallEv?.untraveled, taken, notes, totalDamage: damage, events: plan.events };
 }
 
 function flightHTML(thrown, flight, feet) {
+  if (flight?.held) return `<div class="fs-notes">${esc(thrown.name)} stands fast: the Force doesn't move them (Immovable).</div>`;
   if (!flight?.moved) return `<div class="fs-notes">Flies up to ${feet} ft (no token on this scene to move).</div>`;
   const notes = (flight.notes ?? []).map(n => `<div class="fs-result">${n}</div>`).join("");
   if (!flight.wall) return `${notes || `<div class="fs-notes">${esc(thrown.name)} flies ${feet} ft.</div>`}${flight.taken ?? ""}`;
@@ -5635,8 +5658,14 @@ function targetStacks(attacker, o, target, result, extra = 0, ctx = {}) {
   return { stacks, parts, type, arcaneWeak };
 }
 
-/** Attacker clicks Roll Damage on the defense card. */
-export async function rollExchangeDamage(defenseMessage, { auto = false } = {}) {
+const damageRolling = new Set();
+/** Attacker clicks Roll Damage on the defense card (or it rolls automatically). A second click while the first is still being worked out does nothing. */
+export async function rollExchangeDamage(defenseMessage, opts = {}) {
+  if (!defenseMessage || damageRolling.has(defenseMessage.id)) return;
+  damageRolling.add(defenseMessage.id);
+  try { return await rollExchangeDamageNow(defenseMessage, opts); } finally { damageRolling.delete(defenseMessage.id); }
+}
+async function rollExchangeDamageNow(defenseMessage, { auto = false } = {}) {
   const defense = defenseMessage.getFlag("flowstate", "defense");
   if (!defense?.result?.hit) return;
   if (findDamage(defenseMessage.id)) return ui.notifications.info("Damage was already rolled.");
@@ -5709,7 +5738,7 @@ export async function rollExchangeDamage(defenseMessage, { auto = false } = {}) 
         shroudCtx: { source: sourceOf(wo), natural: naturalHit(wo), attacker: attacker.uuid, extra: findQuartz(defense.attackMessage, defense.index), barriers: barriersFor(attacker, target) } });
       const wplan = fx.damageDice(wprofile, wo.spell.power, wfacts, wo.spell.mods ?? {});
       const wroll = await evaluate(`${wplan.n}d${wplan.sides}`);
-      const ws = targetStacks(attacker, wo, target, defense.result, (opts.extra ?? 0) + (wplan.extraStacks ?? 0) + (mentalHook?.damageStacks?.(attacker) ?? 0), { ...ctx, deferArcane: true, commit: true });
+      const ws = targetStacks(attacker, wo, target, defense.result, (opts.extra ?? 0) + (wplan.extraStacks ?? 0) + (mentalHook?.damageStacks?.(attacker) ?? 0) + punish.stacks, { ...ctx, deferArcane: true, commit: true });
       const wflat = wo.spell?.mods?.rend ? statMin(wo.spell.scaling ?? 0) : 0;
       wv = { o: wo, profile: wprofile, facts: wfacts, plan: wplan, roll: wroll, stacks: ws.stacks, arcaneWeak: ws.arcaneWeak, parts: ws.parts, type: ws.type, final: Math.max(0, applyStacks(wroll.total + wflat, ws.stacks)),
         pierce: (wo.spell.pierceBold != null ? applyStacks(wo.spell.pierceBold, ws.stacks) + (wo.spell.pierceFlat ?? 0) : wo.pierce ?? 0), bash: applyStacks(wo.bash || 0, ws.stacks) };

@@ -6,7 +6,7 @@
 import * as fx from "./spellfx.mjs";
 import { COMBO_ILLUSION } from "./combos.mjs";
 import {
-  post, requestGM, putSpellEffect, spellEffects, performAttack, changeEffect, registerArcana, attackerToken, tokenDistance, pickSceneTarget, spendPoints, requestDamage, GM_ACTIONS, findDefense, findCancel, castStacks
+  post, requestGM, putSpellEffect, spellEffects, performAttack, changeEffect, registerArcana, attackerToken, tokenDistance, pickSceneTarget, spendPoints, requestDamage, GM_ACTIONS, findDefense, findCancel, castStacks, spendRitualCast
 } from "./actions.mjs";
 import * as areas from "./areas.mjs";
 import * as terrain from "./terrain.mjs";
@@ -158,7 +158,7 @@ async function restore({ actor, plan, profile, spec, mods, targets, ritualOf }) 
       if (dead && hp + heal > 0) lines.push(`<strong>${esc(t.name)} is resurrected.</strong>`);
     }
   }
-  if (plan.t3Free) { const r = Array.from(actor.effects ?? []).find(e => e.id === plan.t3Free); if (r) await r.update({ "flags.flowstate.ritual.freeCasts": 0 }); }
+  await spendRitualCast(actor, plan.t3Free);
   await post(actor, { title: `${esc(actor.name)} — Restore`, body: `<div class="fs-result"><i class="fa-solid fa-heart-pulse"></i> ${lines.join("<br>")}</div>` });
   return true;
 }
@@ -216,7 +216,7 @@ const expiry = () => (globalThis.game?.time?.worldTime !== undefined ? globalThi
 export async function mirageHit({ attacker, target, o, result, profile }) {
   const sp = o.spell, a = profile.arcana, m = sp.mods ?? {}, ch = sp.arcana ?? {};
   const out = { html: "", rolls: [] };
-  if (sp.ritualFree) { const r = Array.from(attacker.effects ?? []).find(e => e.id === sp.ritualFree); if (r) await r.update({ "flags.flowstate.ritual.freeCasts": 0 }); }
+  await spendRitualCast(attacker, sp.ritualFree);
   // Every Strengthened/Weakened stack on the Mirage (a crit, a Mod, anything on the caster) scales its Power.
   const stacksOn = (o.stacks ?? 0) + (result.critStacks ?? 0) + castStacks(attacker, sp);
   const power = applyStacks(a.power * Math.max(1, sp.power), stacksOn);
@@ -493,9 +493,15 @@ GM_ACTIONS.takeControl = async ({ actor, caster }, senderId = null) => {
   if (!a?.flags?.flowstate?.summon || !c) return;                         // Rip takes a Summon, nothing else
   const sender = senderId ? globalThis.game.users.get(senderId) : null;
   if (sender && !c.testUserPermission?.(sender, "OWNER")) return;          // ...for a caster the asking player runs
-  const ownership = { ...(a.ownership ?? {}) };
+  // Its new caster's players run it now; the old caster's lose it (ownership merges, so they are set to none), and it changes sides with its caster.
+  const ownership = Object.fromEntries(Object.keys(a.ownership ?? {}).filter(uid => uid !== "default").map(uid => [uid, 0]));
   for (const [uid, lvl] of Object.entries(c.ownership ?? {})) if (uid !== "default" && lvl >= 3) ownership[uid] = 3;
   await a.update({ ownership, "flags.flowstate.summon.owner": c.uuid });
+  const side = c.getActiveTokens?.()?.[0]?.document?.disposition;
+  if (Number.isFinite(side)) {
+    for (const t of a.getActiveTokens?.() ?? []) if (t.document?.disposition !== side) await t.document.update({ disposition: side });
+    if (a.prototypeToken && a.prototypeToken.disposition !== side) await a.update({ "prototypeToken.disposition": side });
+  }
 };
 
 /** Before payment: which Spell a Strike goes for (needed by Amplify and Rip), and Rip's choices. Returns a spec, or null if the cast can't happen. */

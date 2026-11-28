@@ -7,7 +7,7 @@ import * as R from "./conjure-rules.mjs";
 import * as fx from "./spellfx.mjs";
 import * as A from "./afflictions.mjs";
 import { WEAPON_TYPES, WEAPON_MATERIALS, ARMOR_MATERIALS, ARMOR_WEIGHTS, WEIGHTS, RARITIES } from "./martial.mjs";
-import { besideTokenPosition, setActorFlag, post, requestGM, GM_ACTIONS, attackerToken, requestDamage, damageOutcome, giveStacks, putSpellEffect, spellForce, knockbackRow, performAttack, rollWeaponAttack, registerConjure, spendPoints, changeEffect, spellEffects, castStacks } from "./actions.mjs";
+import { besideTokenPosition, setActorFlag, post, requestGM, GM_ACTIONS, attackerToken, requestDamage, damageOutcome, giveStacks, putSpellEffect, spellForce, knockbackRow, performAttack, rollWeaponAttack, registerConjure, spendPoints, changeEffect, spellEffects, castStacks, spendRitualCast } from "./actions.mjs";
 import { removeEnergy } from "./elemental.mjs";
 import { applyStacks, DAMAGE_TYPES } from "./rules.mjs";
 import { notCreature, isLiving } from "./kinds.mjs";
@@ -84,12 +84,20 @@ const ownerIds = actor => (globalThis.game?.users ?? []).filter(u => !u.isGM && 
 /*  GM operations                               */
 /* -------------------------------------------- */
 
-GM_ACTIONS.createCreation = async ({ sceneId, x, y, data, items, owners, initiative }) => {
+/**
+ * A Summon or an Animation appears. It belongs to its caster (the summon flag's `owner`), who must be a creature the asking player runs: its owners are the
+ * caster's players and it stands on the caster's side of the scene (a hostile caster's Summon is hostile), whatever the request said.
+ */
+GM_ACTIONS.createCreation = async ({ sceneId, x, y, data, items, initiative }, senderId = null) => {
   const scene = globalThis.game.scenes.get(sceneId);
+  const caster = await fromUuid(data?.flags?.flowstate?.summon?.owner ?? "");
+  const sender = senderId ? globalThis.game.users.get(senderId) : null;
+  if (!caster || (caster.documentName ?? "Actor") !== "Actor" || (sender && !caster.testUserPermission?.(sender, "OWNER"))) return null;
   const ownership = { default: CONST.DOCUMENT_OWNERSHIP_LEVELS.NONE };
-  for (const id of owners ?? []) ownership[id] = CONST.DOCUMENT_OWNERSHIP_LEVELS.OWNER;
-  const actor = await Actor.create({ ...data, type: "npc", ownership,
-    prototypeToken: { name: data.name, actorLink: true, disposition: CONST.TOKEN_DISPOSITIONS.FRIENDLY, displayName: CONST.TOKEN_DISPLAY_MODES.HOVER } });
+  for (const id of ownerIds(caster)) ownership[id] = CONST.DOCUMENT_OWNERSHIP_LEVELS.OWNER;
+  const side = caster.getActiveTokens?.()?.[0]?.document?.disposition ?? caster.prototypeToken?.disposition;
+  const actor = await Actor.create({ name: data.name, img: data.img, system: data.system, flags: { flowstate: data.flags.flowstate }, type: "npc", ownership,
+    prototypeToken: { name: data.name, actorLink: true, disposition: Number.isFinite(side) ? side : CONST.TOKEN_DISPOSITIONS.FRIENDLY, displayName: CONST.TOKEN_DISPLAY_MODES.HOVER } });
   if (items?.length) await actor.createEmbeddedDocuments("Item", items, { flowstateAuto: true });
   if (scene) {
     const td = await actor.getTokenDocument({ x, y });
@@ -310,7 +318,7 @@ async function creatingCombatInit(actor) {
 
 async function spawn({ actor, name, system, flags, items, targets, tile }) {
   const at = placement(actor, targets, tile);
-  const payload = { sceneId: at?.sceneId, x: at?.x ?? 0, y: at?.y ?? 0, data: { name, img: "icons/svg/mystery-man.svg", system, flags }, items, owners: ownerIds(actor), initiative: await creatingCombatInit(actor) };
+  const payload = { sceneId: at?.sceneId, x: at?.x ?? 0, y: at?.y ?? 0, data: { name, img: "icons/svg/mystery-man.svg", system, flags }, items, initiative: await creatingCombatInit(actor) };
   return requestGM("createCreation", payload);
 }
 
@@ -537,7 +545,7 @@ export async function resolve({ actor, plan, profile, spec, mods, ritualOf, targ
   else if (cj.kind === "animate") made = await makeAnimation({ actor, plan, profile, spec, mods, ritualOf, targets, values });
   else made = await makeObjects({ actor, plan, profile, spec, mods, ritualOf, targets, values });
   // A Ritual's single free cast is used up by making it.
-  if (plan.t3Free) { const r = Array.from(actor.effects ?? []).find(e => e.id === plan.t3Free); if (r) await r.update({ "flags.flowstate.ritual.freeCasts": 0 }); }
+  await spendRitualCast(actor, plan.t3Free);
   return made;
 }
 
@@ -601,6 +609,7 @@ async function reform(caster) {
 
 /** After a creation's weapon attack dealt its damage: the Combo Core's extra effect. */
 export async function riderAfter({ attacker, target, o, outcome, defense, stacks = 0 }) {
+  if (o.noRider) return;                                // a rider's own Chain arc: it repeats the damage, it isn't another attack that carries the rider
   let r = summonOf(attacker)?.rider ?? null, ritualOf = summonOf(attacker)?.ritualOf ?? null, ownerUuid = summonOf(attacker)?.owner ?? attacker.uuid, fear = !!summonOf(attacker)?.fear;
   if (o.itemUuid) {
     const item = await fromUuid(o.itemUuid);

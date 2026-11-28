@@ -11,7 +11,7 @@
  */
 import * as fx from "./spellfx.mjs";
 import {
-  post, requestGM, requestDamage, damageOutcome, putSpellEffect, spellEffects, spellForce, giveStacks, pickSceneTarget, performAttack, attackerToken, changeEffect, knockbackRow, exhaustionNet, magicDisNet, registerAfflictions, setActorFlag, castStacks, noAdvantage
+  post, requestGM, requestDamage, damageOutcome, putSpellEffect, spellEffects, spellForce, giveStacks, pickSceneTarget, performAttack, attackerToken, changeEffect, knockbackRow, exhaustionNet, magicDisNet, registerAfflictions, setActorFlag, castStacks, noAdvantage, spendRitualCast
 } from "./actions.mjs";
 import { removeEnergy } from "./elemental.mjs";
 import { poolFormula, applyStacks, DAMAGE_TYPES, STATS } from "./rules.mjs";
@@ -88,19 +88,13 @@ export const charmedBy = (actor, casterUuid) => spellEffects(actor, "charm").som
 /*  Casting hooks                               */
 /* -------------------------------------------- */
 
-/** Use up a Ritual's single free cast once it has hit (a miss leaves it usable). */
-async function spendRitual(caster, ritualFree) {
-  if (!ritualFree) return;
-  const r = Array.from(caster.effects ?? []).find(e => e.id === ritualFree);
-  if (r) await r.update({ "flags.flowstate.ritual.freeCasts": 0 });
-}
 
 /** The spell hit `target`. Returns { html, rolls, push }. */
 export async function onHit({ attacker, target, o, result, entry, profile, dodgeTotal }) {
   const sp = o.spell, a = profile.afflict;
   const out = { html: "", rolls: [], push: null };
   if (sp.act) return actHit({ attacker, target, sp, out });
-  await spendRitual(attacker, sp.ritualFree);
+  await spendRitualCast(attacker, sp.ritualFree);          // a Ritual's single free cast is used up once it has hit (a miss leaves it usable)
   const ch = sp.afflict ?? {};
   const m = sp.mods ?? {};
   const ritualOf = sp.ritualOf ?? null;
@@ -544,7 +538,7 @@ export async function act(message, i = 0) {
   if (x.act === "arc") {
     const picked = await pickTarget(attacker, { title: `${x.label}: who`, within: 100, anchors: x.ally ? [attackerToken(attacker)] : [fromTok], exclude: [x.from, ...(x.ally ? [] : [])] });
     if (!picked) return;
-    return performAttack(attacker, { ...base, label: x.label, damage: dice(x.n, x.sides), type: x.type, stacks: x.stacks ?? 0, notes: [`${x.label}: the damage repeats`], targetActors: [picked] });
+    return performAttack(attacker, { ...base, label: x.label, damage: dice(x.n, x.sides), type: x.type, stacks: x.stacks ?? 0, noRider: true, notes: [`${x.label}: the damage repeats`], targetActors: [picked] });
   }
   const spell = (cores, extra) => ({ cores, power: 1, ritualOf: null, scaling: attacker.system.derived?.effective?.reach?.value ?? 0, mods: {}, exploit: null, replaced: {}, dampen: [], singleRoll: false, telegraph: null, hold: false, holdRoll: 0, ...extra });
   if (x.act === "spread") {

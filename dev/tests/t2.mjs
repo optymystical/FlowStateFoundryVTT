@@ -65,7 +65,7 @@ const plate = mkArmor(orc, "Plate", "heavy", 15);
 hero.system.energy.value = 5000; hero.system.ap.value = 6;
 seq = [20]; await attack(maul, { rend: true });
 o = last("attack").flags.flowstate.attack.opts;
-ok(o.rend?.stacks === 2 && o.rend.all === false, "Rend ×2 (single target, Shred); Blood and Iron no longer extends it");
+ok(o.rend?.stacks === 2 && !o.rend.all, "Rend ×2 (single target, Shred); Blood and Iron no longer extends it");
 const out = await actions.damageOutcome(orc, 30, "physical", { rend: o.rend });
 ok(out.armorLoss === applyStacks(15, 2) && out.toHp === 15, `object loss ${out.armorLoss}, HP ${out.toHp} (only the object loss is Strengthened)`);
 const out1 = await actions.damageOutcome(orc, 30, "physical", { rend: { stacks: 1, all: false } });

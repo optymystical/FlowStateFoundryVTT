@@ -102,6 +102,8 @@ export const moveLeft = actor => moveStatus(actor)?.free ?? 0;
 // (Whole words: "removing Stain" and "putting out Ignite" are actions you can strafe with, not movement.)
 // Careful Steps' upkeep isn't an action either.
 const MOVEMENT_SPEND = /\b(stand(ing)?|leap(ing)?|jump(ing)?|dash(ing)?|climb(ing)?|crawl(ing)?|move|moves|moving|careful steps)\b/i;
+/** What is being paid for, without the item it is done with or to ("attacking with Climbing Pick" is an attack, whatever the weapon is called). */
+const spendVerb = what => String(what).replace(/\s(with|up|on)\s.+$|^removing\s.+$/i, "");
 
 /**
  * Spend AP or RP only when in an active combat. Returns false if the actor can't afford it.
@@ -109,7 +111,8 @@ const MOVEMENT_SPEND = /\b(stand(ing)?|leap(ing)?|jump(ing)?|dash(ing)?|climb(in
  */
 export async function spendPoints(actor, key, cost, what = "that") {
   if (!cost || !inActiveCombat(actor)) return true;
-  const track = key === "ap" && movementTracked(actor) && !MOVEMENT_SPEND.test(String(what));
+  const movement = MOVEMENT_SPEND.test(spendVerb(what));
+  const track = key === "ap" && movementTracked(actor) && !movement;
   const ledger = track ? moveLedger(actor) : null;
   const plan = track ? planAction(ledger, cost, moveParams(actor)) : null;
   const have = actor.system[key].value;
@@ -119,7 +122,7 @@ export async function spendPoints(actor, key, cost, what = "that") {
   }
   await actor.update({ [`system.${key}.value`]: have - cost });
   if (plan) await setMoveLedger(actor, plan.ledger);
-  if (!MOVEMENT_SPEND.test(String(what))) await mentalHook?.pointsSpent?.(actor, key, cost, what);          // Growth (Mental): spend Growth stacks on this action
+  if (!movement) await mentalHook?.pointsSpent?.(actor, key, cost, what);          // Growth (Mental): spend Growth stacks on this action
   return true;
 }
 export const spendAP = (actor, cost, what) => spendPoints(actor, "ap", cost, what);
@@ -386,7 +389,7 @@ async function optionsDialog(title, fieldsHTML, okLabel = "Roll", { skipIfEmpty 
         const out = { net: 0, stacks: 0, extra: 0 };
         for (const el of button.form.elements) {
           if (!el.name || el.disabled) continue;
-          if (el.type === "checkbox") out[el.name] = el.checked;
+          if (el.type === "checkbox") out[el.name] = el.checked ? el.getAttribute("value") ?? true : false;          // a checkbox with a value answers with it (Crunch's "both")
           else if (el.type === "number") out[el.name] = Number(el.value) || 0;
           else out[el.name] = el.value;
         }
@@ -486,7 +489,7 @@ export async function rollStatCheck(actor, key) {
   const grit = ["con", "will", "build"].includes(key) ? ab.treeTier(actor, "generic-endurance") : 0;
   for (let n = 0; grit >= 3 && total < stat.die / 2 && (n === 0 || grit >= 5); n++) {
     const cost = Math.floor((Number(actor.system.skillPoints) || 0) / 2);
-    if (energyTracked(actor) && energyHave(actor) < cost) break;
+    if (!canPayEnergy(actor, cost)) break;
     const yes = await DialogV2().confirm({ window: { title: "Grit" }, rejectClose: false,
       content: `<p>${esc(actor.name)}'s ${STATS[key].label} check is <strong>${total}</strong>, under half of d${stat.die}. Reroll for <strong>${cost} Energy</strong>? The new result stands.</p>` });
     if (!yes || !(await spendEnergy(actor, cost, "Grit"))) break;
@@ -526,7 +529,7 @@ export async function rollAttackCheck(actor) {
   const net = opts.net + exhaustionNet(actor) + attackStanceNet(actor) + limberNet(actor) + charmNet(actor, "attack") + (await takeEdge(actor, "attack"));
   await consumeLimber(actor);
   const size = actor.system.derived.attackDie;
-  const roll = await evaluate(poolFormula(1, size, net));
+  const roll = await evaluate(poolFormula(1, size, noAdvantage(actor, net)));
   const cr = await mentalHook?.rollCharges?.({ actor, type: "attack", roll, die: size, count: 1, net, max: size, label: "Attack Roll" });
   await post(actor, {
     title: `Attack Roll (d${size})`,
@@ -543,7 +546,7 @@ export async function rollDodge(actor) {
   const net = opts.net + exhaustionNet(actor) + (actor.statuses.has("prone") ? -1 : 0) + (calmed(actor) ? 1 : 0) + limberNet(actor) + seeingRedNet(actor) + unfetteredNet(actor) + disruptNet(actor) + dodgeDisNet(actor) + charmNet(actor, "dodge");
   await consumeLimber(actor); await consumeDisrupt(actor);
   const size = actor.system.derived.dodgeDie;
-  const roll = await evaluate(poolFormula(2, size, net));
+  const roll = await evaluate(poolFormula(2, size, noAdvantage(actor, net)));
   const cr = await mentalHook?.rollCharges?.({ actor, type: "dodge", roll, die: size, count: 2, net, max: 2 * size, label: "Dodge" });
   await post(actor, {
     title: `Dodge (2d${size})`,
@@ -572,6 +575,11 @@ export function tokenDistance(a, b) {
     return { x, y, w: (d.width ?? 0) * grid.size, h: (d.height ?? 0) * grid.size };
   };
   return borderDistance(box(a), box(b), grid);
+}
+/** The same, from a token to a space a token would take up (`box` = { x, y, w, h } in pixels). */
+function tokenBoxDistance(t, box) {
+  const grid = gridFor(canvas?.grid), d = t.document ?? t, { x, y } = tokenPos(t);
+  return borderDistance({ x, y, w: (d.width ?? 0) * grid.size, h: (d.height ?? 0) * grid.size }, box, grid);
 }
 
 /**
@@ -744,8 +752,8 @@ function attackFields(actor, item, base, followup = null, { presetGrapple = fals
       ${base.throwType === "bad" ? `<option value="2">Bad → Good (twice) · ${2 * c} Energy</option>` : ""}</select></div>`;
   }
   if (!unarmed && ab.striker(actor, item, 1)) {
-    const shred = ab.striker(actor, item, 3), all = ab.striker(actor, item, 5);
-    t2Opts += `<div class="form-group"><label>Rend <span class="fs-energy-inline">⚡ ${ab.STRIKER_COST.rend(item)}</span>: damage to ${all ? "everything it hits" : "objects (after their Limit)"} is Strengthened${shred ? " (twice against a single target, Shred)" : ""}</label><input type="checkbox" name="rend"></div>`;
+    const shred = ab.striker(actor, item, 3);
+    t2Opts += `<div class="form-group"><label>Rend <span class="fs-energy-inline">⚡ ${ab.STRIKER_COST.rend(item)}</span>: damage to objects (after their Limit) is Strengthened${shred ? " (twice against a single target, Shred)" : ""}</label><input type="checkbox" name="rend"></div>`;
   }
   if (!unarmed && !base.ranged && ab.weighted(actor, item, 1)) {
     const c = ab.WEIGHTED_COST.swing(item);
@@ -1075,9 +1083,9 @@ export async function rollWeaponAttack(actor, item, followup = null, { grapple: 
   if (opts.rend) {
     const single = !opts.area && !spin && !whirl && (explicitTargets ?? [...(game.user.targets ?? [])]).length <= 1;
     // Blood and Iron (Striker T5) no longer extends Rend to creatures (only Cleave).
-    rend = { stacks: 1 + (ab.striker(actor, item, 3) && single ? 1 : 0), all: false };
+    rend = { stacks: 1 + (ab.striker(actor, item, 3) && single ? 1 : 0) };
     energy += ab.STRIKER_COST.rend(item);
-    notes.push(`Rend (${rend.all ? "damage" : "damage to objects"} Strengthened${rend.stacks > 1 ? " ×2, Shred" : ""})`);
+    notes.push(`Rend (damage to objects Strengthened${rend.stacks > 1 ? " ×2, Shred" : ""})`);
   }
   let solitaryOverride = 0;
   if (opts.controlled) {
@@ -1258,8 +1266,10 @@ export async function rollWeaponAttack(actor, item, followup = null, { grapple: 
     if (!pepper) return ui.notifications.warn("Quickload with Pepper replaces one of the Pepper shots: pick at least 1.");
     shots -= 1; net += 1; notes.push("Quickload replaces one Pepper shot (reloads; −1 Disadvantage)");
   }
-  if (energy && inActiveCombat(actor) && energyHave(actor) < energy) {
-    return ui.notifications.warn(`${actor.name} needs ${energy} Energy for that but has ${actor.system.energy.value}.`);
+  // A planned follow-up whose options the Energy can't pay for is made without them.
+  if (energy && preset && Object.keys(preset).some(k => k !== "mode") && !canPayEnergy(actor, energy)) return rollWeaponAttack(actor, item, followup, { grapple: presetGrapple, preset: { mode: preset.mode } });
+  if (energy && !canPayEnergy(actor, energy)) {
+    return ui.notifications.warn(`${actor.name} needs ${energy} Energy for that but has ${energyHave(actor)}.`);
   }
   if (followup && !followup.riposte) notes.push(`${followup.label}${followup.net < 0 && !pinpointPepper ? " — Disadvantage" : ""}`);          // Pinpoint took it away
 
@@ -1300,7 +1310,6 @@ export async function rollWeaponAttack(actor, item, followup = null, { grapple: 
   if (!(await spendAP(actor, ap, `attacking with ${item.name}`))) return;
   if (pepperLoad && !(await loadWeapon(actor, item))) return;
   const rpPaid = followup?.riposte ? (shieldToss ? 2 : p.ap) : ["flurry", "mark", "palisade"].includes(followup?.kind) ? p.ap : shieldToss?.pay === "rp" ? 2 : 0;
-  if (energy && preset && Object.keys(preset).length && inActiveCombat(actor) && energyHave(actor) < energy) return rollWeaponAttack(actor, item, followup, { grapple: presetGrapple, preset: {} });
   if (energy && !(await spendEnergy(actor, energy, notes.filter(n => /Whirlwind|Remise|Perfect/.test(n)).join(", ") || "that"))) return;
   if (rooted && inActiveCombat(actor)) await actor.setFlag("flowstate", "rootedTurn", turnKey());
   if (energy) notes.push(`${energy} Energy`);
@@ -1338,7 +1347,7 @@ export async function rollWeaponAttack(actor, item, followup = null, { grapple: 
   // What Goes Around (Circular T1): the thrown weapon returns with an extra attack (from half stealth with Vector Assault, T5).
   if (wga) followups.push({ kind: "return", itemId: item.id, attackType, net: 0, weight: "", label: `What Goes Around: return attack${ab.circular(actor, item, 5) ? " (half stealth)" : ""}` });
   const thrown = opts.mode === "throw" || followup?.kind === "return";
-  const landingToken = thrown ? [...game.user.targets].find(t => !notCreature(t.actor)) ?? null : null;
+  const landingToken = thrown ? (rangeTokens ?? [...game.user.targets]).find(t => !notCreature(t.actor)) ?? null : null;
   // Sword and Board (Defender T3): the shield attack goes first, against the same targets.
   let swordBoard = null;
   if (boardItem) {
@@ -1396,7 +1405,7 @@ export async function rollWeaponAttack(actor, item, followup = null, { grapple: 
     targetActors: explicitTargets
   });
   await mentalHook?.attackCost?.(actor, { ap, rp: rpPaid });                                   // Will of Body and Spirit (Mental T4)
-  await actionSpent(actor, "martial", (inActiveCombat(actor) ? ap : 0) + (inActiveCombat(actor) ? rpPaid : 0));          // Mire (Stagnation)
+  await actionSpent(actor, "martial", inActiveCombat(actor) ? ap + rpPaid : 0);          // Mire (Stagnation)
   // A thrown weapon leaves your hand and lands by what it was thrown at. A Shield Toss comes back on a hit
   // (it lands by the target on a miss, handled when the target responds).
   if (thrown && !(shieldToss && landingToken) && !wga && followup?.kind !== "return") await dropItem(actor, item, landingToken);
@@ -1486,6 +1495,7 @@ export async function dropItem(actor, item, nearToken = null, { thrown = true } 
     ui.notifications.info(`${item.name} was thrown, but there's no token on this scene to place it by. It stays in the inventory, unequipped.`);
     return false;
   }
+  if (!game.user.isGM && !game.users.activeGM) { ui.notifications.error("A GM must be connected to drop an item."); return false; }
   const pos = landingPosition(anchor, nearToken ? source : null);
   const data = item.toObject();
   delete data._id;
@@ -1533,6 +1543,8 @@ async function pileFolder() {
     ?? Folder.create({ name: "Dropped Items", type: "Actor" });
 }
 
+/** Is this the kind of document a relayed request is for? (Every Foundry document names its kind.) */
+const isDoc = (doc, name) => !!doc && (doc.documentName ?? name) === name;
 export const GM_ACTIONS = {
   /** A creature's initiative in the running combat (Stall, Siphon: Delay, Generic). */
   async setInitiative({ actor, initiative }) {
@@ -1557,13 +1569,14 @@ export const GM_ACTIONS = {
     if (reply) game.socket.emit("system.flowstate", { action: "damageResult", to: reply.to, reqId: reply.reqId, result });
     return result;
   },
+  // Each of these writes only to the kind of document it is for (a uuid naming a chat card, a scene or a tile is refused).
   async updateActor({ uuid, data }) {
     const actor = await fromUuid(uuid);
-    if (actor) await actor.update(data);
+    if (isDoc(actor, "Actor")) await actor.update(data);
   },
   async updateItem({ uuid, data }) {
     const item = await fromUuid(uuid);
-    if (item) await item.update(data, { flowstateSystem: true });
+    if (isDoc(item, "Item")) await item.update(data, { flowstateSystem: true });
   },
   /** Change a spell that is mid cast (its attack card): its Power and dice (Amplify), or the health it has left. */
   async castChange({ id, power, damage, hpLeft }) {
@@ -1577,11 +1590,11 @@ export const GM_ACTIONS = {
   },
   async moveToken({ uuid, x, y }) {
     const doc = await fromUuid(uuid);
-    if (doc) await doc.update({ x, y }, { flowstateThrow: true });
+    if (isDoc(doc, "Token")) await doc.update({ x, y }, { flowstateThrow: true });
   },
   async setActorFlag({ target, key, value }) {
     const actor = await fromUuid(target);
-    if (actor) await setActorFlag(actor, key, value);
+    if (isDoc(actor, "Actor")) await setActorFlag(actor, key, value);
   },
   async setStatus({ target, status, active }) {
     const actor = await fromUuid(target);
@@ -1589,7 +1602,7 @@ export const GM_ACTIONS = {
   },
   async wearItem({ uuid, amount }) {
     const item = await fromUuid(uuid);
-    if (item) await item.update({ "system.wear": item.system.wear + amount }, { flowstateSystem: true });
+    if (isDoc(item, "Item")) await item.update({ "system.wear": item.system.wear + amount }, { flowstateSystem: true });
   },
   async barrier({ sceneId, id, hp }) { await areas.setBarrierHealth(sceneId, id, hp); },
   async createWalls({ sceneId, walls }) { await areas.createBarrierWalls(sceneId, walls); },
@@ -1778,7 +1791,7 @@ const objectOf = actor => (actor?.type === "pile" ? (actor.items?.find?.(i => i.
 async function attackObject(actor, opts, target, item) {
   const d = actor.system.derived;
   const shots = Math.max(1, opts.shots ?? 1);
-  const baseNet = opts.net + exhaustionNet(actor) + attackStanceNet(actor) + limberNet(actor) + (await takeEdge(actor, "attack"));
+  const baseNet = noAdvantage(actor, opts.net + exhaustionNet(actor) + (opts.stealth === "half" ? 1 : 0) + attackStanceNet(actor) + limberNet(actor) + (mentalHook?.burdenNet(actor, "attackDis") ?? 0) + (await takeEdge(actor, "attack")));
   await consumeLimber(actor);
   const atk = await evaluate(poolFormula(1, d.attackDie, baseNet));
   const crit = objectCrit(atk.total, item.system.body, item.system.grade ?? 1);
@@ -1802,7 +1815,7 @@ async function attackObject(actor, opts, target, item) {
       <ul class="fs-list"><li>−${amount} Durability (${Math.max(left, -max)}/${max}); its Limit (${item.system.objectLimit}) doesn't apply to a direct attack</li>${left <= -max ? `<li>${esc(item.name)} is destroyed</li>` : left <= 0 ? `<li>${esc(item.name)} is broken</li>` : ""}</ul>`;
   }
   await post(actor, { title: `${esc(opts.label || "Attack")} — ${esc(item.name)}`, rolls,
-    body: `<div class="fs-notes">${(opts.notes ?? []).join(" · ")}</div>${await rollBlock(atk, `Attack (d${d.attackDie})`)}
+    body: `<div class="fs-notes">${(opts.notes ?? []).map(esc).join(" · ")}</div>${await rollBlock(atk, `Attack (d${d.attackDie})`)}
       <div class="fs-outcome fs-${crit ? "crit" : "hit"}">${crit ? `Critical Hit (${atk.total} ≥ ${item.system.body > 0 ? `Body ${item.system.body}` : `Grade × 10`})` : "Hit"}</div>
       <div class="fs-notes">An object always hits; the roll only decides a crit (Body ${item.system.body}).</div>${body}` });
 }
@@ -1898,7 +1911,7 @@ async function startExchange(actor, opts, targets) {
   const entries = [];
   const sections = [];
 
-  let sharedRoll = null;
+  let sharedRoll = null, exploitRefunded = false;
   // Mental (Ruin): Gild's Advantage on the roll that resolves this creature's Jinxes, and a Ruin Table "next attack roll at Disadvantage" (used up).
   const ruinNet = (await mentalHook?.attackNetBefore?.(actor)) ?? { net: 0, notes: [] };
   for (const [index, target] of targets.entries()) {
@@ -1945,7 +1958,8 @@ async function startExchange(actor, opts, targets) {
       atkNet -= used; atkDie += used * ex.die;
       spellNotes.push(`Exploit: ${used} Advantage consumed for +${used * ex.die} die size (d${atkDie})`);
       if (unused) {
-        const back = ex.refund?.[unused] ?? 0;
+        const back = exploitRefunded ? 0 : ex.refund?.[unused] ?? 0;          // one refund per cast, however many targets an Area has
+        exploitRefunded = true;
         await refundEnergy(actor, back);
         spellNotes.push(`${unused} Exploit stack${unused === 1 ? "" : "s"} had no Advantage to use${back ? `: ${back} Energy refunded` : ""}`);
       }
@@ -1978,7 +1992,7 @@ async function startExchange(actor, opts, targets) {
     const canPerfectBlock = blockable && ab.defenderHeld(target, 5).length > 0;
     const blockers = blockable ? blockersFor(actor, target) : [];
     const guardNote = blockable && g.any ? `<div class="fs-notes"><i class="fa-solid fa-shield"></i> ${esc(target.name)} is guarding: ${[
-      ...g.items.map(u => syncUuid(u)?.name).filter(Boolean), ...g.reductions.map(r => `${r.label} −${r.amount}`), ...(g.shatter ? ["Shatter"] : []), ...g.weaken].join(", ")}</div>` : "";
+      ...g.items.map(u => syncUuid(u)?.name).filter(Boolean).map(esc), ...g.reductions.map(r => `${r.label} −${r.amount}`), ...(g.shatter ? ["Shatter"] : []), ...g.weaken].join(", ")}</div>` : "";
     // Assault T3 Distracting Fire: against a non-targeted (Area) attack, with an Assault weapon in range.
     const distract = opts.area && !opts.breakFree ? distractWeapons(target, actor) : [];
     const shiftI = ab.shiftInfo(target);
@@ -2023,7 +2037,7 @@ async function startExchange(actor, opts, targets) {
   if (disrupted) await consumeDisrupt(actor);
   if (opts.omnislash && targets[0]) await setActorFlag(targets[0], `momentum.${actor.id}`, null);
   const headNotes = [...(opts.notes ?? []), disrupted ? "Disrupted (Disadvantage)" : ""].filter(Boolean);
-  const header = headNotes.length ? `<div class="fs-notes">${headNotes.join(" · ")}</div>` : "";
+  const header = headNotes.length ? `<div class="fs-notes">${headNotes.map(esc).join(" · ")}</div>` : "";
   const attack = { attacker: actor.uuid, opts: foundry.utils.deepClone(Object.fromEntries(EXCHANGE_KEYS.map(k => [k, opts[k]]))), targets: entries };
   const msg = await post(actor, {
     title: esc(opts.label || "Attack"),
@@ -2230,7 +2244,7 @@ export async function defend(message, index, choice) {
   const stealthImmune = spellStealthImmune(o, target);
   const net = opts.net + (o.stealth === "half" && !stealthImmune ? -1 : 0) + (prone ? -1 : 0) + (t.exhausted ? -1 : 0) + (calmed(target) ? 1 : 0)
     + limberNet(target) + shiftAdv + leadBlindNet(o) + boardNet + seeingRedNet(target) + (o.dodgeNet ?? 0) + pointBlankNet - (entry.snipe ?? 0) + disruptNet(target) + unfetteredNet(target) + dodgeDisNet(target) + charmNet(target, "dodge") + feintNet(target) + oversizedDodgeNet(target);
-  const reasons = [netLabel(net), o.stealth === "half" && !stealthImmune ? "attacker in half stealth" : "", prone ? "prone" : "", t.exhausted ? "exhausted" : "",
+  const reasons = [o.stealth === "half" && !stealthImmune ? "attacker in half stealth" : "", prone ? "prone" : "", t.exhausted ? "exhausted" : "",
     calmed(target) ? "Calm Down" : "", limberNet(target) ? "Limber" : "", shiftAdv ? "Shift" : "", o.leadBlind ? "Lead Blindness" : "",
     boardNet ? "Sword and Board" : "", seeingRedNet(target) ? "Seeing Red" : "", o.dodgeNet ? "Shank" : "", pointBlankNet ? "Point Blank" : "", entry.snipe ? `Snipe Hunt (−${entry.snipe})` : "",
     disruptNet(target) ? "Disrupted" : "", feintNet(target) ? "Feinted" : "", oversizedDodgeNet(target) ? "Heavy Lifter: oversized armor/Shroud" : "", unfetteredNet(target) ? "Unfettered" : "", dodgeDisNet(target) ? "spell: dodge Disadvantage" : "", charmNet(target, "dodge") ? "Charm/Hex: dodge Disadvantage" : ""].filter(Boolean);
@@ -2253,6 +2267,7 @@ export async function defend(message, index, choice) {
   const net2 = net + (waste?.net ?? 0) + burden + ruinDodge + anc.net + luck;
   if (waste) reasons.push(waste.note);
   if (burden) reasons.push(`Burden ×${-burden}: ${-burden} Disadvantage on the dodge`);
+  if (netLabel(noAdvantage(target, net2))) reasons.unshift(netLabel(noAdvantage(target, net2)));          // what the dodge is rolled with, everything counted
   const dodge = await evaluate(poolFormula(2, dieNow, noAdvantage(target, net2)));
   if (waste) await mentalHook.useWaste(waste);
   // Mental: Order/Chaos charges on the dodge roll (Decree, Fracture, Larceny, Mandate), then on the answered attack (Balance, Verdict, Entropy).
@@ -2381,7 +2396,7 @@ export async function attackGuard(attacker, target, o, attackMessageId = null, i
     out.html += sh.html; out.rolls.push(...sh.rolls);
     if (sh.broken) out.broken = true; else out.shatterLeft = sh.reduce;
   }
-  if (g.any || g.weaken.length) out.html += `<div class="fs-notes">${esc(target.name)} is guarding: ${[...g.items.map(u => syncUuid(u)?.name).filter(Boolean), ...g.reductions.map(r => `${r.label} −${r.amount}`), ...(g.shatter ? ["Shatter"] : []), ...g.weaken].join(", ")}</div>`;
+  if (g.any || g.weaken.length) out.html += `<div class="fs-notes">${esc(target.name)} is guarding: ${[...g.items.map(u => syncUuid(u)?.name).filter(Boolean).map(esc), ...g.reductions.map(r => `${r.label} −${r.amount}`), ...(g.shatter ? ["Shatter"] : []), ...g.weaken].join(", ")}</div>`;
   return out;
 }
 /** The Riposte buttons a guard that took all the damage earns (weapons the defender holds and can pay for), or "" when there's nothing to offer. */
@@ -2490,7 +2505,7 @@ export async function blockFor(message, index, blockerUuid, perfect = false, tos
     if (!shields.length) return ui.notifications.warn(`${blocker.name} needs a throwable Defender weapon with ${target.name} in throw range.`);
     shield = shields.sort((a, b) => ab.DEFENDER_COST.shieldToss(a) - ab.DEFENDER_COST.shieldToss(b))[0];
     const cost = ab.DEFENDER_COST.shieldToss(shield);
-    if (inActiveCombat(blocker) && energyHave(blocker) < cost) return ui.notifications.warn(`${blocker.name} needs ${cost} Energy for Shield Toss.`);
+    if (!canPayEnergy(blocker, cost)) return ui.notifications.warn(`${blocker.name} needs ${cost} Energy for Shield Toss.`);
     if (!(await spendPoints(blocker, "rp", 2, "Shield Toss"))) return;
     if (!(await spendEnergy(blocker, cost, "Shield Toss"))) return;
     tossNote = `<div class="fs-notes">Shield Toss: ${esc(shield.name)} is thrown to ${esc(target.name)} and returns afterwards · 2 RP · ${cost} Energy</div>`;
@@ -2582,7 +2597,7 @@ export async function redirect(defenseMessage) {
   }
   const o = game.messages.get(defense.attackMessage)?.getFlag("flowstate", "attack")?.opts ?? {};
   return performAttack(attacker, {
-    ...o, net: 1, followups: [], followupOf: null, targetActors: [into], redirectOf: defenseMessage.id,
+    ...o, net: 1, followups: [], followupOf: null, palisadeFrom: null, aimItem: null, aimName: null, targetActors: [into], redirectOf: defenseMessage.id,
     label: `${o.label || "Attack"} (redirected)`,
     notes: [`Redirected by ${defender.name} (Brawling: Redirect, ${cost} Energy) — re-rolled with Advantage${moveNote}`]
   });
@@ -2653,7 +2668,7 @@ export async function deflect(damageMessage) {
   const o = game.messages.get(info.attackMessage)?.getFlag("flowstate", "attack")?.opts ?? {};
   if (!(await spendPoints(defender, "rp", 1, "Deflect"))) return;
   return performAttack(defender, {
-    ...o, net: 0, followups: [], followupOf: null, redirectOf: null, targetActors: [attacker], deflectOf: damageMessage.id,
+    ...o, net: 0, followups: [], followupOf: null, palisadeFrom: null, aimItem: null, aimName: null, redirectOf: null, targetActors: [attacker], deflectOf: damageMessage.id,
     label: `Deflect — ${o.label || "Attack"}`,
     notes: [`${defender.name} deflects ${attacker.name}'s attack back at them (Balanced: Deflect, 1 RP)`]
   });
@@ -2806,7 +2821,7 @@ async function quickload(actor, item, pepperOk = false, followup = null) {
   }
   if (choice === "pepper") return "pepper";
   if (choice === "speed") {
-    if (inActiveCombat(actor) && energyHave(actor) < cost) { ui.notifications.warn(`${actor.name} needs ${cost} Energy for Speedloader.`); return null; }
+    if (!canPayEnergy(actor, cost)) { ui.notifications.warn(`${actor.name} needs ${cost} Energy for Speedloader.`); return null; }
     if (!(await spendEnergy(actor, cost, "Speedloader"))) return null;
     if (!(await loadWeapon(actor, item))) return null;
     return "speed";
@@ -2983,7 +2998,7 @@ export async function autoLimber(message) {
   for (const m of String(message?.content ?? "").matchAll(/class="fs-limber" data-actor="([^"]+)"/g)) {
     const actor = fromUuidSync(m[1]);
     if (!actor || !runsHere(actor) || !auto.automationOf(actor).limber) continue;
-    if (inActiveCombat(actor) && energyHave(actor) < ab.mediumCost(actor, "limber")) continue;
+    if (!canPayEnergy(actor, ab.mediumCost(actor, "limber"))) continue;
     const loud = quietNotifications();
     try { await limber(message, m[1]); } finally { loud(); }
   }
@@ -3298,7 +3313,7 @@ export async function bodyslam(actor) {
     ${netField()}`, "Bodyslam");
   if (!opts) return;
   if (!checkRange(actor, actor.system.derived.size.melee, "a Bodyslam", targets[0].getActiveTokens?.() ?? [])) return;
-  if (inActiveCombat(actor) && energyHave(actor) < info.cost) return ui.notifications.warn(`${actor.name} needs ${info.cost} Energy for Bodyslam.`);
+  if (!canPayEnergy(actor, info.cost)) return ui.notifications.warn(`${actor.name} needs ${info.cost} Energy for Bodyslam.`);
   if (!(await spendAP(actor, 3, "Bodyslam"))) return;
   if (!(await spendEnergy(actor, info.cost, "Bodyslam"))) return;
   await actionSpent(actor, "martial", inActiveCombat(actor) ? 3 : 0);
@@ -3334,7 +3349,7 @@ export async function shieldBounce(defenseMessage) {
   if (a && b && globalThis.canvas?.grid && tokenDistance(a, b) > range) return ui.notifications.warn(`${next.name} is out of throw range (${range} ft) from ${from.name}.`);
   const bounces = (o.shieldToss.bounces ?? 0) + 1;
   return performAttack(attacker, {
-    ...o, net: (o.net ?? 0) - 1, followups: [], followupOf: null, targetActors: [next], bounceOf: defenseMessage.id,
+    ...o, net: (o.net ?? 0) - 1, followups: [], followupOf: null, palisadeFrom: null, aimItem: null, aimName: null, targetActors: [next], bounceOf: defenseMessage.id,
     shieldToss: { ...o.shieldToss, bounces }, label: `${shield.name} — Bounce ${bounces}`,
     notes: [`Bounce ${bounces} from ${from?.name ?? "the last target"} (Disadvantage stacks)`]
   });
@@ -3366,7 +3381,7 @@ async function keepUp(actor, kept) {
   const done = [], failed = [], handled = new Set();
   const pay = async (key, label, cost, apply) => {
     handled.add(key);
-    if (inActiveCombat(actor) && energyHave(actor) < cost) { failed.push(`${label} (needs ${cost} Energy)`); return; }
+    if (!canPayEnergy(actor, cost)) { failed.push(`${label} (needs ${cost} Energy)`); return; }
     if (!(await spendEnergy(actor, cost, label))) { failed.push(label); return; }
     await apply();
     done.push(`${label} (${cost} Energy)`);
@@ -3402,14 +3417,14 @@ export async function checkPalisade(token, dest) {
   if (skills.tierOf(mover.system?.trees ?? {}, "ancestry-wonderborn-light") >= 3) return;          // Run Them Down (Bestiary, Light T3): its movement never provokes reactions
   const gs = canvas.grid.size;
   const w = (token.width ?? 1) * gs, h = (token.height ?? 1) * gs;
-  const oldC = { x: token.x + w / 2, y: token.y + h / 2 }, newC = { x: (dest.x ?? token.x) + w / 2, y: (dest.y ?? token.y) + h / 2 };
+  const oldBox = { x: token.x, y: token.y, w, h }, newBox = { x: dest.x ?? token.x, y: dest.y ?? token.y, w, h };
   for (const t of canvas.tokens.placeables) {
     const a = t.actor;
     if (!a || t.id === token.id || notCreature(a) || helpless(a) || t.document.disposition === token.disposition) continue;
     const weapons = ab.reachHeld(a, 1);
     if (!weapons.length) continue;
     const reach = (a.system.derived?.size?.melee ?? 5) * Math.max(...weapons.map(i => i.system.profile.farstrike ?? 1));
-    const before = canvas.grid.measurePath([tokenCentre(t), oldC]).distance, after = canvas.grid.measurePath([tokenCentre(t), newC]).distance;
+    const before = tokenBoxDistance(t, oldBox), after = tokenBoxDistance(t, newBox);          // border to border, like the strike's own range check
     if (before <= reach || after > reach) continue;
     if (isDeclined(a, "palisade")) continue;                         // switched off in the Action List (Reactions)
     const wall = ab.reachHeld(a, 3).length > 0;
@@ -3441,7 +3456,7 @@ function palisadeSpot(tokenDoc, from, wielder, weapon) {
   const step = { x: (dx / len) * gs, y: (dy / len) * gs };
   // Walk from the start toward the wielder, one grid space at a time, keeping the last snapped spot still outside reach.
   const snap = c => snapTopLeft(tokenDoc, { x: c.x - w / 2, y: c.y - h / 2 });
-  const outside = tl => canvas.grid.measurePath([wc, { x: tl.x + w / 2, y: tl.y + h / 2 }]).distance > reach;
+  const outside = tl => tokenBoxDistance(wTok, { x: tl.x, y: tl.y, w, h }) > reach;
   let best = { x: from.x, y: from.y };
   for (let i = 1; i < 200; i++) {
     const tl = snap({ x: start.x + step.x * i, y: start.y + step.y * i });
@@ -3481,7 +3496,7 @@ export async function spotWeakness(actor) {
   if (targets.length !== 1) return ui.notifications.warn("Target exactly one creature you can already sense.");
   const t = targets[0];
   const cost = ab.DEXTERITY_COST.spotWeakness(actor);
-  if (inActiveCombat(actor) && energyHave(actor) < cost) return ui.notifications.warn(`${actor.name} needs ${cost} Energy for Spot Weakness.`);
+  if (!canPayEnergy(actor, cost)) return ui.notifications.warn(`${actor.name} needs ${cost} Energy for Spot Weakness.`);
   if (!(await spendAP(actor, 1, "Spot Weakness"))) return;
   if (!(await spendEnergy(actor, cost, "Spot Weakness"))) return;
   const armor = t.system.armor;
@@ -3684,7 +3699,7 @@ export async function taunt(actor, { aggro = false } = {}) {
   const opts = await optionsDialog(aggro ? "Pull Aggro" : "Taunt", `<div class="form-group"><label>Check</label><select name="check"><option value="Persuasion">Persuasion</option><option value="Deception">Deception</option></select></div>${netField()}`, "Taunt");
   if (!opts) return;
   const cost = aggro ? ab.CONSTITUTION_COST.pullAggro(actor) : ab.CONSTITUTION_COST.taunt(actor);
-  if (inActiveCombat(actor) && energyHave(actor) < cost) return ui.notifications.warn(`${actor.name} needs ${cost} Energy.`);
+  if (!canPayEnergy(actor, cost)) return ui.notifications.warn(`${actor.name} needs ${cost} Energy.`);
   if (!(await spendPoints(actor, "rp", 2, aggro ? "Pull Aggro" : "Taunt"))) return;
   if (!(await spendEnergy(actor, cost, aggro ? "Pull Aggro" : "Taunt"))) return;
   let body = `<div class="fs-notes">${opts.check} vs each target's counter roll · 2 RP · ${cost} Energy</div>`;
@@ -3703,8 +3718,10 @@ export async function taunt(actor, { aggro = false } = {}) {
  */
 async function tauntContest(actor, target, check, net = 0, dis = 0) {
   const die = a => Math.max(1, Number(a.system.skillPoints) || 1);
-  const mine = await evaluate(poolFormula(1, die(actor), net - dis + exhaustionNet(actor) + seeingRedNet(actor)));
-  const theirs = await evaluate(poolFormula(1, die(target), exhaustionNet(target) + seeingRedNet(target)));
+  const kit = a => exhaustionNet(a) + seeingRedNet(a) + disruptNet(a) + charmNet(a, "noncombat");          // as every Non Stat Check (rollKit.net)
+  const mine = await evaluate(poolFormula(1, die(actor), noAdvantage(actor, net - dis + kit(actor))));
+  const theirs = await evaluate(poolFormula(1, die(target), noAdvantage(target, kit(target))));
+  await consumeDisrupt(actor); await consumeDisrupt(target);
   const won = mine.total >= theirs.total;
   if (won) {
     await setActorFlag(target, "tauntedBy", { by: actor.uuid, name: actor.name, check, repeats: dis });
@@ -3830,15 +3847,20 @@ export async function setGrapple(actor, grappler) {
   // Unfixed (Bestiary, Chaos T2): a Smear can't be grappled unless it's Pinned.
   if (grappler && skills.tierOf(actor.system?.trees ?? {}, "ancestry-wonderborn-chaos") >= 2 && !actor.statuses?.has?.("pinned")) {
     await post(actor, { title: `${esc(actor.name)} — Unfixed`, body: `<div class="fs-result">${esc(actor.name)} slips the grapple: it can't be grappled unless it's Pinned.</div>` });
-    return;
+    return false;
   }
-  if (!actor.isOwner) return requestGM("setGrapple", { target: actor.uuid, grappler: grappler ?? null });
-  if (grappler) await actor.setFlag("flowstate", "grappledBy", grappler);
-  else {
+  if (!actor.isOwner) { await requestGM("setGrapple", { target: actor.uuid, grappler: grappler ?? null }); return true; }
+  if (grappler) {
+    // Someone else takes hold: what the last grappler's hold added goes with it.
+    const was = actor.getFlag("flowstate", "grappledBy");
+    if (was && was !== grappler) for (const k of ["grappleWeapon", "grappleStatic", "lockedDown", "disrupted"]) if (actor.getFlag("flowstate", k)) await actor.unsetFlag("flowstate", k);
+    await actor.setFlag("flowstate", "grappledBy", grappler);
+  } else {
     if (actor.getFlag("flowstate", "grappledBy")) await actor.unsetFlag("flowstate", "grappledBy");
     for (const k of ["grappleWeapon", "grappleStatic", "lockedDown", "disrupted"]) if (actor.getFlag("flowstate", k)) await actor.unsetFlag("flowstate", k);
   }
   if (!!grappler !== actor.statuses.has("grappled")) await actor.toggleStatusEffect("grappled", { active: !!grappler });
+  return true;
 }
 
 /**
@@ -3892,6 +3914,7 @@ export async function dragGrappled(actor, token, from, to = null) {
   for (const victim of grappledBy(actor)) {
     const hold = grappleHold(victim);
     if (!hold || hold.static) continue;
+    if (actor.getFlag?.("flowstate", "grappledBy") === victim.uuid) continue;          // two creatures holding each other: neither drags its own holder (or the drag would never end)
     const vTok = victim.getActiveTokens?.()[0];
     const vd = vTok?.document ?? vTok;                                   // getActiveTokens gives canvas Tokens: their scene is the document's parent
     if (!vd || vd.parent?.id !== (token.document ?? token).parent?.id) continue;
@@ -4004,6 +4027,7 @@ export async function throwGrappled(actor) {
   if (opts.crunch) feet = crunchFeet;
   if (target && !feet) return ui.notifications.warn(`${victim.name} is too heavy to throw at anything (Force ${force} moves it 0 ft).`);
   if (target && !checkRange(actor, feet, "this throw", target.getActiveTokens?.() ?? [])) return;
+  if (opts.crunch && !canPayEnergy(actor, ab.STRENGTH_COST.crunchTime(actor))) return ui.notifications.warn(`${actor.name} needs ${ab.STRENGTH_COST.crunchTime(actor)} Energy for Crunch Time.`);
   if (!(await spendAP(actor, 2, `throwing ${victim.name}`))) return;
   await actionSpent(actor, "martial", inActiveCombat(actor) ? 2 : 0);
   if (opts.crunch && !(await spendEnergy(actor, ab.STRENGTH_COST.crunchTime(actor), "Crunch Time"))) return;
@@ -4048,6 +4072,7 @@ async function resolveGrappleThrow(thrower, thrown, target, hit, force, { releas
   // An Emplace barrier between the thrown creature and its target is struck first: it holds (the creature stops short) or breaks
   // (the creature carries on, with the distance the barrier used up taken off).
   let reach = feet, barrierHTML = "";
+  const distBefore = slam ? 0 : from && to && globalThis.canvas?.grid ? Math.round(tokenDistance(from, to)) : 0;          // before a broken barrier lets it fly on
   if (from && to && !slam && globalThis.canvas?.grid && areas.emplaceBarriers().some(b => areas.barrierBlocks(b.tpl, b.caster, tokenCentre(from), tokenCentre(to), { size: canvas.grid.size, distance: canvas.grid.distance }, b.front))) {
     const dx = tokenCentre(to).x - tokenCentre(from).x, dy = tokenCentre(to).y - tokenCentre(from).y, len = Math.hypot(dx, dy) || 1;
     const flight = await flyThrown(thrown, { x: dx / len, y: dy / len }, feet);
@@ -4057,7 +4082,7 @@ async function resolveGrappleThrow(thrower, thrown, target, hit, force, { releas
     reach = feet - bars.reduce((n, e) => n + e.creature / 3, 0);
   }
   // Living Weapon (Grappling T5): the target is a "wall" 0 ft away.
-  const dist = slam ? 0 : from && to && globalThis.canvas?.grid ? Math.round(tokenDistance(from, to)) : 0;
+  const dist = distBefore;
   const untraveled = Math.max(0, reach - dist);
   const raw = forceDamage(untraveled);
   const cap = await forceCap(thrown);
@@ -4212,14 +4237,15 @@ export async function changeEffect(effect, data) {
 }
 
 /** Temp HP (Mental: Bloom, Verdant Soul, Mortal Coil) soaks what is about to reach HP, even damage that ignores protection. Returns what's left. */
-function soakTemp(actor, amount, lines, used) {
+function soakTemp(actor, amount, lines, used, spent = null) {
   let left = amount;
   for (const e of spellEffects(actor, "tempHP")) {
     if (left <= 0) break;
-    const have = Number(e.flags.flowstate.spellEffect.hp) || 0;
+    const have = (Number(e.flags.flowstate.spellEffect.hp) || 0) - (spent?.[e.id] ?? 0);          // less what an earlier instance of the same hit used (a preview of several)
     const n = Math.min(have, left);
     if (n <= 0) continue;
     left -= n;
+    if (spent) spent[e.id] = (spent[e.id] ?? 0) + n;
     used.push({ effect: e, used: n, left: have - n });
     lines.push(`Temp HP absorbs ${n} (${have - n} left)`);
   }
@@ -4430,10 +4456,10 @@ async function spellHit(attacker, target, o, result, entry = null, dodgeTotal = 
     } else {
       const size = target.system.size ?? 3;
       const min = Math.max(1, Math.floor(2 * sp.power * mult * stackMultiplier(stackBonus) * Math.pow(2, 3 - size)));          // the stacks scale the bolded 2, before the size halving rounds it
-      await setGrapple(target, attacker.uuid);
-      await putSpellEffect(target, { kind: "hold", caster, name: `Held by ${esc(attacker.name)} (≥ ${min})`, holdMin: min, ritualOf,
+      const held = (await setGrapple(target, attacker.uuid)) !== false;          // Unfixed: it slips the hold
+      if (held) await putSpellEffect(target, { kind: "hold", caster, name: `Held by ${esc(attacker.name)} (≥ ${min})`, holdMin: min, ritualOf,
         description: `Magically held: breaking free needs a roll of ${min} or more. Ends at the start of the caster's next turn.` });
-      html.push(`<div class="fs-result">${esc(target.name)} is held in a magical grapple: breaking free needs a <strong>${min}</strong> or more${sp.ritualOf ? " (until the ritual ends or they are free)" : ", until the start of your next turn"}.</div>`);
+      if (held) html.push(`<div class="fs-result">${esc(target.name)} is held in a magical grapple: breaking free needs a <strong>${min}</strong> or more${sp.ritualOf ? " (until the ritual ends or they are free)" : ", until the start of your next turn"}.</div>`);
     }
   }
   // Beatdown (Crushing T4): an extra dodge roll against the initial attack roll, or knocked prone.
@@ -4517,7 +4543,7 @@ const knockbackUsed = id => game.messages.find(m => m.getFlag("flowstate", "knoc
 
 export async function knockback(message) {
   const info = message.getFlag("flowstate", "knockback");
-  if (!info?.feet) return;
+  if (!info) return;
   if (knockbackUsed(message.id)) return ui.notifications.info("That Force was already used.");
   const attacker = await fromUuid(info.attacker);
   const target = await fromUuid(info.target);
@@ -4541,17 +4567,15 @@ export async function knockback(message) {
     </select></div>`, "Push", { remember: aimAt ? null : { actor: attacker, key: "kb" } });          // a targeted creature to knock into wins over the last pick
   if (!opts) return;
   if (knockbackUsed(message.id)) return;
-  let feet = info.feet;
-  if (opts.crunch) {
-    if (!(await spendEnergy(attacker, ab.STRENGTH_COST.crunchTime(attacker), "Crunch Time"))) return;
-    feet = crunchFeet;
-  }
+  const feet = opts.crunch ? crunchFeet : info.feet;
+  const payCrunch = async () => !opts.crunch || spendEnergy(attacker, ab.STRENGTH_COST.crunchTime(attacker), "Crunch Time");          // paid once nothing can stop the Force
   if (!feet) return ui.notifications.warn(`The Force doesn't move ${target.name} at all${crunchable && !opts.crunch ? " (Crunch Time might)" : ""}.`);
   if (opts.dir === "into" && aimAt) {
     const from = target.getActiveTokens?.()[0], to = aimAt.getActiveTokens?.()[0];
     if (from && to && globalThis.canvas?.grid && tokenDistance(from, to) > feet) {
       return ui.notifications.warn(`${aimAt.name} is ${Math.round(tokenDistance(from, to))} ft from ${target.name}, beyond the ${feet} ft the Force carries them.`);
     }
+    if (!(await payCrunch())) return;
     return performAttack(attacker, {
       label: `${info.label ?? "Knockback"}: ${target.name} into ${aimAt.name}`, net: 0, melee: false,
       damage: "", type: "physical", stacks: 0, physical: false, shots: 1,
@@ -4559,6 +4583,7 @@ export async function knockback(message) {
       notes: [`${target.name} is knocked at ${aimAt.name} (Force ${info.force}, ${feet} ft${opts.crunch ? ", Crunch Time" : ""})`], targetActors: [aimAt]
     });
   }
+  if (!(await payCrunch())) return;
   let body, collided = false;
   if (opts.dir === "down") { body = await slamDown(target, feet); collided = true; }
   else {
@@ -4725,9 +4750,9 @@ export function stanceBlocked(actor, key) {
 export async function useStance(actor, key) {
   const s = STANCES[key];
   if (!s || cantAct(actor, `use ${s.label}`)) return;
-  await triggerMark(actor, `uses ${s.label}`);
   const blocked = stanceBlocked(actor, key);
   if (blocked) return ui.notifications.warn(`${s.label}: ${blocked}`);
+  await triggerMark(actor, `uses ${s.label}`);
   const cost = stanceCost(actor);
   if (!(await spendEnergy(actor, cost, s.label))) return;
   await actor.setFlag("flowstate", `stanceUsed.${key}`, `${game.combat.id}:${game.combat.round}:${game.combat.turn}`);
@@ -4797,7 +4822,7 @@ async function dashReaction(message, index, target, entry) {
   if (!info?.reaction) return ui.notifications.warn(`${entry.name} needs Unarmored Tier 1 and no armor.`);
   if (findDash(message.id, index)) return ui.notifications.info("Dash was already used against this attack.");
   if (findDefense(message.id, index)) return;
-  if (inActiveCombat(target) && energyHave(target) < info.cost) return ui.notifications.warn(`${entry.name} needs ${info.cost} Energy for Dash.`);
+  if (!canPayEnergy(target, info.cost)) return ui.notifications.warn(`${entry.name} needs ${info.cost} Energy for Dash.`);
   if (!(await spendEnergy(target, info.cost, "Dash"))) return;
   const cur = effectiveEntry(message.id, index, entry);
   const net = rerollNet(message.id, index, entry) - 1;
@@ -4935,7 +4960,7 @@ export async function dash(actor) {
   const rp = slowedCost(actor);
   const free = breathingFree(actor, "dash", info);
   const cost = free ? 0 : info.cost;
-  if (inActiveCombat(actor) && energyHave(actor) < cost) return ui.notifications.warn(`${actor.name} needs ${cost} Energy for Dash.`);
+  if (!canPayEnergy(actor, cost)) return ui.notifications.warn(`${actor.name} needs ${cost} Energy for Dash.`);
   if (!(await spendPoints(actor, "rp", rp, "Dash"))) return;
   if (!(await spendEnergy(actor, cost, "Dash"))) return;
   if (free) await useBreathing(actor, "dash");
@@ -4953,7 +4978,7 @@ export async function leap(actor) {
   const ap = slowedCost(actor);
   const free = breathingFree(actor, "leap", info);
   const cost = free ? 0 : info.cost;
-  if (inActiveCombat(actor) && energyHave(actor) < cost) return ui.notifications.warn(`${actor.name} needs ${cost} Energy for Leap.`);
+  if (!canPayEnergy(actor, cost)) return ui.notifications.warn(`${actor.name} needs ${cost} Energy for Leap.`);
   if (!(await spendAP(actor, ap, "Leap"))) return;
   if (!(await spendEnergy(actor, cost, "Leap"))) return;
   if (free) await useBreathing(actor, "leap");
@@ -5246,6 +5271,7 @@ async function postDefense(speaker, attackMessage, index, target, result, dodgeR
     if (result.hit && attacker.getFlag("flowstate", "lockedDown")) {
       // Lock Down (Grappling T1): escaping only removes the Lock Down; a second escape is needed.
       await setActorFlag(attacker, "lockedDown", null);
+      if (attacker.getFlag("flowstate", "disrupted")?.auto) await setActorFlag(attacker, "disrupted", null);          // Stunlock only lasts while Locked Down
       extra.push(`<div class="fs-result"><strong>${esc(attacker.name)} breaks the Lock Down</strong>, but is still grappled.</div>`);
     } else if (result.hit) { await setGrapple(attacker, null); extra.push(`<div class="fs-result"><strong>${esc(attacker.name)} breaks free!</strong></div>`); }
     else extra.push(`<div class="fs-notes">${esc(attacker.name)} is still grappled.</div>`);
@@ -5255,8 +5281,7 @@ async function postDefense(speaker, attackMessage, index, target, result, dodgeR
     extra.push(out);
     if (o.momentum && result.hit) setTimeout(() => mentalHook?.momentumOffer?.(attacker, thrown), 0);        // Momentum (Beyond): the creature you knocked into another collided
   } else if (result.hit && o.grapple) {
-    await setGrapple(target, attack.attacker);
-    extra.push(`<div class="fs-result"><strong>${esc(target.name)} is grappled</strong> by ${esc(attacker.name)}.</div>`);
+    if ((await setGrapple(target, attack.attacker)) !== false) extra.push(`<div class="fs-result"><strong>${esc(target.name)} is grappled</strong> by ${esc(attacker.name)}.</div>`);
   }
   // Palisade / Wall (Reach T1/T3): a hit stops the mover just outside your reach (back where the move started).
   if (o.palisadeFrom && result.hit) {
@@ -5296,7 +5321,7 @@ async function postDefense(speaker, attackMessage, index, target, result, dodgeR
     const up = {};
     const inflict = { ...o.inflict };
     for (const k of Object.keys(inflict)) if (inflict[k]) inflict[k] += await feedExtra(attacker, target, k);
-    for (const [k, v] of Object.entries(inflict)) if (v) for (const [ck, cv] of Object.entries(addStacks(c, k === "slow" || k === "haste" ? "_" : k, v))) up[`system.conditions.${ck}`] = cv;
+    for (const [k, v] of Object.entries(inflict)) if (v && k !== "slow" && k !== "haste") for (const [ck, cv] of Object.entries(addStacks(c, k, v))) up[`system.conditions.${ck}`] = cv;
     for (const [k, v] of Object.entries(inflict)) if (v && (k === "slow" || k === "haste")) up[`system.conditions.${k}`] = (c[k] ?? 0) + v;
     if (Object.keys(up).length) {
       if (target.isOwner) await target.update(up); else await requestGM("updateActor", { uuid: target.uuid, data: up });
@@ -5316,8 +5341,7 @@ async function postDefense(speaker, attackMessage, index, target, result, dodgeR
     extra.push(`<div class="fs-result">Slice: ${esc(target.name)}'s movement costs +1 AP until ${esc(attacker.name)}'s next turn.</div>`);
   }
   // Thrasher T1 Grapple / T5 Get Over Here!: the weapon holds them (and pulls them in, prone or Locked Down).
-  if (o.thrasherGrapple && result.hit) {
-    await setGrapple(target, attacker.uuid);
+  if (o.thrasherGrapple && result.hit && (await setGrapple(target, attacker.uuid)) !== false) {
     await setActorFlag(target, "grappleWeapon", o.thrasherGrapple);
     if (o.thrasherThrown) await setActorFlag(target, "grappleStatic", o.thrasherThrown);        // a thrown weapon pins them where it is
     extra.push(`<div class="fs-result"><strong>${esc(target.name)} is grappled</strong> by ${esc(attacker.name)}'s weapon (it can't attack while holding them).</div>`);
@@ -5367,7 +5391,8 @@ async function postDefense(speaker, attackMessage, index, target, result, dodgeR
   // Medium Armor T1 Limber: after succeeding on an attack roll (the attack hit) or a dodge/parry roll, in combat.
   const limberFor = [];
   if (result.hit && !result.parry?.success) limberFor.push([attacker, "attacker"]);
-  if ((dodgeRoll && !result.hit && !result.parry) || (result.parry?.success && dodgeRoll)) limberFor.push([target, "defender"]);
+  if (dodgeRoll && !result.hit && !result.parry) limberFor.push([target, "defender"]);
+  else if (result.parry?.success && dodgeRoll) limberFor.push([result.parry.by ? await fromUuid(result.parry.by) : target, "defender"]);          // an ally who blocked made the roll
   for (const [who, role] of limberFor) {
     if (!who || !ab.medium(who, 1) || !inActiveCombat(who) || who.statuses?.has("limber")) continue;
     extra.push(`<div class="fs-brawl-row fs-limber-row" data-role="${role}" data-owner="${who.uuid}">
@@ -5525,16 +5550,16 @@ async function punishOnHit(attacker, target, result) {
   const out = { stacks: 0 };
   if (!inActiveCombat(attacker) || !result?.hit || notCreature(target)) return out;
   const sp = Number(attacker.system.skillPoints) || 0, half = Math.floor(sp / 2), key = turnKey();
-  const energy = () => attacker.system.energy?.value ?? 0;
-  if (ab.treeTier(attacker, "generic-punish") >= 1 && yetToAct(target) && attacker.getFlag?.("flowstate", "exploitTurn") !== key && energy() >= half) {
+  const can = n => canPayEnergy(attacker, n);
+  if (ab.treeTier(attacker, "generic-punish") >= 1 && yetToAct(target) && attacker.getFlag?.("flowstate", "exploitTurn") !== key && can(half)) {
     const yes = await askAttacker(attacker, { title: "Exploit Opening", react: "exploitOpening", ok: "Use it", html: `<p>${esc(target.name)} hasn't taken their turn yet this round. Give this hit's damage <strong>one stack of Strengthened</strong> for <strong>${half} Energy</strong>?</p>` });
     if (yes && (await spendEnergy(attacker, half, "Exploit Opening"))) { await setActorFlag(attacker, "exploitTurn", key); out.stacks += 1; }
   }
   const delay = ab.treeTier(attacker, "generic-delay"), tc = combatantFor(target);
   const fresh = attacker.getFlag?.("flowstate", "stallTurn") !== key || (result.crit && delay >= 3);
-  if (delay >= 1 && tc && Number(tc.initiative) > 0 && fresh && energy() >= half) {
+  if (delay >= 1 && tc && Number(tc.initiative) > 0 && fresh && can(half)) {
     const drop = Math.min(Number(tc.initiative), Math.floor(sp / 4));
-    const siphon = delay >= 2 && energy() >= 2 * half;
+    const siphon = delay >= 2 && can(2 * half);
     const ans = await askAttacker(attacker, { title: "Stall", react: "stall", ok: "Stall", html: `<p>Lower ${esc(target.name)}'s initiative by <strong>${drop}</strong> (to ${Number(tc.initiative) - drop}) for the rest of combat, for <strong>${half} Energy</strong>?</p>
       ${siphon ? `<label><input type="checkbox" name="siphon"> Siphon: raise your own by as much (${half} more Energy)</label>` : ""}` });
     if (ans && (await spendEnergy(attacker, half, "Stall"))) {
@@ -5592,7 +5617,7 @@ function targetStacks(attacker, o, target, result, extra = 0, ctx = {}) {
   if (charmed) { stacks -= charmed; parts.push(`−${charmed} Charm/Hex (damage rolls)`); }
   if (ctx.retort) { stacks -= 1; parts.push("−1 Retort (Shroud)"); }
   // Imposing Presence (Constitution T5): attacks from within your personal melee range that are already Weakened are Weakened again.
-  if (stacks < 0 && ab.constitution(target, 5)) {
+  if (stacks - (arcaneWeak ? 1 : 0) < 0 && ab.constitution(target, 5)) {
     const aTok = attackerToken(attacker), tTok = target.getActiveTokens?.()[0];
     if (aTok && tTok && globalThis.canvas?.grid && tokenDistance(aTok, tTok) <= (target.system.derived?.size?.melee ?? 5)) { stacks -= 1; parts.push("−1 Imposing Presence"); }
   }
@@ -5746,7 +5771,7 @@ export async function rollExchangeDamage(defenseMessage, { auto = false } = {}) 
 
   // Each damage instance meets the defenses on its own: Heat's Flare rolls several sets of d4s, every set its own instance (Limits, Brace/Dip, Wonders and
   // Wards all apply to each). Everything else is a single instance.
-  const instances = flare ? base.totals.map(t => applyStacks(t + flat, stacks)) : [line.final];
+  const instances = flare ? base.totals.map((t, i) => applyStacks(Math.max(0, t + flat + (i === 0 ? mflat : 0)), stacks)) : [line.final];
   const tag = i => (instances.length > 1 ? `Set ${i + 1}: ` : "");
   // Shatter (Brawling T2): the defender's Heavy Unarmed damage hits the incoming attack (its weapon) first; Solitary doubles it. Rolled once.
   let shatterRolls = [], shattered = false, shatterLeft = 0;
@@ -5832,7 +5857,12 @@ export async function rollExchangeDamage(defenseMessage, { auto = false } = {}) 
     firstSpent = { limit: { ...spent.limit }, bashed: spent.bashed ?? null };
     const second = await damageOutcome(target, order[1][0], order[1][1], { ...order[1][2], limitSpent: spent });
     [outcome, wOutcome] = wovenFirst ? [second, first] : [first, second];
-  } else outcome = instances.length > 1 ? mergeOutcomes(await Promise.all(amounts.map(a => damageOutcome(target, a, type, dmgOpts)))) : await damageOutcome(target, incoming, type, dmgOpts);
+  } else if (instances.length > 1) {
+    // Each set has its own Limit, but meets what the sets before it left: Durability, shield health and Temp HP they used up are gone.
+    const dur = {}, temp = {}, outs = [];
+    for (const a of amounts) outs.push(await damageOutcome(target, a, type, { ...dmgOpts, limitSpent: { limit: {}, dur, temp } }));
+    outcome = mergeOutcomes(outs);
+  } else outcome = await damageOutcome(target, incoming, type, dmgOpts);
   // Spell riders that need the damage to have got through to HP (direct damage): Force, attack-die penalties.
   let spellHTML = "", spellRolls = [], chainFlag = null;
   if (profile) {
@@ -5869,9 +5899,10 @@ export async function rollExchangeDamage(defenseMessage, { auto = false } = {}) 
   if (o.letItRip && line.final > 0) ripHTML = `<div class="fs-result">Let it Rip! — the damage repeats</div>${damageOutcomeHTML(target, incoming, type, outcome)}`;
   // Rip and Tear (Blast T3): dealing damage with a Blast weapon reloads it for free.
   const firedWith = o.itemUuid ? await fromUuid(o.itemUuid) : null;
-  if (firedWith && line.final > 0 && firedWith.system?.profile?.ranged && firedWith.system.loaded === false && ab.blast(attacker, firedWith, 3)) {
-    await requestGM("loadItem", { uuid: firedWith.uuid });
-    extraHTML += `<div class="fs-notes">Rip and Tear: ${esc(firedWith.name)} is reloaded for free.</div>`;
+  if (firedWith && line.final > 0 && firedWith.system?.profile?.ranged && (firedWith.system.rounds ?? 0) < (firedWith.system.magazine ?? 1) && ab.blast(attacker, firedWith, 3)) {
+    const ammo = ammoRequired() && !firedWith.system.natural ? ammoCount(attacker, firedWith.system.ammoType) : 1;
+    if (ammo > 0) await requestGM("loadItem", { uuid: firedWith.uuid });
+    extraHTML += `<div class="fs-notes">Rip and Tear: ${ammo > 0 ? `${esc(firedWith.name)} is reloaded for free.` : `no ammunition left to reload ${esc(firedWith.name)}.`}</div>`;
   }
   // Reach T4 Twist / T5 Impale: after direct damage with a Reach weapon.
   let reachRow = "";
@@ -6106,7 +6137,7 @@ export async function damageOutcome(actor, amount, type, { pierce = 0, parryItem
   const magic = archetype === "magic";                    // spell damage is Magical as well as its own type
   if (bypass) {
     const lines = [], tempHp = [];
-    const toHp = soakTemp(actor, Math.max(0, amount), lines, tempHp);
+    const toHp = soakTemp(actor, Math.max(0, amount), lines, tempHp, limitSpent?.temp);
     lines.unshift(`<strong>${toHp}</strong> damage to HP (bypasses armor)`);
     return { toHp, lines, weapon: null, weaponLoss: 0, weapons: [], armor: null, armorLoss: 0, afterWeapon: amount, parried: false, shrouds: [], shroudTook: 0, tempHp };
   }
@@ -6120,14 +6151,15 @@ export async function damageOutcome(actor, amount, type, { pierce = 0, parryItem
   // and its Limit is added as extra damage. Once per attack. A woven hit is one hit: the object the weapon's part Bashed through lets the woven part
   // through too (`limitSpent.bashed`), with no second bonus.
   let bashLeft = bash > 0;
+  const spentKeyOf = obj => obj.spentKey ?? obj.uuid ?? obj.name;          // a Shield, barrier or Accretion isn't an item: each has its own key
   const tryBash = (obj, profile, durability, objPierce) => {
-    if (limitSpent?.bashed && limitSpent.bashed === (obj.uuid ?? obj.name)) { lines.push(`Bash: the hit already broke through ${obj.name}`); return true; }
+    if (limitSpent?.bashed && limitSpent.bashed === spentKeyOf(obj)) { lines.push(`Bash: the hit already broke through ${obj.name}`); return true; }
     if (!bashLeft || !profile?.valid || durability <= 0) return false;
     bashLeft = false;
     const lim = effectiveLimit(profile, type, objPierce, magic);
     if (lim > bash) { lines.push(`Bash: ${obj.name}'s Limit ${lim} is above ${bash}, no effect`); return false; }
     remaining += lim;
-    if (limitSpent) limitSpent.bashed = obj.uuid ?? obj.name;
+    if (limitSpent) limitSpent.bashed = spentKeyOf(obj);
     lines.push(`Bash: broke through ${obj.name} (Limit ${lim} ignored, +${lim} damage)`);
     return true;
   };
@@ -6139,7 +6171,7 @@ export async function damageOutcome(actor, amount, type, { pierce = 0, parryItem
     const alter = mentalHook?.alterStacks?.(actor, obj) ?? 0;            // Alter (Creation Tenet): damage to this object is Strengthened or Weakened
     const lossFactor = (profile.selfWeakened ? Math.pow(0.5, profile.selfWeakened) : 1) * (rend ? stackMultiplier(rend.stacks) : 1) * stackMultiplier(alter);
     // Weaving: a woven hit's parts share one Limit (and the object's Durability); what the parts before this one used is in `limitSpent`.
-    const spentKey = obj.uuid ?? obj.name, spentLimit = limitSpent?.limit?.[spentKey] ?? 0, spentDur = limitSpent?.dur?.[spentKey] ?? 0;
+    const spentKey = spentKeyOf(obj), spentLimit = limitSpent?.limit?.[spentKey] ?? 0, spentDur = limitSpent?.dur?.[spentKey] ?? 0;
     const shared = spentLimit ? { ...profile, limit: Math.max(0, profile.limit - spentLimit) } : profile;
     // Weakpoint (Piercing T5): only half the object's Limit applies to this spell's damage.
     const baseLimit = effectiveLimit(shared, type, objPierce, magic);
@@ -6186,9 +6218,9 @@ export async function damageOutcome(actor, amount, type, { pierce = 0, parryItem
       if (f.types?.length && !damageCategories(type, magic).some(c => f.types.includes(c))) continue;      // Prism: only the chosen damage types (spell damage is also Magical)
       const damped = (f.dampen ?? []).includes(archetype);
       const anchored = f.anchor && mentalHook?.anchorStill?.(f.caster);              // Anchor: damage to this shielding is Weakened while its caster hasn't moved
-      const obj = { name: "Shield", system: { profile: { valid: true, limit: Number(f.max) || hp, focus: shieldFocus, selfWeakened: damped || anchored ? 1 : 0 }, durability: { value: hp } } };
+      const obj = { name: "Shield", spentKey: `shield:${e.uuid ?? e.id}`, system: { profile: { valid: true, limit: Number(f.max) || hp, focus: shieldFocus, selfWeakened: damped || anchored ? 1 : 0 }, durability: { value: hp } } };
       if (tryBash(obj, obj.system.profile, hp, pierce)) { shields.push({ effect: e, hp, absorbed: 0, reflect: !!f.reflect, caster: f.caster }); continue; }
-      if (f.reactive) { const rc = reactiveFor(f.caster); if (rc) weaken(rc, "the Shield"); }
+      if (f.reactive && remaining > 0) { const rc = reactiveFor(f.caster); if (rc) weaken(rc, "the Shield"); }
       const before = remaining;
       const loss = soakObject(obj, pierce, damped ? " (Dampened)" : anchored ? " (Anchor: Weakened)" : "");
       if (!loss && remaining === before) continue;
@@ -6199,9 +6231,9 @@ export async function damageOutcome(actor, amount, type, { pierce = 0, parryItem
   // per attack and their remaining health, so Pierce, Bash, Cleave, Weakpoint and Rend all apply to them.
   const barriers = [];
   for (const b of shroudCtx?.barriers ?? []) {
-    const obj = { name: "Emplace barrier", system: { profile: { valid: true, limit: b.limit ?? b.hp, focus: shieldFocus }, durability: { value: b.hp } } };
+    const obj = { name: "Emplace barrier", spentKey: `barrier:${b.id}`, system: { profile: { valid: true, limit: b.limit ?? b.hp, focus: shieldFocus }, durability: { value: b.hp } } };
     if (tryBash(obj, obj.system.profile, b.hp, pierce)) { barriers.push({ ...b, absorbed: 0 }); continue; }
-    if (b.reactive) { const rc = reactiveFor(b.caster); if (rc) weaken(rc, "the barrier"); }
+    if (b.reactive && remaining > 0) { const rc = reactiveFor(b.caster); if (rc) weaken(rc, "the barrier"); }
     const before = remaining;
     const loss = soakObject(obj, pierce, "");
     if (!loss && remaining === before) continue;
@@ -6214,7 +6246,7 @@ export async function damageOutcome(actor, amount, type, { pierce = 0, parryItem
   // and Durability. Bedrock lets it take what gets past the Limit too, at twice the Durability.
   const accretions = [];
   for (const a of mentalHook?.encasements?.(actor, type, magic, shroudCtx?.accretion) ?? []) {
-    const obj = { name: a.name, system: { profile: { valid: true, limit: a.reinforce ? a.hp : a.limit, focus: { key: "magical", factor: 1 }, selfWeakened: a.weakened ? 1 : 0 }, durability: { value: a.hp } } };
+    const obj = { name: a.name, spentKey: `accretion:${a.effect?.uuid ?? a.effect?.id ?? a.name}`, system: { profile: { valid: true, limit: a.reinforce ? a.hp : a.limit, focus: { key: "magical", factor: 1 }, selfWeakened: a.weakened ? 1 : 0 }, durability: { value: a.hp } } };
     if (tryBash(obj, obj.system.profile, a.hp, pierce)) { accretions.push({ effect: a.effect, hp: a.hp, absorbed: 0 }); continue; }
     const before = remaining;
     let loss = soakObject(obj, pierce, a.reinforce ? " (Reinforce)" : a.weakened ? " (Weakened)" : "");
@@ -6268,15 +6300,10 @@ export async function damageOutcome(actor, amount, type, { pierce = 0, parryItem
   // Blood and Iron (Striker T5): Striker Cleave that gets past every object hits the creature too.
   if (cleaveToCreature && cleaveLeft > 0) { toHp += cleaveLeft; lines.push(`Cleave: ${cleaveLeft} gets through (Blood and Iron)`); cleaveLeft = 0; }
   else if (cleave > 0 && cleaveLeft === cleave && !weapons.length && !armorLoss && !shrouds.some(x => x.absorbed)) lines.push("Cleave: no object in the way");
-  // Rend: Strengthened after the Limits are taken off. Blood and Iron extends it to the creature.
-  if (rend?.all && toHp > 0) {
-    const before = toHp;
-    toHp = applyStacks(toHp, rend.stacks);
-    lines.push(`Rend (Blood and Iron): ${before} → ${toHp}`);
-  }
+  // Rend: Strengthened after the Limits are taken off (objects only).
   if (rend && (weapons.length || armorLoss)) lines.push("Rend: damage to objects Strengthened");
   const tempHp = [];
-  toHp = soakTemp(actor, toHp, lines, tempHp);
+  toHp = soakTemp(actor, toHp, lines, tempHp, limitSpent?.temp);
   lines.unshift(`<strong>${toHp}</strong> damage to HP`);
   return { toHp, tempHp, lines, weapon: weapons[0]?.item ?? null, weaponLoss: weapons[0]?.loss ?? 0, weapons, armor: armorLoss ? armor : null, armorLoss,
     afterWeapon, parried: uuids.length > 0, shields, barriers, accretions, reactive, shrouds, shroudTook: shrouds.reduce((n, x) => n + (x.absorbed ?? 0), 0) };
@@ -6423,25 +6450,32 @@ export async function applyDamage(actor, amount, type, { pierce = 0, parryItem =
  * Spend Energy for an ability. Outside combat Energy use is free (and Energy stays full).
  * Returns false if the actor can't afford it in combat.
  */
+/** Overexert (Stamina T5, this turn): Energy can go as low as minus your maximum. */
+const overexerting = actor => !!turnKey() && actor.getFlag?.("flowstate", "overexert") === turnKey();
+/**
+ * Could `spendEnergy` pay this? For a check made before anything else is spent: the bonus pool and Overexert count, as they do when paying
+ * (Thrift's cut is only known as the Energy is spent, so a Thrifted action that needs it is checked at its full cost).
+ */
+export function canPayEnergy(actor, cost) {
+  if (!cost || !energyTracked(actor)) return true;
+  return energyHave(actor) - cost >= (overexerting(actor) ? -actor.system.energy.max : 0);
+}
+
 export async function spendEnergy(actor, cost, what = "that") {
   if (!cost || !energyTracked(actor)) return true;
   cost = mentalHook?.energyCost?.(actor, cost) ?? cost;                    // Thrift (Growth): the action costs less Energy
   if (!cost) return true;
   const have = energyHave(actor), own = actor.system.energy.value;       // the bonus pool counts (and is spent first: consumables.mjs)
-  // Pace Yourself (Stamina T2) watches whether you spent any Energy this turn.
-  if (game.combat?.combatant?.actor?.uuid === actor.uuid && ab.treeTier(actor, "generic-stamina") >= 2) await setActorFlag(actor, "energySpentTurn", turnKey());
-  // Overexert (Stamina T5, this turn): Energy can go as low as minus your maximum.
-  const over = actor.getFlag?.("flowstate", "overexert") === turnKey() && !!turnKey();
-  if (over && have - cost >= -actor.system.energy.max) {
-    await actor.update({ "system.energy.value": own - cost });
-    await mentalHook?.energySpent?.(actor, cost);
-    return true;
-  }
-  if (have < cost) {
+  const over = overexerting(actor) && have - cost >= -actor.system.energy.max;
+  if (!over && have < cost) {
     ui.notifications.warn(`${actor.name} needs ${cost} Energy for ${what} but has ${have}.`);
     return false;
   }
-  await actor.update({ "system.energy.value": own - cost });
+  // Pace Yourself (Stamina T2) watches whether you spent any Energy this turn.
+  if (game.combat?.combatant?.actor?.uuid === actor.uuid && ab.treeTier(actor, "generic-stamina") >= 2) await setActorFlag(actor, "energySpentTurn", turnKey());
+  // Paid through the GM when the payer isn't this client's (Exploit Opening and Stall are asked as the defender's client rolls the damage).
+  if (actor.isOwner !== false) await actor.update({ "system.energy.value": own - cost });
+  else await requestGM("updateActor", { uuid: actor.uuid, data: { "system.energy.value": own - cost } });
   await mentalHook?.energySpent?.(actor, cost);                            // Ruin Table: the next Energy spent costs more
   return true;
 }
@@ -6790,8 +6824,9 @@ export async function electricTransfer(message, preset = null) {
 /** The optional Ignite Spread rule (a world setting): Ignite grows 10% each turn up to the Pain Threshold; at it, it spreads twice to surrounding tiles. */
 const igniteSpreadOn = () => { try { return game.settings.get("flowstate", "igniteSpread") === true; } catch (err) { return false; } };
 export async function igniteSpread(actor, ignite) {
-  if (!igniteSpreadOn() || !(ignite > 0) || notCreature(actor)) return;
+  if (!igniteSpreadOn() || notCreature(actor)) return;
   if (actor.getFlag?.("flowstate", "ignitePutOut")) { await actor.unsetFlag("flowstate", "ignitePutOut"); return; }
+  if (!(ignite > 0)) return;
   const limit = actor.system.hp?.pain ?? Infinity;
   if (ignite < limit) {
     const up = Math.min(limit, ignite + Math.floor(ignite * 0.1));
@@ -7159,6 +7194,11 @@ export const findRetort = defenseMessageId => game.messages.find(m => m.getFlag(
  * After the Shroud takes damage from an attacker: Riposte Shroud (1 RP, ranged attack for the damage it took),
  * Ruby / Sapphire (free melee attack in your melee range: Ignite / Slow stacks equal to the damage it took).
  */
+/** Are two creatures within this many feet (true when either has no token to measure from)? */
+function withinFt(a, b, ft) {
+  const ta = a?.getActiveTokens?.()[0], tb = b?.getActiveTokens?.()[0];
+  return !(ta && tb && globalThis.canvas?.grid) || tokenDistance(ta, tb) <= ft;
+}
 function shroudCounterRows(target, attacker, outcome) {
   const sh = target.system?.shroud;
   const took = (outcome.shrouds ?? []).find(x => x.item === sh)?.absorbed ?? 0;
@@ -7166,7 +7206,7 @@ function shroudCounterRows(target, attacker, outcome) {
   const btn = (kind, label, tip) => `<button type="button" class="fs-shroud-counter" data-kind="${kind}" data-amount="${took}" data-tooltip="${tip}"><i class="fa-solid fa-ghost"></i> ${label}</button>`;
   const near = inPersonalMelee(target, attacker);
   const buttons = [
-    sh.system.shroudType === "rebuke" ? btn("rebuke", `Shroud Rebuke (1 RP): ${took} back`, `Ranged attack roll against ${esc(attacker.name)}; on a hit they take ${took}`) : "",
+    sh.system.shroudType === "rebuke" && withinFt(target, attacker, 100) ? btn("rebuke", `Shroud Rebuke (1 RP): ${took} back`, `Ranged attack roll against ${esc(attacker.name)}; on a hit they take ${took}`) : "",
     hasAffix(sh, "ruby") && near ? btn("ruby", `Ruby: free attack (Ignite ${took})`, `Free melee attack; on a hit ${esc(attacker.name)} gets ${took} Ignite`) : "",
     hasAffix(sh, "sapphire") && near ? btn("sapphire", `Sapphire: free attack (Slow ${took})`, `Free melee attack; on a hit ${esc(attacker.name)} gets ${took} Slow`) : ""
   ].filter(Boolean);

@@ -303,7 +303,7 @@ class FlowStateCombat extends Combat {
     // Delta (Swift T5): 12+ Swift attacks landed this turn → regain 6 RP.
     const round = context?.round ?? this.previous?.round ?? this.round;
     const turn = context?.turn ?? this.previous?.turn ?? this.turn;
-    await actions.delta(combatant.actor, `${this.id}:${round}:${turn}`);
+    await actions.delta(combatant.actor, `${this.id}:${round}:${combatant.id ?? turn}`);          // the same key attacks are stamped with (actions.turnKey)
     // Taunt (Constitution T2): a Taunted creature repeats the check at the end of its turn.
     if (combatant.actor.getFlag?.("flowstate", "tauntedBy")) await actions.shakeTaunt(combatant.actor);
     await actions.endOfTurn(combatant.actor);

@@ -693,13 +693,6 @@ export async function consumeCharge(caster, effect) {
 
 /* ---- Tenets, abilities and Preordained for Order and Chaos ---- */
 
-/** Balance (Order Tenet): once per round add 1 to your attack/dodge result, or take 1 off the opposing side's. */
-export async function balance(actor) {
-  if (!(await tryOnce(actor, "balance"))) return ui.notifications.info("Balance: already used this round.");
-  const mult = tenetFor(actor, "mental-order-dream:balance")?.mult ?? 1;
-  await post(actor, { title: `${esc(actor.name)} — Balance`, body: `<div class="fs-result">Balance: add <strong>${mult}</strong> to your attack or dodge result, or remove <strong>${mult}</strong> from the opposing side's result.</div>` });
-}
-
 /** After an Order/Chaos Manifest hits: Unbound (Chaos Tenet, on a crit) and Ricochet (Chaos T2) come as buttons. */
 function chargeActs(c) {
   const a = c.attacker, acts = [];

@@ -205,13 +205,13 @@ export const BOLD = {
   "12d8 Force"
  ],
  "Toll (1 Stack)": [
-  "2 energy"
+  "3 energy"
  ],
  "Silt (2 Stacks)": [
   "12 Slow stacks"
  ],
  "Grind (3 Stacks)": [
-  "1d8 physical damage"
+  "1d12 physical damage"
  ],
  "Wane (4+ Stacks)": [
   "die size reduced by 1"
@@ -221,7 +221,7 @@ export const BOLD = {
  ],
  "Stasis (6+ Stacks)": [
   "24d8 downward Force",
-  "2d8 physical damage"
+  "2d12 physical damage"
  ],
  "Wager": [
   "1d10 physical damage"

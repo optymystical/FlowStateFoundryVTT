@@ -4,7 +4,7 @@
  * (Hone, Serenity, Provoke) and `damageStacks` (Hone) through `registerMental`.
  */
 import {
-  post, putSpellEffect, spellEffects, changeEffect, setActorFlag, requestDamage, damageOutcome, guardDamage, giveStacks, requestGM, tokenDistance, attackerToken, pickSceneTarget
+  post, putSpellEffect, spellEffects, changeEffect, setActorFlag, requestDamage, damageOutcome, guardDamage, giveStacks, requestGM, tokenDistance, attackerToken, pickSceneTarget, setGrapple
 } from "./actions.mjs";
 import { applyStacks, poolFormula } from "./rules.mjs";
 import { removeEnergy } from "./elemental.mjs";
@@ -285,7 +285,7 @@ async function spendStacks(actor, n) {
   if (tier(actor, ids.adapt) >= 4 && actor.isOwner && energyHave(actor) >= minOf(actor, "pon")) {
     const cost = minOf(actor, "pon");
     const ans = await askFor(actor, { title: "Memory", ok: "Keep", html: `<p>${n} Adaptation stack${n === 1 ? " is" : "s are"} being used. Keep how many for <strong>⚡ ${cost}</strong> each?</p><div class="fs-field"><label>Keep</label><input type="number" name="keep" value="0" min="0" max="${n}"></div>` });
-    keep = Math.max(0, Math.min(n, Math.floor(num(ans?.keep)), Math.floor((actor.system.energy.value) / cost)));
+    keep = Math.max(0, Math.min(n, Math.floor(num(ans?.keep)), Math.floor(energyHave(actor) / cost)));
     if (keep && !(await mental.pay(actor, { energy: cost * keep }, "Memory"))) keep = 0;
   }
   for (const e of have.slice(0, n - keep)) await changeEffect(e, null);
@@ -337,7 +337,8 @@ ACTS.cleanse = async (x, caster, target) => {
   const out = await mental.pickChoice?.(caster, "Remove which condition?", [...conds.map(([k, v]) => [k, `${k} (${v})`]), ...stati.map(s => [`status:${s}`, s])]);
   if (!out) return false;
   if ((await spendStacks(caster, 2)) < 2) return false;
-  if (out.startsWith("status:")) await requestGM("setStatus", { target: target.uuid, status: out.slice(7), active: false });
+  if (out === "status:grappled") await setGrapple(target, null);          // the hold itself, not just its icon
+  else if (out.startsWith("status:")) await requestGM("setStatus", { target: target.uuid, status: out.slice(7), active: false });
   else await setCond(target, { [`system.conditions.${out}`]: 0 });
   if (x.enhanced) await putSpellEffect(target, { kind: "wardOff", caster: caster.uuid, name: `Cleansed of ${out.replace("status:", "")}`, blocks: [out.replace("status:", "")], description: `${out.replace("status:", "")} can't be applied to them again until the start of ${caster.name}'s next turn.` });
   await post(caster, { title: `${esc(caster.name)} — Second Wind`, body: `<div class="fs-result">${esc(target.name)} is rid of <strong>${esc(out.replace("status:", ""))}</strong>${x.enhanced ? " (it can't be applied to them again until your next turn)" : ""}.</div>` });
@@ -358,7 +359,7 @@ BEFORE_CLEAR.push(async actor => {
     return;
   }
   const cost = minOf(actor, "pon");
-  const afford = Math.floor((actor.system.energy?.value ?? 0) / cost);
+  const afford = Math.floor(energyHave(actor) / cost);
   if (afford < 1) { for (const e of have) await changeEffect(e, { "flags.flowstate.spellEffect.persistent": false }); return; }
   const ans = await askFor(actor, { title: "Memory", ok: "Keep", html: `<p>${have.length} Adaptation stack${have.length === 1 ? "" : "s"} would be lost. Keep how many for <strong>⚡ ${cost}</strong> each?</p><div class="fs-field"><label>Keep</label><input type="number" name="keep" value="0" min="0" max="${Math.min(have.length, afford)}"></div>` });
   const keep = Math.max(0, Math.min(have.length, afford, Math.floor(num(ans?.keep))));

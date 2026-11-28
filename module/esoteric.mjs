@@ -401,14 +401,13 @@ GM_ACTIONS.omenCreate = async ({ user, wonder, form, depth, flip, full, conc, re
 };
 
 const OMEN_OPS = ["hostile", "free", "ally", "bind", "dismiss", "unbind", "rebound", "count"];
-export const omenOps = () => [...OMEN_OPS];
 
 /** Change an Omen: hostile / free / fighting at your side ("ally") / bound again, dismissed, Unbind and its end, and the Bond count. */
 GM_ACTIONS.omenState = async ({ omen: omenUuid, op, conc = null, battle = null, side = null }, senderId = null) => {
   const sender = (senderId && globalThis.game.users.get(senderId)) || globalThis.game.user;
   const omen = await fromUuid(omenUuid);
   const d = omenData(omen);
-  if (!d || !OMEN_OPS.includes(op) || !mayDirect(omen, sender)) return;
+  if (!d || !OMEN_OPS.includes(op) || (op !== "hostile" && !mayDirect(omen, sender))) return;          // anyone's Manifest of its paired Wonder can anger it
   const user = fromU(d.owner);
   const set = v => omen.update({ "flags.flowstate.omen": { ...d, ...v } });
   if (op === "count") return set({ [side === "own" ? "own" : "opp"]: (d[side === "own" ? "own" : "opp"] ?? 0) + 1 });

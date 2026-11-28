@@ -102,8 +102,11 @@ export function actionRows(actor) {
   if (tier(actor, "ancestry-dirtborn") >= 3 && inCombat) row("Topple", `Attack roll against the targeted creature in your melee range${tier(actor, "ancestry-dirtborn") >= 5 ? "" : " that has Disadvantage on its dodge"}; it dodges without that Disadvantage. On a hit it's knocked Prone instead of damaged · once per round`, "2 RP", "topple", "fa-solid fa-person-falling-burst", { disabled: used(actor, "topple", "round") });
   if (tier(actor, "ancestry-orc-tree") >= 3) row("Overgrowth", `A 10 ft square of ${tier(actor, "ancestry-orc-tree") >= 5 ? "difficult" : "rough"} terrain around the targeted creature within 30 ft (or you), until combat ends; it doesn't slow you. Up to three · once per round`, "2 AP", "overgrowth", "fa-solid fa-seedling", { disabled: used(actor, "overgrowth", "round") });
   if (tier(actor, "ancestry-draken-legacy") >= 3 && inCombat) row("Ward of the Hold", "Until the start of your next turn, Spell damage to you and allies within 10 ft gets a Weakened stack · once per combat", "2 AP", "wardHold", "fa-solid fa-shield-heart", { disabled: used(actor, "wardHold", "combat") });
-  if (tier(actor, "ancestry-draken-legacy") >= 5) row("Elemental Wings", "Lift equal to your Gravity Force for 1 minute (10 rounds): you fly at your ground speed · once per rest", "2 AP", "wings", "fa-solid fa-dove", { disabled: used(actor, "wings", "rest") && !actor.getFlag("flowstate", "wings") });
-  if (actor.getFlag("flowstate", "wings")) rows.at(-1).label = "Elemental Wings: fold them", rows.at(-1).cost = "Free", rows.at(-1).detail = "Your wings are out (1 minute, 10 rounds): fold them early";
+  if (tier(actor, "ancestry-draken-legacy") >= 5) {
+    // Out already: the row folds them early (they also end after 10 rounds, or at the start of your turn in a later fight).
+    if (actor.getFlag?.("flowstate", "wings")) row("Elemental Wings: fold them", "Your wings are out (1 minute, 10 rounds): fold them early", "Free", "wings", "fa-solid fa-dove");
+    else row("Elemental Wings", "Lift equal to your Gravity Force for 1 minute (10 rounds): you fly at your ground speed · once per rest", "2 AP", "wings", "fa-solid fa-dove", { disabled: used(actor, "wings", "rest") });
+  }
   if (tier(actor, "ancestry-goblin-tree") >= 4 && inCombat) row("Mob Rule", "Mark the targeted creature within 100 ft: until the start of your next turn each ally's first attack against it has Advantage · once per combat", "2 AP", "mobRule", "fa-solid fa-users-viewfinder", { disabled: used(actor, "mobRule", "combat") });
   if (tier(actor, "ancestry-dusken-shadow") >= 3) {
     const spirit = spiritToken(actor), t5 = tier(actor, "ancestry-dusken-shadow") >= 5;

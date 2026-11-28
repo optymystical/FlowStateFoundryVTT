@@ -4,7 +4,7 @@
  * bands), and the Fortune Table itself (`FORTUNE_ROWS`, matched by position to the doc's table, whose text the cards show).
  * It registers into wonders.mjs (`MODES`, `ACTS`, `CHOICE_PROVIDERS`, `COST_PROVIDERS`); mental.mjs hands a Fortune Manifest's resolve to `fortuneResolve`.
  */
-import { feedExtra, post, putSpellEffect, requestGM, requestDamage, damageOutcome, setStatus, knockbackRow, attackerToken, tokenDistance, energyRestoreAdjust } from "./actions.mjs";
+import { feedExtra, post, putSpellEffect, requestGM, requestDamage, damageOutcome, setStatus, setGrapple, knockbackRow, attackerToken, tokenDistance, energyRestoreAdjust } from "./actions.mjs";
 import { reevaluate } from "./arcana.mjs";
 import { removeEnergy } from "./elemental.mjs";
 import { stackMultiplier, DAMAGE_TYPES } from "./rules.mjs";
@@ -240,7 +240,8 @@ async function cleanseOne(x) {
   if (!conds.length && !stati.length) return "They have no negative condition to remove.";
   const out = await mental.pickChoice(x.caster, "Fortune: remove which condition?", [...conds.map(([k, n]) => [k, `${k} (${n})`]), ...stati.map(s => [`status:${s}`, s])]);
   if (!out) return "No condition removed.";
-  if (out.startsWith("status:")) await setStatus(t, out.slice(7), false);
+  if (out === "status:grappled") await setGrapple(t, null);          // the hold itself, not just its icon
+  else if (out.startsWith("status:")) await setStatus(t, out.slice(7), false);
   else await setCond(t, { [`system.conditions.${out}`]: 0 });
   return `Their ${esc(out.replace("status:", ""))} is removed.`;
 }

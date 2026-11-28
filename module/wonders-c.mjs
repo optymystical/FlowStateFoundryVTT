@@ -112,7 +112,7 @@ DAMAGE_PROVIDERS.push(async ({ attacker, target, n, notes }) => {
   let out = n;
   const wardHits = effs => effs.some(e => { const c = fromU(dataOf(e).caster); return dataOf(e).enhanced && (!attacker || !c || (c.uuid !== attacker.uuid && !allied(c, attacker))); });
   if (attacker && (fx(attacker, "illuminated").some(e => dataOf(e).enhanced) || wardHits(fx(target, "illumWard")))) { out = applyStacks(out, -1); notes.push("Illuminate (Enhanced): the damage is Weakened"); }
-  if (fx(target, "eclipsed").some(e => dataOf(e).enhanced) || (attacker && fx(attacker, "eclipseWard").some(e => dataOf(e).enhanced))) { out = applyStacks(out, 1); notes.push("Eclipse (Enhanced): the damage is Strengthened"); }
+  if (attacker && (fx(target, "eclipsed").some(e => dataOf(e).enhanced) || fx(attacker, "eclipseWard").some(e => dataOf(e).enhanced))) { out = applyStacks(out, 1); notes.push("Eclipse (Enhanced): the damage is Strengthened"); }
   const u = attacker?.getFlag?.("flowstate", "umbral");
   if (u) {
     await setActorFlag(attacker, "umbral", null);          // read before clearing: the charge's Power and stacks
@@ -273,7 +273,7 @@ async function disperse(caster, { targets, power, bs }) {
       const d = dataOf(doc), creator = fromU(d.caster);
       if (Number.isFinite(d.hp) && d.hp > 0) {
         const left = d.hp - loss;
-        if (left > 0) { await doc.update({ "flags.flowstate.spellEffect.hp": left }); lines.push(`${esc(doc.name)} loses ${loss} health (${left} left).`); }
+        if (left > 0) { await changeEffect(doc, { "flags.flowstate.spellEffect.hp": left }); lines.push(`${esc(doc.name)} loses ${loss} health (${left} left).`); }
         else { await changeEffect(doc, null); lines.push(`${esc(doc.name)} is destroyed.`); }
         continue;
       }

@@ -4,8 +4,6 @@
  * The rolls that take it call `takeEdge` (actions.mjs, checks.mjs, generic.mjs); it has no imports, so anything can use it without a cycle.
  */
 
-/** Is Advantage armed for this kind of roll? */
-export const hasEdge = (actor, kind) => (actor?.getFlag?.("flowstate", "edge") ?? []).includes(kind);
 
 /** Use the armed Advantage for this roll: 1 (one stack of Advantage) if it was armed, else 0. Only the creature's owner can use it up. */
 export async function takeEdge(actor, kind) {

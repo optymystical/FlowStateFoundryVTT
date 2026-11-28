@@ -73,11 +73,8 @@
 .flowstate .fs-eff { font-weight: bold; text-align: center; }
 .flowstate .fs-roll-btn { padding: 0 4px; line-height: 24px; font-weight: bold; }
 
-.flowstate .fs-combat-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px; }
 .flowstate .fs-res-btn { margin-top: 4px; height: auto; line-height: 1.4; padding: 2px 6px; font-size: .85em; width: 100%; }
 .flowstate .fs-res-btn small { opacity: .7; }
-.flowstate .fs-combat-grid button { display: flex; flex-direction: column; align-items: center; line-height: 1.2; padding: 6px; height: auto; }
-.flowstate .fs-combat-grid small { opacity: .7; }
 .flowstate .fs-facts { display: flex; flex-wrap: wrap; gap: 6px 16px; margin-top: 8px; font-size: .9em; align-items: center; }
 .flowstate .fs-fixed-dodge { display: inline-flex; align-items: center; gap: 6px; }
 .flowstate .fs-fixed-dodge label { display: inline-flex; align-items: center; gap: 4px; margin: 0; }
@@ -87,7 +84,6 @@
 .flowstate .fs-cond { display: flex; align-items: center; gap: 6px; margin-bottom: 4px; }
 .flowstate .fs-cond label { flex: 1; }
 .flowstate .fs-cond button { flex: 0 0 28px; height: 26px; padding: 0; }
-.flowstate .fs-check-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; margin-bottom: 8px; }
 
 .flowstate .fs-items { list-style: none; margin: 0; padding: 0; }
 .flowstate .fs-items li { display: flex; align-items: center; gap: 6px; padding: 2px 0; }
@@ -121,10 +117,6 @@
 .flowstate td > .fs-tags + .fs-tags { margin-top: 2px; }
 
 /* Weapons / Armor block: strong rules above, between, and below */
-.flowstate .fs-martial { border-top: 3px double var(--color-border, #999); border-bottom: 3px double var(--color-border, #999); padding: 8px 0 4px; }
-.flowstate .fs-martial .fs-block-title { border-bottom: 2px solid var(--color-border, #999); font-size: 1.1em; text-transform: uppercase; letter-spacing: .06em; padding-bottom: 2px; }
-.flowstate .fs-martial .fs-block-split { margin-top: 12px; padding-top: 10px; border-top: 2px solid var(--color-border, #999); }
-.flowstate .fs-martial .fs-block-title small { text-transform: none; letter-spacing: 0; }
 
 /* Attack exchange */
 /* Chat card buttons: wrap onto extra rows instead of squeezing, and let long labels wrap inside the button. */
@@ -166,8 +158,6 @@
 .flowstate .fs-body .fs-cond { max-width: 260px; }
 
 /* ---- Progression & locks ---- */
-.flowstate .fs-creation { background: rgba(46, 204, 113, .25); }
-.flowstate .fs-finalize { font-weight: 600; }
 .flowstate .fs-points-banner { padding: 6px 10px; border-radius: 6px; background: rgba(46, 204, 113, .2); border: 1px solid rgba(46, 204, 113, .5); }
 .flowstate .fs-stat { grid-template-columns: 1fr auto auto 2.5em 4em; }
 .flowstate .fs-spend { width: 22px; height: 22px; line-height: 20px; padding: 0; font-weight: 700; }
@@ -541,7 +531,6 @@ a.fs-codex-link.content-link.broken { opacity: 0.6; text-decoration: line-throug
 .fs-wizard .fs-tree-chip i { font-size: .75em; opacity: .7; }
 .fs-wizard .fs-tree-chip:hover { border-color: var(--fs-accent, #7a5cc0); }
 .fs-wizard .fs-tree-chip.fs-open { border-color: var(--fs-accent, #7a5cc0); background: rgba(122, 92, 192, 0.15); font-weight: 600; }
-.fs-wizard .fs-chip-choice { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px; padding: 1px 6px; border: 1px dashed var(--color-border-light-tertiary, #8886); border-radius: 10px; font-style: italic; }
 /* A Background card's trees: a labelled row each (its fixed trees, then each choice), the picks made right on the picked card. */
 .fs-wizard .fs-bg-trees { display: flex; flex-direction: column; gap: 6px; margin-top: 6px; }
 .fs-wizard .fs-bg-row { display: grid; grid-template-columns: 9.5em 1fr; align-items: start; gap: 8px; }

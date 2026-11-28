@@ -33,12 +33,22 @@ CHOICE_PROVIDERS.push((actor, modeId) => CREATION_MODES.has(modeId) && tier(acto
   ? [{ name: "rite", label: "Rite (hours of work, permanent: Energy is 0 meanwhile)", options: { no: "No", yes: "Yes: make it permanent" } }] : []);
 
 /** What to make: a dialog per Mode. Returns { item data, label } or null. */
+/** The equipment materials a Forge can use (Common and Uncommon; Rare when Enhanced), each saying what it can be made into. */
+function forgeMaterials(rar) {
+  const out = new Map();
+  for (const [kind, table] of [["weapon", WEAPON_MATERIALS], ["armor", ARMOR_MATERIALS]]) for (const [k, m] of Object.entries(table)) {
+    if (m.hidden || !rar.includes(rarityKey(m.rarity))) continue;
+    const e = out.get(k) ?? out.set(k, { label: m.label, fits: [] }).get(k);
+    e.fits.push(`${kind}: ${Object.keys(m.weights ?? {}).filter(w => m.weights[w]).join("/")}`);
+  }
+  return [...out].map(([k, e]) => [k, `${e.label} (${e.fits.join(", ")})`]);
+}
 async function askWhat(caster, x) {
   const rar = rarities(x.enhanced), mode = x.mode;
   let html = "";
   if (mode === `${ID}:forge`) {
     html = field("What", select("kind", [["weapon", "Martial Weapon"], ["armor", "Armor"]])) + field("Weapon type", select("type", Object.keys(WEAPON_TYPES).filter(k => !["unarmed", "improvised"].includes(k)).map(k => [k, cap(k)])))
-      + field("Weight", select("weight", [["light", "Light"], ["medium", "Medium"], ["heavy", "Heavy"], ["titanic", "Titanic (armor)"]])) + field("Material", `<input type="text" name="material" placeholder="a material key, e.g. ironwood">`) + field("Name", `<input type="text" name="name">`);
+      + field("Weight", select("weight", [["light", "Light"], ["medium", "Medium"], ["heavy", "Heavy"], ["titanic", "Titanic (armor)"]])) + field("Material", select("material", forgeMaterials(rar))) + field("Name", `<input type="text" name="name">`);
   } else if (mode === `${ID}:conjure`) {
     const aff = Object.entries(AFFIXES).filter(([, a]) => rar.includes(rarityKey(a.rarity)));
     html = field("What", select("kind", [["foci", "Magic Foci"], ["shroud", "Shroud"], ["affix", "Affix"]])) + field("Foci type", select("ftype", Object.entries(FOCI_TYPES).map(([k, v]) => [k, v.label]))) + field("Shroud type", select("stype", Object.entries(SHROUD_TYPES).map(([k, v]) => [k, v.label])))
@@ -112,6 +122,7 @@ ACTS.create = async (x, caster, target) => {
   if (permanent) {
     const hours = riteHours(x.mode, v);
     if (hours == null) { ui.notifications.warn("Rare or Hard things can't be made permanent through a Rite."); return false; }
+    if (caster.getFlag?.("flowstate", "rite")) { ui.notifications.warn(`${caster.name} is already in the middle of a Rite: finish or cancel it first.`); return false; }
     await setActorFlag(caster, "rite", { item, recipient: recipient.uuid, willing: !!v.willing, mode: x.mode, hours, readyAt: nowSeconds() + hours * 3600, name: item.name });
     await caster.update({ "system.energy.value": 0 });
     await post(caster, { title: `${esc(caster.name)} — Rite`, body: `<div class="fs-result"><i class="fa-solid fa-hourglass-half"></i> ${esc(caster.name)} begins a Rite to make <strong>${esc(item.name)}</strong>: <strong>${hours} hours</strong> of heavy activity at zero Energy. Use "Finish Rite" in the Action List when the time has passed (or cancel it, losing all progress).</div>` });

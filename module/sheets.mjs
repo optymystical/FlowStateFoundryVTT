@@ -974,7 +974,6 @@ export class FlowStateActorSheet extends HandlebarsApplicationMixin(ActorSheetV2
       finishRite: function () { return forgingMod.finishRite(this.document); },
       stabilize: function () { return gravityMod.stabilize(this.document); },
       spendCharge: async function (event, target) { const e = await fromUuid(target.closest("[data-item-id]")?.dataset.itemId); return e ? wonders.consumeCharge(this.document, e) : null; },
-      useBalance: function () { return wonders.balance(this.document); },
       useRedirect: function () { return wonders.useRedirect(this.document); },
       farSight: function () { return mental.farSight(this.document); },
       auraSight: function () { return mental.auraSight(this.document); },

@@ -10,7 +10,7 @@
  */
 import { ANCESTRIES, BACKGROUNDS, HOMELANDS, CIRCLES, ABC_RULES, BESTIARY_RULES } from "./abcs.mjs";
 import { TREES } from "./trees.mjs";
-import { treeById, isAvailable, spentPoints, ancestryTrees, tierOf, MAX_TIER, requirementText } from "./skills.mjs";
+import { treeById, isAvailable, spentPoints, ancestryTrees, MAX_TIER, requirementText } from "./skills.mjs";
 
 export { ANCESTRIES, BACKGROUNDS, HOMELANDS, CIRCLES, ABC_RULES, BESTIARY_RULES };
 /** Free Background points (the doc's 15). */
@@ -29,8 +29,6 @@ export function treeByName(name) {
 
 /** The Ancestries a player can pick (the Bestiary's creature Ancestries are for the GM's NPCs; the Wasteling is a choice on top of another Ancestry). */
 export const playerAncestries = () => Object.values(ANCESTRIES).filter(a => !a.hidden && !a.bestiary && !a.variant);
-/** The Wasteling entry (its profile), if the doc has one. */
-export const wastelingEntry = () => Object.values(ANCESTRIES).find(a => a.variant === "wasteling") ?? null;
 /** The trees a Wasteling's choices give it: its Ancestry's, with the Wasteling core in place of the core. */
 export const abcCtx = abc => ({ ancestry: abc?.ancestry || null, wasteling: !!abc?.wasteling });
 /** The Backgrounds an Ancestry can take, in its profile's order (a Bestiary Ancestry takes only the Bestiary's Backgrounds, and a player's none of them). */
@@ -142,8 +140,6 @@ export function cultureErrors(abc = {}) {
 /** An Ancestry's Size (Halflings and Goblins are Size 2). */
 export const ancestrySize = ancestry => ANCESTRIES[ancestry]?.size ?? 3;
 
-/** The tiers a character paid for in a tree, past what's free (so the free part can never be lowered or refunded). */
-export const paidTiers = (trees, free, id) => Math.max(0, tierOf(trees, id) - tierOf(free, id));
 
 /** "5 ft 9 in" (whole inches); "180 lb". */
 export const formatHeight = inches => { const n = Math.max(0, Math.round(inches)), ft = Math.floor(n / 12), i = n % 12; return ft ? `${ft} ft${i ? ` ${i} in` : ""}` : `${i} in`; };

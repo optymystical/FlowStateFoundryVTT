@@ -70,7 +70,7 @@ export function sheetStops(c) {
   const trees = c.trees ?? [], combat = group(c, "act-combat");
   const reactRows = (c.reacts ?? []).filter(g => g.key !== "react-auto").flatMap(g => g.rows);
   const stops = [
-    { id: "welcome", tab: "main", title: `${esc(c.name)}'s character sheet`, html: [
+    { id: "welcome", tab: "main", title: `${c.name}'s character sheet`, html: [
       p("This is your <strong>character sheet</strong>: everything your character is, has and can do. This tour shows you around it, tab by tab, then walks you through your first turn in a fight."),
       p("The part being explained is outlined in gold. Use <strong>Next</strong> and <strong>Back</strong> to move through the tour; the sheet is locked until it ends."),
       tip("Underlined words are links: click one to read its rules in the <strong>Codex</strong>. You can take the tour again any time from the sheet's <strong>⋮</strong> menu (top right): <strong>Sheet tutorial</strong>.")

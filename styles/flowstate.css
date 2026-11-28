@@ -208,8 +208,7 @@
 .fs-wizard .fs-rarity-common { color: #9a9a9a; }
 .fs-wizard .fs-rarity-uncommon { color: #4caf6a; }
 .fs-wizard .fs-rarity-rare { color: #4a8fd8; }
-.fs-wizard .fs-rarity-epic { color: #a066d8; }
-.fs-wizard .fs-rarity-legendary { color: #e0a030; }
+.fs-wizard .fs-rarity-veryRare { color: #a066d8; }
 .fs-wizard .fs-wizard-facts { display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 4px 8px; margin: 0; }
 .fs-wizard .fs-wizard-facts > div { padding: 2px 6px; border-radius: 4px; background: rgba(127, 127, 127, 0.1); min-width: 0; }
 .fs-wizard .fs-wizard-facts > div[data-tooltip] { cursor: help; }

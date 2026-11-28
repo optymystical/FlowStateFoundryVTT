@@ -5,6 +5,7 @@
  */
 import "./store-catalog.mjs";
 import { COLLECTIONS, applyWorldData, sanitizeWorldData, entries, layerWorldData, WORLD_DATA_VERSION } from "./store.mjs";
+import { esc, DialogV2 } from "./html.mjs";
 
 const KEY = "worldData";
 
@@ -73,8 +74,7 @@ function pickFile() {
 }
 
 function makeWorldDataConfig() {
-  const { HandlebarsApplicationMixin, ApplicationV2, DialogV2 } = foundry.applications.api;
-  const esc = s => foundry.utils.escapeHTML(String(s ?? ""));
+  const { HandlebarsApplicationMixin, ApplicationV2 } = foundry.applications.api;
   class WorldDataConfig extends HandlebarsApplicationMixin(ApplicationV2) {
     static DEFAULT_OPTIONS = {
       id: "flowstate-world-data",
@@ -103,7 +103,7 @@ function makeWorldDataConfig() {
       const count = Object.values(data.collections).reduce((n, c) => n + Object.keys(c.entries).length + c.hidden.length, 0);
       if (!count) return ui.notifications.warn(problems[0] ?? "That file has no world data in it.");
       const notes = problems.length ? `<p>Left out:</p><ul>${problems.slice(0, 12).map(p => `<li>${esc(p)}</li>`).join("")}${problems.length > 12 ? `<li>…and ${problems.length - 12} more</li>` : ""}</ul>` : "";
-      const choice = await DialogV2.wait({
+      const choice = await DialogV2().wait({
         window: { title: "Import world data" },
         content: `<p>The file changes <strong>${count}</strong> entr${count === 1 ? "y" : "ies"}${raw.world ? ` (from “${esc(raw.world)}”)` : ""}.</p>${notes}
           <p><strong>Add to this world's</strong> keeps your changes and layers the file's over them; <strong>Replace</strong> throws your changes away first.</p>`,
@@ -118,7 +118,7 @@ function makeWorldDataConfig() {
     }
 
     static async onReset() {
-      const ok = await DialogV2.confirm({ window: { title: "Clear world data" },
+      const ok = await DialogV2().confirm({ window: { title: "Clear world data" },
         content: "<p>Throw away every change this world made to the game's data? Everything goes back to the system's own values. (Export first if you may want them back.)</p>",
         rejectClose: false });
       if (!ok) return;

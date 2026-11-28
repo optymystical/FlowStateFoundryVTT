@@ -13,10 +13,13 @@ export const hostileDispositions = (a, b) => {
  * The first creature a move passes through: the token's footprint (w × h squares) slid along `path` ([{x, y}] top-left corners, the start first) overlaps
  * one of `others` ([{ id, x, y, w, h }]) by more than touching. Sampled every quarter square. Null if the way is clear.
  */
-export function blockerOnPath(path, { w = 1, h = 1, size = 100 } = {}, others = []) {
+export function blockerOnPath(path, { w = 1, h = 1, size = 100, round = false } = {}, others = []) {
   if (!others.length || path.length < 2) return null;
   const pw = w * size, ph = h * size, eps = 0.5;
-  const overlaps = (x, y, o) => x < o.x + o.w * size - eps && x + pw > o.x + eps && y < o.y + o.h * size - eps && y + ph > o.y + eps;
+  // Squares overlap as boxes. On a hex grid the boxes of neighbouring hexes overlap at the corners, so spaces are compared as circles there (`round`).
+  const overlaps = round
+    ? (x, y, o) => Math.hypot(x + pw / 2 - (o.x + (o.w * size) / 2), y + ph / 2 - (o.y + (o.h * size) / 2)) < ((Math.min(pw, ph) + Math.min(o.w, o.h) * size) / 2) * 0.85
+    : (x, y, o) => x < o.x + o.w * size - eps && x + pw > o.x + eps && y < o.y + o.h * size - eps && y + ph > o.y + eps;
   // The start doesn't count (a creature already overlapping you doesn't trap you).
   const start = others.filter(o => overlaps(path[0].x, path[0].y, o)).map(o => o.id);
   for (let i = 1; i < path.length; i++) {

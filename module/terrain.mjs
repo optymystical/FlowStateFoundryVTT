@@ -65,7 +65,7 @@ function regionsOf(token, scene = token?.parent) {
 }
 
 /** The terrain level for a token from the regions it is in. */
-const levelFor = token => terrainLevel(regionsOf(token).map(kindOf));
+const levelFor = token => { const skip = ignoredTerrain(token?.actor); return terrainLevel(regionsOf(token).filter(r => !(skip && skip(r))).map(kindOf)); };          // not its own Overgrowth or aura
 
 /** The terrain level at a point of the scene (a token's centre there), from the terrain regions that contain it. */
 export function levelAt(scene, point, elevation = 0, except = null) {

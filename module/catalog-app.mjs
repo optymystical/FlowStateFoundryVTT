@@ -59,7 +59,7 @@ function identityFields(type, sys = {}, locked = false) {
 /** Read the identity fields back from the form. */
 function readIdentity(type, v) {
   const n = x => Math.max(0, Number(x) || 0);
-  if (type === "weapon") return { weaponType: v.weaponType, weight: v.weight, material: v.weaponType === "improvised" ? "" : v.material, magazine: Math.max(1, Math.floor(n(v.magazine)) || 1), extraTypes: [] };
+  if (type === "weapon") return { weaponType: v.weaponType, weight: v.weight, material: v.weaponType === "improvised" ? "" : v.material, magazine: Math.max(1, Math.floor(n(v.magazine)) || 1) };
   if (type === "armor") return { weight: v.weight, material: v.material };
   if (type === "foci") return { fociType: v.fociType };
   if (type === "shroud") return { shroudType: v.shroudType };
@@ -80,7 +80,6 @@ function identityProblem(type, sys) {
  * the tables) and only its picture, text, weight, volume and price can change.
  */
 async function editEntry(key, { type = null, from = null } = {}) {
-  const { DialogV2 } = foundry.applications.api;
   const existing = key ? ITEM_CATALOG[key] : null;
   const source = existing ?? (from ? ITEM_CATALOG[from] : null);
   const t = existing?.type ?? source?.type ?? type ?? "gear";
@@ -94,10 +93,10 @@ async function editEntry(key, { type = null, from = null } = {}) {
     ${field("Rarity", `<select name="rarity" ${generated ? "disabled" : ""}>${opts(Object.entries(RARITIES), e.rarity)}</select>`)}
     ${field("Weight (lb)", numIn("pounds", e.pounds))}
     ${field("Volume (ft³)", numIn("volume", e.volume))}
-    ${field("Price", numIn("price", e.price), "In the world's first currency.")}
+    ${field("Price", numIn("price", e.price), "In the currency prices are counted in (Shop prices; the smallest one unless you chose another).")}
     ${field("Description", `<textarea name="description" rows="5">${esc(e.description)}</textarea>`)}
   </div>`;
-  const values = await DialogV2.wait({
+  const values = await DialogV2().wait({
     window: { title: existing ? `Edit: ${existing.name}` : `New ${ITEM_TYPES[t].one}` }, position: { width: 520 }, content, rejectClose: false,
     render: (event, dialog) => {
       const root = dialog.element ?? event?.target?.element;
@@ -122,13 +121,16 @@ async function editEntry(key, { type = null, from = null } = {}) {
   } else {
     const name = String(values.name ?? "").trim();
     if (!name) { ui.notifications.warn("Give the entry a name."); return null; }
-    const system = readIdentity(t, values);
+    // What the form doesn't show stays as it was (a potion's `use` and potency, a weapon's extra types): the form only sets the identity fields.
+    const system = { ...(source?.type === t ? source.system ?? {} : {}), ...readIdentity(t, values) };
     const problem = identityProblem(t, system);
     if (problem) { ui.notifications.warn(problem); return null; }
     const entry = { type: t, name, img: values.img || ITEM_TYPES[t].img, description: values.description ?? "", rarity: values.rarity || "common",
       pounds: num(values.pounds), volume: num(values.volume), price: num(values.price), system };
     key ??= namedKey(name);
+    const wasHidden = !!data?.collections?.items?.hidden?.includes(key);
     data = withEntry(withoutEntry(data, "items", key), "items", key, entry);
+    if (wasHidden) data = withHidden(data, "items", key, true);            // an edit doesn't put a hidden entry back in front of the players
   }
   await setWorldData(data);
   ui.notifications.info(`Saved ${values.name || existing?.name || "the entry"} in the catalog.`);

@@ -457,6 +457,6 @@ export function actionRows(actor) {
   rows.push({ label: "Seed an Omen", detail: "8 hours: an Omen of a Wonder you have at Tier 5, bound to you as one of your Concentrations (as many as your Concentrations allow)", cost: "8 hours", action: "omenSeed", icon: "fa-solid fa-seedling", disabled: inActiveCombat(actor) });
   for (const stray of straysOf(actor)) rows.push({ label: `Rebind ${stray.name}`, detail: "1 hour of work: it is bound to you again (one of your Concentrations)", cost: "1 hour", action: "omenRebind", itemId: stray.uuid, icon: "fa-solid fa-link", disabled: inActiveCombat(actor) });
   if (t >= 3) for (const omen of omensOf(actor)) rows.push({ label: `Unbind ${omen.name}`, detail: `${omen.name} has its full stats (twice the stat points) until the start of your next turn`, cost: `2 AP + ⚡ ${minOf(actor, statOf(omenData(omen).wonder))}`, action: "omenUnbind", itemId: omen.uuid, icon: "fa-solid fa-unlock", disabled: !!omenData(omen).unbound || !!omenData(omen).full });
-  if (t >= 5) rows.push({ label: "Rend", detail: "Summon an Omen at once: an attack roll with Disadvantage (it dodges with Advantage) binds it; a miss leaves it free, full-statted and hostile", cost: "2 AP", action: "omenRend", icon: "fa-solid fa-burst" });
+  if (t >= 5) rows.push({ label: "Rend", codex: "entry:mental-esoteric-arts:rend", detail: "Summon an Omen at once: an attack roll with Disadvantage (it dodges with Advantage) binds it; a miss leaves it free, full-statted and hostile", cost: "2 AP", action: "omenRend", icon: "fa-solid fa-burst" });
   return rows;
 }

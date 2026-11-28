@@ -8,7 +8,7 @@
  *  - A shop can **regrade**: raise the Grade of an item a character owns, if the GM lets that shop work on its kind and rarity (nothing, by
  *    default), up to the shop's highest Grade, for the per-Grade price of each Grade gained plus the shop's surcharge.
  */
-import { requestGM, GM_ACTIONS } from "./actions.mjs";
+import { requestGM, GM_ACTIONS, AMMO_MAX, ammoCount, ammoLabel, isImprovised, theoryTier } from "./actions.mjs";
 import { notCreature } from "./kinds.mjs";
 import { getCurrencies } from "./currency.mjs";
 import { DEFAULT_PRICING, sanitizePricing, buyPrice, sellPrice, stockOf, hasGrade, pay, earn, wealth, formatPrice, priceCurrency, pickStock, sanitizeRandom, DEFAULT_RANDOM,
@@ -17,7 +17,7 @@ import { ITEM_TYPES, itemData, listEntries } from "./catalog.mjs";
 import { RARITIES } from "./martial.mjs";
 import { CatalogApp, dropEntry } from "./catalog-app.mjs";
 import { codexId, findPage } from "./codex.mjs";
-import { esc } from "./html.mjs";
+import { esc, DialogV2 } from "./html.mjs";
 
 export const getPricing = () => { try { return sanitizePricing(game.settings.get("flowstate", "shopPricing")); } catch (err) { return sanitizePricing(DEFAULT_PRICING); } };
 const money = () => { const defs = getCurrencies(); return { defs, unit: priceCurrency(defs, getPricing()) }; };
@@ -59,8 +59,15 @@ GM_ACTIONS.shopBuy = async function ({ target, buyer, item, quantity = 1 }, send
   const stock = shop.items.get(item);
   if (!stock) return tell(user, shop, "<p>That isn't for sale any more.</p>");
   const have = stockOf(stock);
-  const n = Math.max(1, Math.min(Math.floor(quantity) || 1, have, stock.type === "gear" ? 1000 : 20));
+  let n = Math.max(1, Math.min(Math.floor(quantity) || 1, have, stock.type === "gear" ? 1000 : 20));
   if (!(have >= 1)) return tell(user, shop, `<p>${esc(stock.name)} is sold out.</p>`);
+  // What the buyer couldn't take is never charged for: ammunition past what they can carry, an improvised weapon with Improvise.
+  if (stock.type === "gear" && stock.system.ammoType) {
+    const room = AMMO_MAX - ammoCount(who, stock.system.ammoType);
+    if (room < 1) return tell(user, shop, `<p>${esc(who.name)} can't carry any more ${esc(ammoLabel(stock.system.ammoType))} (${AMMO_MAX} at most).</p>`);
+    n = Math.min(n, room);
+  }
+  if (isImprovised(stock) && theoryTier(who) >= 4) return tell(user, shop, `<p>${esc(who.name)} has Improvise (Martial Theory Tier 4): improvised weapons count as normal ones, so they don't carry one.</p>`);
   const { defs, unit } = money(), pricing = getPricing();
   const cost = buyPrice(stock, shop.system, pricing) * n;
   const paid = pay(defs, who.system.currency ?? {}, cost, unit);
@@ -88,6 +95,7 @@ GM_ACTIONS.shopSell = async function ({ target, seller, item, quantity = 1 }, se
   if (!it || !ITEM_TYPES[it.type]) return;
   const why = unsellable(it);
   if (why) return tell(user, shop, `<p>${esc(it.name)} can't be sold: ${esc(why)}.</p>`);
+  if (it.type === "gear" && (it.system.quantity ?? 1) < 1) return tell(user, shop, `<p>There is none of ${esc(it.name)} left to sell.</p>`);
   const n = it.type === "gear" ? Math.max(1, Math.min(Math.floor(quantity) || 1, it.system.quantity ?? 1)) : 1;
   const { defs, unit } = money(), pricing = getPricing();
   const value = sellPrice(it, shop.system, pricing) * n;
@@ -139,7 +147,6 @@ export async function restock(shop, { replace = true } = {}) {
 /* ---- The world's prices ---- */
 
 async function editPricing() {
-  const { DialogV2 } = foundry.applications.api;
   const p = getPricing(), defs = getCurrencies(), unit = priceCurrency(defs, p);
   const row = (label, name, v) => `<div class="form-group"><label>${esc(label)}</label><div class="form-fields"><input type="number" name="${name}" value="${v}" min="0" step="1"></div></div>`;
   const content = `<div class="flowstate-dialog">
@@ -148,7 +155,7 @@ async function editPricing() {
     ${row("Each Grade above 1 adds", "perGrade", p.perGrade)}
     <div class="form-group"><label>Prices are in</label><div class="form-fields"><select name="currency">${defs.map(c => `<option value="${c.id}" ${c.id === unit ? "selected" : ""}>${esc(c.name)}</option>`).join("")}</select></div>
       <p class="hint">Any currency that merges into it (or that it merges into) pays at its worth.</p></div></div>`;
-  const v = await DialogV2.prompt({ window: { title: "Shop prices" }, content, rejectClose: false,
+  const v = await DialogV2().prompt({ window: { title: "Shop prices" }, content, rejectClose: false,
     ok: { label: "Save", icon: "fa-solid fa-floppy-disk", callback: (e, b) => Object.fromEntries([...b.form.elements].filter(el => el.name).map(el => [el.name, el.value])) } });
   if (!v) return;
   const rarity = Object.fromEntries(Object.keys(RARITIES).map(k => [k, v[`r-${k}`]]));
@@ -173,6 +180,13 @@ function makeShopSheet() {
     static PARTS = { sheet: { template: "systems/flowstate/templates/shop-sheet.hbs", scrollable: [".fs-shop-scroll"] } };
 
     buyerUuid = null;
+
+    /** A player looks at a shop as an Observer, and Foundry disables every control of a sheet its user can't edit: trading stays on (the GM-only fields aren't drawn for them). */
+    _toggleDisabled(disabled) {
+      super._toggleDisabled?.(disabled);
+      if (!disabled) return;
+      for (const el of this.element?.querySelectorAll?.('[data-buyer], [data-qty], [data-regrade-to], [data-action="buy"], [data-action="sell"], [data-action="regrade"]') ?? []) el.disabled = false;
+    }
 
     /** Characters this user may trade for: theirs (the GM: any character or NPC, the selected token's first). */
     buyers() {

@@ -171,7 +171,7 @@ export class NpcWizard extends HandlebarsApplicationMixin(ApplicationV2) {
     const num = (v, d, min = 0) => Math.max(min, Math.trunc(Number(v)) || d);
     if ("name" in data) st.name = data.name ?? "";
     if ("img" in data) st.img = data.img || creation.DEFAULT_IMG;
-    if ("size" in data) st.size = Math.min(5, num(data.size, 3, 1));
+    if ("size" in data) st.size = Math.min(7, num(data.size, 3, 1));
     if ("disposition" in data) st.disposition = Math.trunc(Number(data.disposition)) || 0;
     // An Ancestry sets the Size and opens its trees; Sapience sets the starting ratio (Flow State - ABCs).
     const ancestryChanged = "ancestry" in data && data.ancestry !== st.ancestry;

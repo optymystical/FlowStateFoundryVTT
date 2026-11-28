@@ -48,13 +48,13 @@ combat.combatant = { actor: hero };
 hero.system.movement = { speed: 30, ap: 2, multiplier: 1 };                  // 2 AP per 30 ft, like the worked example
 const token = { id: "t1", name: "Hero", actor: hero, x: 0, y: 0, parent: { grid: { isGridless: false } }, redone: [] };
 token._source = { _movementHistory: [] };
-// Foundry measures the path through the waypoints from where the token stands; here one square is 100 px = 5 ft.
-token.measureMovementPath = pts => { let d = 0, p = { x: token.x, y: token.y }; for (const q of pts) { d += (Math.hypot(q.x - p.x, q.y - p.y) / 100) * 5; p = q; } return { distance: d }; };
+// Foundry measures between the waypoints it is given (the first one is the start, not the token's position); here one square is 100 px = 5 ft.
+token.measureMovementPath = pts => { let d = 0, p = pts[0]; for (const q of pts.slice(1)) { d += (Math.hypot(q.x - p.x, q.y - p.y) / 100) * 5; p = q; } return { distance: d }; };
 token.move = async (waypoints, options) => { token.redone.push({ waypoints, options }); };
 let mid = 0;
 /** Foundry's complete path for a straight move of `feet` (one waypoint per square), or the given waypoints. */
 const path = (feet, dy = 0) => { const n = Math.round(feet / 5); return Array.from({ length: n }, (_, i) => ({ x: token.x + (i + 1) * 100, y: token.y + dy, intermediate: i < n - 1 })); };
-const measureOf = wps => token.measureMovementPath(wps).distance;
+const measureOf = wps => token.measureMovementPath([{ x: token.x, y: token.y }, ...wps]).distance;          // as Foundry works out `passed.distance`: from the origin
 /** preMoveToken (the moving client) and the other token checks; `commit` lands the update (updateToken). */
 const preMove = (feet, { options: extra = {}, method = "dragging", waypoints = null } = {}) => {
   const options = { ...extra }, wps = waypoints ?? path(feet);

@@ -124,6 +124,9 @@ export function sanitizeWorldData(raw, { only = null, skip = null } = {}) {
     for (const [key, v] of Object.entries(isPlain(col.entries) ? col.entries : {})) {
       if (BAD_KEYS.has(key) || !KEY_RE.test(key)) { problems.push(`${c.label}: the key "${key}" isn't allowed.`); continue; }
       const known = c.order.includes(key);
+      // A whole file checked in one go (saving, importing): a change to a derived entry that only exists once the file's own tables are in (a price on an
+      // item made of a material it adds) can't be judged yet. It is kept; applying the data checks it against the catalog as the file leaves it.
+      if (!known && c.derive && !only && isPlain(v) && c.required.some(f => v[f] === undefined || v[f] === null || v[f] === "")) { out.entries[key] = clone(v); continue; }
       if (!known && !c.addable) { problems.push(`${c.label}: new entries can't be added here ("${key}" left out).`); continue; }
       if (!known && isPlain(c.defaults[c.order[0]]) && !isPlain(v)) { problems.push(`${c.label}: "${key}" isn't a valid entry.`); continue; }
       const missing = !known && isPlain(v) ? c.required.filter(f => v[f] === undefined || v[f] === null || v[f] === "") : [];
@@ -132,7 +135,7 @@ export function sanitizeWorldData(raw, { only = null, skip = null } = {}) {
       if (bad) { problems.push(`${c.label}: "${key}" ${bad}`); continue; }
       out.entries[key] = clone(v);
     }
-    out.hidden = (Array.isArray(col.hidden) ? col.hidden : []).map(String).filter(k => c.order.includes(k) || k in out.entries);
+    out.hidden = (Array.isArray(col.hidden) ? col.hidden : []).map(String).filter(k => KEY_RE.test(k) && !BAD_KEYS.has(k) && (c.order.includes(k) || k in out.entries || (!!c.derive && !only)));
     if (Object.keys(out.entries).length || out.hidden.length) data.collections[id] = out;
   }
   return { data, problems };

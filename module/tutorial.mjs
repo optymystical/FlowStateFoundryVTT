@@ -260,7 +260,7 @@ export class TutorialWizard extends CharacterWizard {
 
   /** Finish: the character is made as usual; then the character sheet tutorial is offered (coming next: it does nothing yet). */
   static async onTutorialFinish() {
-    const name = this.state.name;
+    const name = String(this.state.name ?? "").trim();                  // the actor is made with the trimmed name
     const errors = creation.validate(this.state, creationRules());
     if (errors.length) return popup(this, { title: "Not yet", html: `<p>${esc(errors[0])}</p>`, width: 440 });
     const made = waitForActor(name);

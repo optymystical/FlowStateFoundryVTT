@@ -52,7 +52,9 @@ const cleanWaypoints = pts => pts.filter((w, i) => !w.intermediate || i === pts.
  * part of the way between two waypoints.
  */
 function cutMove(token, movement, maxFt) {
-  const measure = pts => { try { return token.measureMovementPath(pts).distance; } catch (err) { return Infinity; } };
+  // Foundry measures between the waypoints it is given: the first one is the start, so the move's origin goes in front (as core does with `passed`).
+  const start = movement.origin ?? token._source ?? { x: token.x, y: token.y };
+  const measure = pts => { try { return token.measureMovementPath([start, ...pts]).distance; } catch (err) { return Infinity; } };
   const gridless = !!token.parent?.grid?.isGridless;
   const between = gridless ? (a, b, t) => ({ ...b, x: Math.round(a.x + (b.x - a.x) * t), y: Math.round(a.y + (b.y - a.y) * t), intermediate: false }) : null;
   return cutPath(movement.passed?.waypoints ?? [], maxFt, measure, { between, origin: movement.origin });
@@ -76,8 +78,8 @@ function pathCosts(token, movement, actor) {
   if (typeof costAt !== "function" || !scene?.regions?.some?.(r => r.flags?.flowstate?.terrain)) return null;
   const pts = movement.passed?.waypoints ?? [];
   const centre = p => ({ x: p.x + ((p.width ?? token.width ?? 1) * size) / 2, y: p.y + ((p.height ?? token.height ?? 1) * size) / 2 });
-  const measure = k => { try { return token.measureMovementPath(pts.slice(0, k)).distance; } catch (err) { return NaN; } };
   const origin = movement.origin ?? token._source;
+  const measure = k => { try { return token.measureMovementPath([origin, ...pts.slice(0, k)]).distance; } catch (err) { return NaN; } };          // from the move's start (see cutMove)
   const skip = ignoredTerrain(actor);                     // Overgrowth / Wild Heart (Orc)
   const out = [{ d: 0, cost: costAt(levelAt(scene, centre(origin), origin.elevation ?? token.elevation ?? 0, skip)) }];
   for (let k = 0; k < pts.length; k++) {
@@ -99,7 +101,7 @@ function hostileInTheWay(token, movement, actor) {
   if (!others.length) return null;
   const origin = movement.origin ?? token._source;
   const path = [{ x: origin.x, y: origin.y }, ...(movement.passed?.waypoints ?? []).map(p => ({ x: p.x, y: p.y }))];
-  return blockerOnPath(path, { w: token.width, h: token.height, size }, others);
+  return blockerOnPath(path, { w: token.width, h: token.height, size, round: !!scene?.grid?.isHexagonal }, others);
 }
 
 /** preMoveToken: price the path the token is about to take, cut it short if the AP can't pay for all of it, and stash the plan for updateToken. */

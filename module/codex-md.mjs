@@ -53,6 +53,7 @@ export function renderMarkdown(md) {
   const flushTable = () => {
     if (!table.length) return;
     const rows = table.filter(l => !isRule(l)).map(cells);
+    if (!rows.length) { table = []; return; }                           // only a rule line: nothing to show
     const [head, ...body] = rows;
     html += `<table class="fs-codex-table"><thead><tr>${head.map(c => `<th>${inline(c)}</th>`).join("")}</tr></thead><tbody>${body.map(r => `<tr>${r.map(c => `<td>${inline(c)}</td>`).join("")}</tr>`).join("")}</tbody></table>`;
     table = [];

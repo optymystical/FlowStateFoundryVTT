@@ -16,7 +16,7 @@ import * as ab from "./abilities.mjs";
 import { tierOf } from "./skills.mjs";
 import { isDeclined } from "./reactions.mjs";
 import { notCreature, isLiving } from "./kinds.mjs";
-import { esc } from "./html.mjs";
+import { esc, DialogV2 } from "./html.mjs";
 /** mental.mjs hands itself over when it loads (`setMental`): the Wonders call into it, and it calls into them. */
 export let mental = null;
 export const setMental = m => { mental = m; };
@@ -550,7 +550,7 @@ ACTS.momentumNow = async (x, caster, target) => { await momentum(caster, target)
 export async function useRedirect(actor) {
   const charges = spellEffects(actor, "redirect");
   if (!charges.length) return ui.notifications.info(`${actor.name} has no Redirect charge.`);
-  const out = await foundry.applications.api.DialogV2.prompt({ window: { title: "Redirect" },
+  const out = await DialogV2().prompt({ window: { title: "Redirect" },
     content: `<div class="fs-field"><label>Charge</label><select name="c">${charges.map((e, i) => `<option value="${i}">${esc(e.name)}</option>`).join("")}</select></div>
       <div class="fs-field"><label>The attack's result to beat</label><input type="number" name="beat" value="10" min="0"></div>`,
     ok: { label: "Redirect", callback: (event, button) => Object.fromEntries(new FormData(button.form).entries()) }, rejectClose: false });
@@ -654,7 +654,7 @@ export async function consumeCharge(caster, effect) {
       ${d.enhanced ? `<div class="fs-field"><label>Also give the attack</label><select name="stack"><option value="str">a Strengthened stack</option><option value="weak">a Weakened stack</option></select></div>` : ""}`,
     fracture: types, larceny: types
   }[kind];
-  const out = await foundry.applications.api.DialogV2.prompt({ window: { title: `${def.label} on ${holder.name}` },
+  const out = await DialogV2().prompt({ window: { title: `${def.label} on ${holder.name}` },
     content: `<div class="fs-cast"><p>${esc(holder.name)}'s ${esc(def.label)} charge: ${esc(chargeText(kind, d))}.</p>${fields}
       ${preOk ? `<label class="fs-cast-mod"><input type="checkbox" name="pre"> <strong>Preordained</strong> <small>⚡ ${minOf(caster, "pon")}: also ${d.sign === "minus" ? "subtract" : "add"} your Preordained Number (${pre.n})</small></label>` : ""}
       ${control ? `<label class="fs-cast-mod"><input type="checkbox" name="control"> <strong>Control</strong> <small>reroll the extra roll once and use the new result</small></label>` : ""}</div>`,

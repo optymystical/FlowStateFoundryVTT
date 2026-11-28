@@ -784,8 +784,8 @@ function actionGroups(actor, weapons, stats) {
   if (rite) mentalRows.push({ label: rite.ready ? `Finish Rite: ${rite.name}` : `Rite: ${rite.name} (${rite.hoursLeft.toFixed(1)} h left)`, detail: "A Rite is heavy activity at zero Energy; finish it when the hours have passed, or cancel it and lose the progress", cost: "Hours", action: "finishRite", icon: "fa-solid fa-hourglass-half" });
   const stolen = chargesMod.stolenActionOf(actor);
   if (stolen) mentalRows.push({ label: `Stolen action: ${stolen.label}`, detail: `Larceny (Enhanced): a copy of ${stolen.fromName}'s attack, rolled with their dice, for up to a minute`, cost: `${stolen.cost} RP`, action: "useStolenAction", icon: "fa-solid fa-masks-theater" });
-  if (skills.tierOf(sys.trees, "mental-beyond-dream") >= 2) mentalRows.push({ label: "Momentum", detail: `A creature or object you moved with a Beyond Mode collided: ${5 * Math.max(1, mentalRules.wonderPower(actor.system.derived?.effective?.pon?.value ?? 0))}d8 Force again in a new direction (can chain)`, cost: `⚡ ${ab.statMinOf(actor, "pon")}`, action: "momentum", icon: "fa-solid fa-arrows-spin" });
-  if (actions.spellEffects(actor, "redirect").length) mentalRows.push({ label: "Redirect", detail: "Use a stored charge against an attack that hit within its range", cost: "Free (already paid)", action: "useRedirect", icon: "fa-solid fa-reply" });
+  if (skills.tierOf(sys.trees, "mental-beyond-dream") >= 2) mentalRows.push({ label: "Momentum", codex: "entry:mental-beyond-dream:momentum", detail: `A creature or object you moved with a Beyond Mode collided: ${5 * Math.max(1, mentalRules.wonderPower(actor.system.derived?.effective?.pon?.value ?? 0))}d8 Force again in a new direction (can chain)`, cost: `⚡ ${ab.statMinOf(actor, "pon")}`, action: "momentum", icon: "fa-solid fa-arrows-spin" });
+  if (actions.spellEffects(actor, "redirect").length) mentalRows.push({ label: "Redirect", codex: "entry:mental-beyond-dream:redirect", detail: "Use a stored charge against an attack that hit within its range", cost: "Free (already paid)", action: "useRedirect", icon: "fa-solid fa-reply" });
   if (mTheory >= 1 && mctx.wonders.length) mentalRows.push({ label: "Dismiss a Wonder", detail: "Your own effects go freely; on someone else it's an attack roll (Range AP) they may dodge", cost: "Range AP", action: "dismissWonder", icon: "fa-solid fa-ban" });
   if (mTheory >= 5) mentalRows.push({ label: "Patron Wonder", detail: `Chosen when you rest${actor.getFlag("flowstate", "patron") ? ` (now: ${mentalRules.wonderById(actor.getFlag("flowstate", "patron"))?.name ?? "none"})` : ""}: aligned to it, its Manifests Enhance/Burst without the energy cost`, cost: "On a rest", action: "choosePatron", icon: "fa-solid fa-star" });
   // Concentration, Trance and the Ponderance Arts.
@@ -794,7 +794,7 @@ function actionGroups(actor, weapons, stats) {
   if (mTheory >= 1 && (concs.length || mTheory >= 2)) mentalRows.push({ label: `Concentration: ${concs.length} of ${concentration.cap(actor)}`, detail: concs.length ? concs.map(c => c.label).join("; ") + ". Direct damage costs 1 RP and a Willpower check or it breaks. Stop one here." : "Nothing yet. Direct damage costs 1 RP and a Willpower check or it breaks.", cost: "Free", action: "endConcentration", icon: "fa-solid fa-brain", disabled: !concs.length });
   if (mTheory >= 2 && mctx.wonders.length) mentalRows.push({ label: "Trance", detail: "8 hours with a willing target to make a Mode permanent on them, for as long as you concentrate on it (target them first)", cost: "8 hours (not in combat)", action: "trance", icon: "fa-solid fa-moon" });
   for (const e of ponderanceMod.premeditatedBy(actor)) mentalRows.push({ label: `Trigger ${e.name} on ${e.parent?.name ?? "?"}`, detail: `Takes hold when they ${e.flags.flowstate.spellEffect.trigger}. Ends at the start of your next turn if unused.`, cost: "Free", action: "triggerPremeditated", itemId: e.uuid, icon: "fa-solid fa-hourglass-half" });
-  for (const e of ponderanceMod.tranceAbilities(actor)) mentalRows.push({ label: `Trance: ${e.name.replace(/^Trance: /, "")}`, detail: `${e.flags.flowstate.spellEffect.description} Enhanced for free if you want; Burst uses your own Energy. Target a creature first.`, cost: "Range AP (or RP with Burst)", action: "useTrance", itemId: e.uuid, icon: "fa-solid fa-hand-sparkles" });
+  for (const e of ponderanceMod.tranceAbilities(actor)) mentalRows.push({ label: `Trance: ${e.name.replace(/^Trance: /, "")}`, detail: `${e.description ?? ""} Enhanced for free if you want; Burst uses your own Energy. Target a creature first.`, cost: "Range AP (or RP with Burst)", action: "useTrance", itemId: e.uuid, icon: "fa-solid fa-hand-sparkles" });
   if (snapT >= 1 && mctx.wonders.length) mentalRows.push({ label: "Reflex", detail: `When a character you can sense begins an action, Manifest a Wonder first (target the one acting). Its effects are Weakened${snapT >= 3 ? " unless it's your Fixation" : ""}. Attacks offer this automatically.`, cost: snapT >= 5 && snappenceMod.afterimageReady(actor) ? "Free (Afterimage)" : `RP = Range AP + ⚡ ${Math.floor(ab.statMinOf(actor, "pon") / 2)} (Dream) / ${Math.floor(ab.statMinOf(actor, "snap") / 2)} (Nightmare)`, action: "reflex", icon: "fa-solid fa-bolt" });
   for (const [which, id, label, apply] of [["light", "mental-light-dream", "Corona", "Illuminate"], ["dark", "mental-dark-nightmare", "Nightfall", "Eclipse"]]) if (skills.tierOf(sys.trees, id) >= 5) mentalRows.push({ label, detail: `An attack roll at a creature within 100 ft already under your ${apply}: on a hit that ${apply} spreads to everyone within 10 ft of it`, cost: "1 AP", action: "expand", op: which, icon: "fa-solid fa-sun" });
   if (skills.tierOf(sys.trees, wondersD.EARTH) >= 3) {
@@ -806,8 +806,8 @@ function actionGroups(actor, weapons, stats) {
   const growthN = wondersG.growthCount(actor), armed = actor.getFlag?.("flowstate", "growthSpent");
   if (growthN || armed?.armed) mentalRows.push({ label: `Growth: ${growthN} stack${growthN === 1 ? "" : "s"}${armed?.armed ? " (armed)" : ""}`, detail: armed?.armed ? `Ready for your next action: ${Object.keys(armed.opts ?? {}).map(k => wondersG.OPTIONS[k]?.label ?? k).join(", ")}` : "Pick the options your next action spends them on (or answer the popup as it pays its AP/RP)",
     cost: "Free", action: "growth", icon: "fa-solid fa-seedling", disabled: !growthN, codex: "entry:mental-growth-dream:cultivate" });
-  if (wonders.tenetFor(actor, `${wondersE.FORTUNE}:rig`)) mentalRows.push({ label: "Rig", detail: `Any time, once per round: roll the Fortune Table, then an attack roll at a creature within 100 ft applies it on a hit (its numbers × your Tenet's multiplier, ${wonders.tenetOf(actor).mult})`, cost: "Free (once per round)", action: "rig", icon: "fa-solid fa-dice" });
-  if (wonders.tenetFor(actor, `${wondersF.RUIN}:doom`)) mentalRows.push({ label: "Doom", detail: `Any time, once per round: roll the Ruin Table, then an attack roll at a creature within 100 ft applies it on a hit (its numbers × your Tenet's multiplier, ${wonders.tenetOf(actor).mult})`, cost: "Free (once per round)", action: "doom", icon: "fa-solid fa-skull" });
+  if (wonders.tenetFor(actor, `${wondersE.FORTUNE}:rig`)) mentalRows.push({ label: "Rig", detail: `Any time, once per round: roll the Fortune Table, then an attack roll at a creature within 100 ft applies it on a hit (its numbers × your Tenet's multiplier, ${wonders.tenetFor(actor, `${wondersE.FORTUNE}:rig`)?.mult ?? 1})`, cost: "Free (once per round)", action: "rig", icon: "fa-solid fa-dice" });
+  if (wonders.tenetFor(actor, `${wondersF.RUIN}:doom`)) mentalRows.push({ label: "Doom", detail: `Any time, once per round: roll the Ruin Table, then an attack roll at a creature within 100 ft applies it on a hit (its numbers × your Tenet's multiplier, ${wonders.tenetFor(actor, `${wondersF.RUIN}:doom`)?.mult ?? 1})`, cost: "Free (once per round)", action: "doom", icon: "fa-solid fa-skull" });
   mentalRows.push(...esotericMod.actionRows(actor));          // Esoteric Arts: Seed, Rebind, Unbind, Rend (and the GM's "Turn hostile" on an Omen)
   if (ponderT >= 5 && concs.length > 1) mentalRows.push({ label: "Daydreaming", detail: "Choose which Concentration can't be broken", cost: "Free", action: "daydream", icon: "fa-solid fa-cloud" });
   if (psionT >= 1) mentalRows.push({ label: "Psion Sense", detail: `Spot check for mental energies within ${mctx.farSight ? 1000 : 100} ft`, cost: "Check", action: "psionSense", icon: "fa-solid fa-brain" });
@@ -951,7 +951,7 @@ export class FlowStateActorSheet extends HandlebarsApplicationMixin(ActorSheetV2
       endConcentration: function () { return concentration.endDialog(this.document); },
       trance: function () { return ponderanceMod.trance(this.document); },
       reflex: function () { return snappenceMod.reflexManual(this.document); },
-      expand: function (event, target) { return wondersC.expand(this.document, target.closest("[data-op]")?.dataset.op); },
+      expand: function (event, target) { return wondersC.expand(this.document, target.dataset?.op ?? target.closest?.("[data-op]")?.dataset.op); },
       ejecta: function () { return wondersD.ejecta(this.document); },
       growth: function () { return wondersG.armGrowth(this.document); },
       omenSeed: function () { return esotericMod.seed(this.document); },
@@ -1080,7 +1080,7 @@ export class FlowStateActorSheet extends HandlebarsApplicationMixin(ActorSheetV2
     const totalHands = actor.items.filter(i => i.type === "weapon" || i.type === "foci").reduce((n, i) => n + (i.system.weaponType === "unarmed"
       ? (i.system.equipped ? 1 : 0) + (i.system.secondHand ? 1 : 0) : i.system.equipped ? (i.system.twoHanded ? 2 : 1) : 0), 0);
     const armor = actor.items.filter(i => i.type === "armor").map(i => ({
-      id: i.id, name: i.name, img: i.img, system: i.system, profile: i.system.profile
+      id: i.id, name: i.name, img: i.img, system: i.system, profile: i.system.profile, stealthAuto: i.system.profile?.stealthDis === Infinity
     }));
     const affixNames = p => (p.affixes ?? []).map(k => AFFIXES[k]?.label).filter(Boolean).join(", ");
     const foci = actor.items.filter(i => i.type === "foci").map(i => {
@@ -1113,7 +1113,7 @@ export class FlowStateActorSheet extends HandlebarsApplicationMixin(ActorSheetV2
       system: sys,
       d,
       actionGroups, reactionGroups,
-      icons, affixes, affixCostNote: affixCost(d.movement?.speedLoss),
+      icons, affixes, affixCostNote: affixCost(sys.movement?.speedLoss),
       open,
       editable: this.isEditable,
       isGM: game.user.isGM,
@@ -1140,6 +1140,10 @@ export class FlowStateActorSheet extends HandlebarsApplicationMixin(ActorSheetV2
       statGroups: Object.values(groups),
       sizeChoices: Object.fromEntries([...Object.keys(SIZES), ...(actor?.type === "npc" ? ["6", "7"] : [])].map(k => [k, `Size ${k}${Number(k) > 5 ? " (rare)" : ""}`])),
       senseChoices: SENSE_LEVELS,
+      // Lift, the senses and Fully Magical are edited as stored: abilities raise them in play, and saving the sheet must not write the raised value back.
+      stored: (src => ({ lift: src.lift ?? 0, magical: !!src.magical, senses: src.senses ?? sys.senses,
+        liftNow: (sys.lift ?? 0) !== (src.lift ?? 0) ? sys.lift : null, magicalNow: !!sys.magical !== !!src.magical,
+        sensesNow: Object.fromEntries(["sight", "hearing", "smell"].map(k => [k, sys.senses?.[k] !== (src.senses ?? sys.senses)?.[k] ? SENSE_LEVELS[sys.senses?.[k]] ?? "" : ""])) }))(actor._source?.system ?? sys),
       // The poles (Wonders) it serves, for the Bestiary (Recognition, Bounty, Follow the Pole, Pack Hunter, Pole-Bound): its own, its Patron, and the GM's mark.
       poles: {
         auto: [...new Set([bestiaryRules.wonderOf(actor), actor.getFlag?.("flowstate", "patron")].filter(Boolean))].map(w => mentalRules.wonderById(w)?.name).filter(Boolean).join(", "),

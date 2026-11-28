@@ -13,8 +13,8 @@
       <span><strong>Space</strong> {{d.size.space}}</span>
       <span><strong>Rations/day</strong> {{d.size.rations}}</span>
       <span><strong>Terminal velocity</strong> {{d.size.terminal}} rd</span>
-      <label><strong>Lift</strong> <input type="number" name="system.lift" value="{{system.lift}}" {{#unless editable}}disabled{{/unless}}></label>
-      <label><input type="checkbox" name="system.magical" {{checked system.magical}} {{#unless editable}}disabled{{/unless}}> Fully Magical</label>
+      <label><strong>Lift</strong> <input type="number" name="system.lift" value="{{stored.lift}}" {{#unless editable}}disabled{{/unless}}>{{#if stored.liftNow}} <small data-tooltip="With what is raising it right now">now {{stored.liftNow}}</small>{{/if}}</label>
+      <label><input type="checkbox" name="system.magical" {{checked stored.magical}} {{#unless editable}}disabled{{/unless}}> Fully Magical{{#if stored.magicalNow}} <small>(it is: a Summon)</small>{{/if}}</label>
       <label><input type="checkbox" name="system.supernatural" {{checked system.supernatural}} {{#unless editable}}disabled{{/unless}}> Supernatural</label>
     </div>
     {{/if}}
@@ -45,9 +45,9 @@
 
     <section class="fs-senses">
       <h3>Senses</h3>
-      <div class="fs-cond"><label>Sight</label><select name="system.senses.sight" {{#unless editable}}disabled{{/unless}}>{{selectOptions senseChoices selected=system.senses.sight}}</select></div>
-      <div class="fs-cond"><label>Hearing</label><select name="system.senses.hearing" {{#unless editable}}disabled{{/unless}}>{{selectOptions senseChoices selected=system.senses.hearing}}</select></div>
-      <div class="fs-cond"><label>Smell</label><select name="system.senses.smell" {{#unless editable}}disabled{{/unless}}>{{selectOptions senseChoices selected=system.senses.smell}}</select></div>
+      <div class="fs-cond"><label>Sight</label><select name="system.senses.sight" {{#unless editable}}disabled{{/unless}}>{{selectOptions senseChoices selected=stored.senses.sight}}</select>{{#if stored.sensesNow.sight}} <small>now {{stored.sensesNow.sight}}</small>{{/if}}</div>
+      <div class="fs-cond"><label>Hearing</label><select name="system.senses.hearing" {{#unless editable}}disabled{{/unless}}>{{selectOptions senseChoices selected=stored.senses.hearing}}</select>{{#if stored.sensesNow.hearing}} <small>now {{stored.sensesNow.hearing}}</small>{{/if}}</div>
+      <div class="fs-cond"><label>Smell</label><select name="system.senses.smell" {{#unless editable}}disabled{{/unless}}>{{selectOptions senseChoices selected=stored.senses.smell}}</select>{{#if stored.sensesNow.smell}} <small>now {{stored.sensesNow.smell}}</small>{{/if}}</div>
     </section>
 
     <section class="fs-poles">

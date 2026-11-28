@@ -32,7 +32,7 @@ export function touching(a, b) {
  */
 export function candidateSpots(anchor, mover, preferred = { x: 1, y: 0 }, n = 16) {
   const c = centre(anchor);
-  const base = Math.atan2(preferred.y || 0, preferred.x || 1);
+  const base = Math.atan2(preferred.y ?? 0, preferred.x ?? 1);
   const out = [];
   for (let k = 0; k < n; k++) {
     // 0, +1, -1, +2, -2 ... steps away from the preferred direction

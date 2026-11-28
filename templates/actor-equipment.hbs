@@ -52,7 +52,7 @@
         <td><a data-action="editItem" class="fs-item-link">{{name}}</a><div class="fs-sub">{{#if profile.valid}}{{profile.label}} · {{#if system.natural}}Natural{{else}}G{{system.grade}}{{/if}} · ×{{profile.mult}}{{else}}<span class="fs-warn">{{profile.error}}</span>{{/if}}</div></td>
         <td>{{profile.limit}}</td>
         <td>{{system.durability.value}}/{{system.durability.max}}{{#if system.broken}} <span class="fs-warn">broken</span>{{/if}}</td>
-        <td class="fs-sub">{{#if profile.valid}}{{#if profile.stealthDis}}Dis ×{{profile.stealthDis}}{{else}}—{{/if}} / {{profile.moveText}}{{/if}}</td>
+        <td class="fs-sub">{{#if profile.valid}}{{#if stealthAuto}}Stealth auto-fails{{else if profile.stealthDis}}Dis ×{{profile.stealthDis}}{{else}}—{{/if}} / {{profile.moveText}}{{/if}}</td>
         <td class="fs-row-actions">
           {{#if @root.isGM}}{{#if system.wear}}<button type="button" data-action="repair" data-tooltip="Repair to full"><i class="fa-solid fa-hammer"></i></button>{{/if}}{{/if}}
           {{#if ../editable}}<button type="button" data-action="deleteItem" data-tooltip="Drop or delete"><i class="fa-solid fa-trash"></i></button>{{/if}}

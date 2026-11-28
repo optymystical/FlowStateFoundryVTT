@@ -1613,7 +1613,13 @@ export const GM_ACTIONS = {
   },
   async spellEffect({ target, effect }) {
     const actor = await fromUuid(target);
-    if (actor) await applySpellEffect(actor, effect);
+    if (!actor) return;
+    await applySpellEffect(actor, effect);
+    // Painless, Adamant and the like move the Pain Threshold: the asking client can't see that yet, so being awake is settled here.
+    if (effect?.painDown || effect?.painUp) {
+      const hp = actor.system.hp?.value ?? 0, out = hp > 0 && hp < (actor.system.hp?.pain ?? 0);
+      if (out !== !!actor.statuses?.has?.("unconscious")) await setStatus(actor, "unconscious", out);
+    }
   },
   async setGrapple({ target, grappler }) {
     const actor = await fromUuid(target);

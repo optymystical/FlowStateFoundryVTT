@@ -145,7 +145,9 @@ export async function placeSpellTerrain({ actor, kind, body, target = null, ritu
 export async function gmCreate({ sceneId, data }) {
   const scene = game.scenes.get(sceneId);
   if (!scene) return;
-  await scene.createEmbeddedDocuments("Region", [{ ...data, visibility: GM_ONLY }]);
+  // Only what a terrain square is made of (relay-guard.mjs checks the same): never a Region behavior.
+  const { name, color, shapes, flags } = data ?? {};
+  await scene.createEmbeddedDocuments("Region", [{ name, color, shapes, flags: { flowstate: flags?.flowstate ?? {} }, visibility: GM_ONLY }]);
 }
 
 /** One-time: terrain placed before it became GM-only (visibility "Always") is hidden from players. */

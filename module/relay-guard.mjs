@@ -7,8 +7,8 @@
 
 /** Fields the system writes on a creature it doesn't own: health, the pools, conditions, and the system's own flags. */
 const ACTOR_PATH = /^(system\.(hp\.(value|lost)|ap\.value|rp\.value|energy\.(value|bonus)|conditions\.[A-Za-z]+)|flags\.flowstate\.[\w.]+)$/;
-/** ...on an item: Durability, a Carapace, where a Ward is placed, conditions on it, and the system's own flags. */
-const ITEM_PATH = /^(system\.(wear|carapace|placedOn|conditions\.[A-Za-z]+)|flags\.flowstate\.[\w.]+)$/;
+/** ...on an item: Durability, a Carapace, where a Ward is placed, a Shroud's Alexandrite/Diamond memory, conditions on it, and the system's own flags. */
+const ITEM_PATH = /^(system\.(wear|carapace|placedOn|lastType|hitSources|conditions\.[A-Za-z]+)|flags\.flowstate\.[\w.]+)$/;
 /** ...on an Active Effect the system made: its numbers, its name and its description. */
 const EFFECT_PATH = /^(flags\.flowstate\.spellEffect\.[\w.]+|name|description)$/;
 
@@ -18,6 +18,16 @@ const GM_ONLY = new Set(["halfStealth", "fullStealth"]);
 const isObject = v => !!v && typeof v === "object" && !Array.isArray(v);
 const onlyPaths = (data, re) => isObject(data) && Object.keys(data).length > 0 && Object.keys(data).every(k => re.test(k));
 const finite = v => typeof v === "number" && Number.isFinite(v);
+const str = v => typeof v === "string" && v.length > 0;
+/** A plain item to create: a known kind with a name. */
+const ITEM_KINDS = new Set(["weapon", "armor", "foci", "shroud", "affix", "icon", "gear"]);
+const itemData = i => isObject(i) && ITEM_KINDS.has(i.type) && str(i.name);
+/** What a spell may write on its own area Region (Amplify, the anti-magic Ritual). */
+const TPL_FLAGS = new Set(["spell", "ritualOf", "casterUuid", "power", "health", "limit", "amplified"]);
+/** A terrain square: one rectangle, the system's own flags, nothing else (no behaviors). */
+const TERRAIN_KEYS = new Set(["name", "color", "visibility", "shapes", "flags"]);
+const terrainData = d => isObject(d) && Object.keys(d).every(k => TERRAIN_KEYS.has(k)) && Array.isArray(d.shapes) && d.shapes.length === 1 && d.shapes[0]?.type === "rectangle"
+  && ["x", "y", "width", "height"].every(k => finite(d.shapes[0][k])) && isObject(d.flags) && Object.keys(d.flags).every(k => k === "flowstate");
 const word = v => typeof v === "string" && /^[\w.]+$/.test(v) && !/(^|\.)(__proto__|constructor|prototype)(\.|$)/.test(v);
 
 /** Per-action checks for the requests whose payload carries data to write. Actions not listed here take only ids and numbers the GM side looks up itself. */
@@ -35,6 +45,16 @@ const CHECKS = {
   omenState: p => typeof p.omen === "string" && ["hostile", "free", "ally", "bind", "dismiss", "unbind", "rebound", "count"].includes(p.op),
   shopRegrade: p => typeof p.target === "string" && typeof p.owner === "string" && typeof p.item === "string" && Number.isInteger(p.grade) && p.grade >= 0 && p.grade <= 1000,
   shopSell: p => typeof p.target === "string" && typeof p.seller === "string" && typeof p.item === "string" && Number.isInteger(p.quantity) && p.quantity >= 1 && p.quantity <= 1000,
+  createTerrain: p => str(p.sceneId) && terrainData(p.data),
+  tplFlags: p => str(p.sceneId) && str(p.id) && isObject(p.flags) && Object.keys(p.flags).every(k => TPL_FLAGS.has(k)),
+  takeControl: p => str(p.actor) && str(p.caster),
+  deleteCreation: p => str(p.actorId),
+  deleteMade: p => Array.isArray(p.uuids) && p.uuids.every(str),
+  giveItems: p => str(p.actor) && Array.isArray(p.items) && p.items.length <= 50 && p.items.every(itemData),
+  createPile: p => str(p.sceneId) && finite(p.x) && finite(p.y) && itemData(p.item),
+  createWalls: p => str(p.sceneId) && Array.isArray(p.walls) && p.walls.length <= 200 && p.walls.every(w => isObject(w) && Array.isArray(w.c) && w.c.length === 4 && w.c.every(finite) && str(w.flags?.flowstate?.barrierOf)),
+  createCharacter: p => isObject(p.choice),
+  spiritCreate: p => str(p.actor) && str(p.sceneId) && finite(p.x) && finite(p.y),
   castChange: p => (p.power === undefined || finite(p.power)) && (p.hpLeft === undefined || finite(p.hpLeft)) && (p.damage === undefined || typeof p.damage === "string")
 };
 

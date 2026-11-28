@@ -596,8 +596,9 @@ export class CharacterWizard extends HandlebarsApplicationMixin(ApplicationV2) {
  * GM side: re-validate the choice (never trust the client), then create the locked character for the player
  * and make it their assigned character if they don't have one.
  */
-export async function createCharacterForUser({ userId, choice }) {
-  const user = game.users.get(userId);
+export async function createCharacterForUser({ userId, choice }, senderId = null) {
+  const user = game.users.get(senderId ?? userId);                        // a relayed request makes the asking player's character, whoever it names
+  userId = user?.id ?? userId;
   const rules = creationRules();
   const errors = creation.validate(choice, rules);
   if (!user || errors.length) {

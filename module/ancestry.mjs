@@ -923,9 +923,12 @@ GM_ACTIONS.spiritCreate = async function ({ actor: uuid, sceneId, x, y }, sender
   await scene.createEmbeddedDocuments("Token", [td.toObject()]);
 };
 /** Overgrowth: the oldest of a caster's three squares goes when a fourth grows. */
-GM_ACTIONS.overgrowthTrim = async function ({ sceneId, id }) {
+GM_ACTIONS.overgrowthTrim = async function ({ sceneId, id }, senderId = null) {
   const r = game.scenes.get(sceneId)?.regions?.get(id);
-  if (r?.flags?.flowstate?.overgrowthOf) await r.delete();
+  const of = r?.flags?.flowstate?.overgrowthOf, sender = senderId ? game.users.get(senderId) : null;
+  if (!of) return;
+  if (sender && !(await fromUuid(of))?.testUserPermission?.(sender, "OWNER")) return;          // your own Overgrowth only
+  await r.delete();
 };
 GM_ACTIONS.spiritRemove = async function ({ actor: uuid }, senderId = null) {
   const actor = await fromUuid(uuid), user = game.users.get(senderId) ?? game.user;

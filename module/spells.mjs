@@ -234,7 +234,7 @@ export function planCast(ctx, v) {
   // Ritual Casting (Magic Theory T2).
   // Instant Ritual (Grasp Arcana T5): the Spell is a Ritual without the hours (it still costs its AP/RP to cast, and the Mod's Threshold counts toward the lost max Energy).
   const instant = applied.some(a => !a.free && a.mod.name === "Instant Ritual");
-  const ritual = (!!v.ritual || instant) && theory >= 2;
+  const ritual = (!!v.ritual || instant) && theory >= 2 && !freeFrom;          // a Ritual's free cast isn't a new Ritual (an Instant Ritual's Mod is on every one of its casts)
   if ((v.ritual || instant) && theory < 2) errors.push("Ritual Casting needs Magic Theory Tier 2.");
 
   const react = applied.some(a => !a.free && a.mod.treeId === "magic-theory" && modKey(a.mod) === "react");
@@ -250,7 +250,7 @@ export function planCast(ctx, v) {
     let label = option.form === "raw" ? "Raw Casting" : option.form === "igniter" ? "Igniter" : "Channeler";
     // Deck Foci: a card cast as a Core has the Foci's Core TR, two cards combined its Combo TR (and they must be in your hand).
     if (option.deck) {
-      form = cores.length === 2 ? option.deck.tr[1] : option.deck.tr[0];
+      form = weave && !weave.keepTR ? 0 : cores.length === 2 ? option.deck.tr[1] : option.deck.tr[0];          // a woven spell gets no TR from a Deck either
       label = `Deck (${cores.length === 2 ? "Combo" : "Core"})`;
       const hand = [...option.deck.hand];
       for (const id of coreIds) { const i = hand.indexOf(id); if (i < 0) { errors.push(`${spellById(id)?.name ?? id} isn't one of the cards in your hand (Deck: draw from the Action List).`); break; } hand.splice(i, 1); }

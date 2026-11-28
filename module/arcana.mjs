@@ -172,7 +172,7 @@ async function shift({ actor, plan, profile, spec, mods, targets, ritualOf = nul
     const amount = applyStacks(5 * plan.power, castStacks(actor, plan));
     if (!item) { await post(actor, { title: `${esc(actor.name)} — Mend`, body: `<div class="fs-result">Mend restores ${amount} Durability to an object: nothing damaged was chosen.</div>` }); return true; }
     const free = !!plan.freeFrom;
-    if (item.system.durability?.value <= 0 && !free) { ui.notifications.warn(`${item.name} is broken: only a Ritual can Mend it.`); }
+    if (item.system.durability?.value <= 0 && !free) { await post(actor, { title: `${esc(actor.name)} — Mend`, body: `<div class="fs-result">${esc(item.name)} is broken: only a Ritual can Mend it. Nothing is mended.</div>` }); return true; }
     const back = Math.min(item.system.wear ?? 0, amount);
     if (item.isOwner !== false) await item.update({ "system.wear": (item.system.wear ?? 0) - back }, { flowstateSystem: true }); else await requestGM("wearItem", { uuid: item.uuid, amount: -back });
     await post(actor, { title: `${esc(actor.name)} — Mend`, body: `<div class="fs-result"><i class="fa-solid fa-hammer"></i> ${esc(item.name)} regains <strong>${back}</strong> Durability (up to ${amount}).</div><div class="fs-notes">Rarity and density limits apply; only damage dealt since the start of your last turn counts (a Ritual: any, even broken).</div>` });
@@ -485,11 +485,14 @@ async function ripSpell(entry, caster, mode, newTarget, ritualOf, limit = 5) {
 
 GM_ACTIONS.tplFlags = async ({ sceneId, id, flags }) => {
   const d = areas.areaRegion(globalThis.game.scenes.get(sceneId), id);
-  if (d) await d.update(Object.fromEntries(Object.entries(flags).map(([k, v]) => [`flags.flowstate.${k}`, v])));
+  const f = d?.flags?.flowstate;
+  if (f && (f.areaOf || f.spell || f.barrier || f.health !== undefined)) await d.update(Object.fromEntries(Object.entries(flags).map(([k, v]) => [`flags.flowstate.${k}`, v])));
 };
-GM_ACTIONS.takeControl = async ({ actor, caster }) => {
+GM_ACTIONS.takeControl = async ({ actor, caster }, senderId = null) => {
   const a = await fromUuid(actor), c = await fromUuid(caster);
-  if (!a || !c) return;
+  if (!a?.flags?.flowstate?.summon || !c) return;                         // Rip takes a Summon, nothing else
+  const sender = senderId ? globalThis.game.users.get(senderId) : null;
+  if (sender && !c.testUserPermission?.(sender, "OWNER")) return;          // ...for a caster the asking player runs
   const ownership = { ...(a.ownership ?? {}) };
   for (const [uid, lvl] of Object.entries(c.ownership ?? {})) if (uid !== "default" && lvl >= 3) ownership[uid] = 3;
   await a.update({ ownership, "flags.flowstate.summon.owner": c.uuid });
@@ -595,7 +598,7 @@ export async function checkEntry(token, changes) {
     if (!src) continue;
     const dist = p => canvas.grid.measurePath([tokenCentre(src), centre(p)]).distance;
     if (dist(after) <= 50 && dist(before) > 50) {
-      await secret(actor, a, { title: `${esc(a.name)} — Aura`, body: `<div class="fs-result">${esc(actor.name)} enters the aura: make the attack roll against them.</div>`, flags: { flowstate: { arcana: { acts: [{ act: "aura", target: actor.uuid, caster: a.uuid }] } } },
+      await secret(actor, a, { title: `${esc(a.name)} — Aura`, body: `<div class="fs-result">${esc(actor.name)} enters the aura: make the attack roll against them.</div>${actRow(a, 0, "aura", "Make the attack roll")}`, flags: { flowstate: { arcana: { acts: [{ act: "aura", target: actor.uuid, caster: a.uuid }] } } },
         });
     }
   }

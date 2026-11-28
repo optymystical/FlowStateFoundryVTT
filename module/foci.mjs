@@ -39,7 +39,8 @@ export function fociFx(actor, plan, dark = false) {
 /*  Per-turn state                              */
 /* -------------------------------------------- */
 
-const turnState = (actor, name) => { const s = actor.getFlag?.("flowstate", name); return s && s.key === stamp() ? s : { key: stamp() }; };
+// Outside combat there is no turn: every cast starts from nothing (a Wand's count, a Lens, Diamond and Alexandrite don't build up between fights).
+const turnState = (actor, name) => { const s = actor.getFlag?.("flowstate", name), key = stamp(); return key !== "ooc" && s && s.key === key ? s : { key }; };
 /** { [fociId]: { casts, last } } for this turn (Wand, Lens, Staff, Tome). */
 export const castState = actor => turnState(actor, "fociState");
 export async function recordCast(actor, fociId, coreKey) {
@@ -155,7 +156,9 @@ export async function deckTurnStart(actor) {
   if (!foci) return;
   const old = deckOf(actor);
   const all = [...(old?.draw ?? []), ...(old?.hand ?? []), ...(old?.discard ?? [])];
-  const deck = { draw: shuffle(all.length ? all : fullDeck(actor)), hand: [], discard: [] };
+  // The deck follows the Core Spells you know: learning or losing one rebuilds it.
+  const full = fullDeck(actor), same = all.length === full.length && [...all].sort().join() === [...full].sort().join();
+  const deck = { draw: shuffle(same ? all : full), hand: [], discard: [] };
   draw(deck, foci.system.profile.deckDraw);
   await save(actor, deck);
   await post(actor, { title: `${esc(actor.name)} — ${esc(foci.name)} (${esc(foci.system.profile.label)})`, body: `<div class="fs-result">Hand: ${deck.hand.map(nameOf).map(esc).join(", ") || "(empty)"}</div>` });

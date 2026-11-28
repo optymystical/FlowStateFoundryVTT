@@ -175,14 +175,14 @@ export function afflictHTML(v, power = 1) {
   return out.join("");
 }
 
-function previewHTML(plan, ctx) {
+function previewHTML(plan, ctx, actor = null) {
   if (!plan.ok) return `<p class="fs-warn">${plan.errors.map(esc).join(" ")}</p>`;
   const parts = [`${plan.base}${plan.combo ? " (Combo)" : ""}`, ...plan.applied.filter(a => a.threshold).map(a => `${a.mod.name} ${a.threshold}`)].join(" + ");
   const tr = plan.trParts.map(p => `${p.label} ${p.value}`).join(", ") || "none";
   return `<div class="fs-cast-sum">
     <div><strong>Threshold ${plan.threshold}</strong> <small>(${parts}${plan.tr ? ` − TR ${plan.tr}: ${tr}` : ""})</small></div>
     <div><strong>${plan.ritual ? `Ritual: ${plan.instantRitual ? "instant" : `${plan.ritualHours} h`}, −${plan.ritualLoss} max Energy` : `${plan.energy} Energy`}</strong>${plan.ritual && !plan.instantRitual ? "" : ` · ${plan.ap} ${plan.usesRP ? "RP" : "AP"}`}
-      · Spell Power ×${plan.power} <small>(${STATS[plan.scalingStat]?.label ?? plan.scalingStat} ${plan.scaling})</small> · ${esc(plan.attack ?? "")}${(() => { const r = fx.rangeText(plan, ctx.foci?.find(f => f.id === plan.option?.fociId)); return r ? `, <strong>range ${esc(r)}</strong>` : ""; })()}</div></div>`;
+      · Spell Power ×${plan.power} <small>(${STATS[plan.scalingStat]?.label ?? plan.scalingStat} ${plan.scaling})</small> · ${esc(plan.attack ?? "")}${(() => { const r = fx.rangeText(plan, actor ? fociFx.fociFx(actor, plan, false) : null);          /* the Affixes this cast goes through (Black Opal, Quartz, Agate) */ return r ? `, <strong>range ${esc(r)}</strong>` : ""; })()}</div></div>`;
 }
 
 /** Read the dialog's form into the values planCast() expects. */
@@ -195,7 +195,7 @@ function valuesFromForm(form) {
   return v;
 }
 
-function dialogHTML(ctx, v) {
+function dialogHTML(ctx, v, actor = null) {
   const known = spells.knownSpells(ctx.trees);
   const theory = tierOf(ctx.trees, "magic-theory");
   const opts = ctx.options.map(o => `<option value="${o.key}" ${o.key === v.via ? "selected" : ""} ${o.ok ? "" : "disabled"}>${esc(o.label)}${o.ok ? "" : ` — ${esc(o.reason)}`}</option>`).join("");
@@ -218,7 +218,7 @@ function dialogHTML(ctx, v) {
     ${ctx.magicBoost ? `<label class="fs-cast-mod"><input type="checkbox" name="magicBoost" ${v.magicBoost ? "checked" : ""}> <strong>Magic Boost</strong> <small>+100% Power to the Core or Combo's bolded effects, no extra Threshold (Elf; once per ${ctx.magicBoostScope})</small></label>` : ""}
     ${ctx.hematiteFoci?.length ? `<label class="fs-cast-mod"><input type="checkbox" name="hematite" ${v.hematite ? "checked" : ""}> <strong>Hematite</strong> <small>double the Power by spending Health equal to it</small></label>` : ""}
     ${theory >= 2 && !ctx.inCombat ? `<label class="fs-cast-mod"><input type="checkbox" name="ritual" ${v.ritual ? "checked" : ""}> <strong>Ritual</strong> <small>takes hours instead of AP, and lowers your max Energy while it lasts (out of combat)</small></label>` : ""}
-    <div class="fs-cast-preview">${previewHTML(spells.planCast(ctx, v), ctx)}</div>
+    <div class="fs-cast-preview">${previewHTML(spells.planCast(ctx, v), ctx, actor)}</div>
   </div>`;
 }
 
@@ -232,7 +232,7 @@ async function castDialog(actor, ctx) {
   return DialogV2().prompt({
     window: { title: `Cast a spell: ${actor.name}` },
     position: { width: Math.min(800, (globalThis.innerWidth ?? 840) - 40) },   // twice Foundry's default dialog width, or the screen if it's narrower
-    content: dialogHTML(ctx, v),
+    content: dialogHTML(ctx, v, actor),
     render: (event, dlg) => {
       const el = dlg?.element ?? dlg;
       const form = el?.querySelector?.("form");
@@ -261,7 +261,7 @@ async function castDialog(actor, ctx) {
           const id = m.querySelector('[name^="mod:"]')?.name.slice(4);
           m.dataset.tooltip = scaleBody(m.dataset.raw, (plan.power || 0) * (id && form.elements[`replace:${id}`]?.checked ? 2 : 1));          // a ticked Replacement doubles its numbers
         }
-        form.querySelector(".fs-cast-preview").innerHTML = previewHTML(plan, ctx);
+        form.querySelector(".fs-cast-preview").innerHTML = previewHTML(plan, ctx, actor);
         form.querySelector(".fs-cast-ap").hidden = !(ctx.options.find(o => o.key === form.elements.via?.value)?.ap?.length > 1);
         const ok = el.querySelector('button[data-action="ok"]');
         if (ok) ok.disabled = !plan.ok;
@@ -324,7 +324,7 @@ export async function castSpell(actor, preset = null, { weave = null, fire = nul
 
   const inCombat = inActiveCombat(actor);
   if (plan.ritual && inCombat && !plan.instantRitual) { ui.notifications.warn("Rituals take hours and can't be cast in combat."); return null; }
-  if (inCombat && !plan.usesRP && !weave && game.combat.combatant?.actor?.uuid !== actor.uuid) {
+  if (inCombat && !plan.usesRP && !weave && !fire && game.combat.combatant?.actor?.uuid !== actor.uuid) {
     ui.notifications.warn("You can only cast with AP on your own turn (the React Mod casts with RP instead).");
     return null;
   }
@@ -402,9 +402,12 @@ export async function castSpell(actor, preset = null, { weave = null, fire = nul
     if (!(await spendEnergy(actor, plan.energy, "casting"))) return null;
     // Hematite (Foci Affix): the doubled Power costs Health equal to the Power.
     if (plan.hematite && plan.hematiteCost) await actor.update({ "system.hp.value": actor.system.hp.value - plan.hematiteCost });
+    // Once per cast, whatever the spell goes on to do (a Staff or Gauntlet resolves twice; Emplace, Form and Restore make no attack).
+    if (!weave && plan.ap) await afterAttackCost(actor, plan.usesRP ? { rp: plan.ap } : { ap: plan.ap });   // Will of Body and Spirit (Mental T4)
+    if (!weave && plan.ap && inCombat) await actionSpent(actor, "magic", plan.ap);                          // Mire (Stagnation)
   }
-  if (plan.magicBoost) { const u = magicBoostUse(actor); await setActorFlag(actor, u.key, u.value); }
-  if (plan.bloodPrice) {
+  if (plan.magicBoost && !fire) { const u = magicBoostUse(actor); await setActorFlag(actor, u.key, u.value); }
+  if (plan.bloodPrice && !fire) {
     await actor.update({ "system.hp.value": actor.system.hp.value - (actor.system.skillPoints ?? 0) });
     if (game.combat?.started) await setActorFlag(actor, "ancUse", { bloodPrice: `${game.combat.id}:${game.combat.round}` });
   }
@@ -426,7 +429,7 @@ export async function castSpell(actor, preset = null, { weave = null, fire = nul
     if (antiMagic) { await requestGM("tplFlags", { sceneId: placed.sceneId, id: placed.templateId, flags: { spell: "antimagic", ritualOf, casterUuid: actor.uuid, power: plan.power } }); plan.note = "Ritual complete: the area is an anti-magic field. Magical creatures and creations take Strike's arcane damage when they enter it and at the start of your turn, until the Ritual ends."; }
     // Ritual Flame/Frost/Crackle/Glob: the spell stays held until the Ritual ends.
     if (heldRitual) await areasHeld(actor, { ...plan, ap: plan.option.ap.length === 1 ? plan.option.ap[0] : 2 }, profile, ids, fx.modCounts(plan.applied), ritualOf);
-    plan.note = heldRitual ? `Ritual complete: the ${profile.name.toLowerCase()} stays held until the Ritual ends (use it from the Action List for AP only).` : stored ? (t3 ? "Ritual complete: one free cast is ready (cast it again with the Ritual selected); on a hit its effect lasts until the Ritual ends." : "Ritual complete: two free casts of this spell are ready (cast it again with the Ritual selected).") : profile ? "" : "";
+    if (!antiMagic) plan.note = heldRitual ? `Ritual complete: the ${profile.name.toLowerCase()} stays held until the Ritual ends (use it from the Action List for AP only).` : stored ? (t3 ? "Ritual complete: one free cast is ready (cast it again with the Ritual selected); on a hit its effect lasts until the Ritual ends." : "Ritual complete: two free casts of this spell are ready (cast it again with the Ritual selected).") : "";
   } else if (plan.freeFrom && !fire) {
     const r = actor.effects.get?.(plan.freeFrom) ?? Array.from(actor.effects).find(e => e.id === plan.freeFrom);
     if (r?.flags?.flowstate?.ritual?.t3) {
@@ -457,6 +460,8 @@ export async function castSpell(actor, preset = null, { weave = null, fire = nul
     const trigger = values.delayTrigger || "the trigger you named";
     await applySpellEffect(actor, { kind: "delayed", caster: actor.uuid, name: `Delayed ${plan.cores.map(c => c.name).join(" + ")}`, trigger, targets: targets.map(t => t.actor.uuid),
       values: { ...values, conj: cjSpec ?? undefined, arcanaSpec: arcSpec ?? undefined, ritual: false, useRitual: "", hold: false }, description: `Waits for: ${trigger}. Trigger it from the Action List (until the start of your next turn).` });
+    if (plan.option?.fociId) await fociFx.recordCast(actor, plan.option.fociId, [...ids].sort().join("+"));
+    if (plan.option?.deck) await fociFx.playCards(actor, ids);
     await post(actor, { title: `${esc(actor.name)} — Delay`, body: `<div class="fs-result"><i class="fa-solid fa-hourglass-half"></i> ${esc(plan.cores.map(c => c.name).join(" + "))} is held, waiting for: <strong>${esc(trigger)}</strong> (against ${targets.length ? targets.map(t => esc(t.actor.name)).join(", ") : "its target"}). Use <em>Trigger delayed spell</em> in the Action List when it happens.</div>` });
     return plan;
   }
@@ -470,7 +475,7 @@ export async function castSpell(actor, preset = null, { weave = null, fire = nul
   else if (strikeSpec && Object.keys(strikeSpec).length) { await arcana.resolveStrike({ actor, plan, profile, mods, spec: strikeSpec, ritualOf }); }
   else if (conjureCast) { if (!plan.ritual) await conjure.resolve({ actor, plan, profile, spec: cjSpec, mods, ritualOf, targets, values }); }
   else if (arcanaCast) { if (!plan.ritual) await arcana.resolve({ actor, plan, profile, spec: arcSpec, mods, ritualOf, targets }); }
-  else if (profile && (!plan.ritual || profile.shield)) await resolveSpell(actor, plan, profile, ids, ritualOf, targets, meleeRange, ctx, values, { normalRange, weave, primary, rangedPlusArea });
+  else if (profile && (!plan.ritual || profile.shield)) await resolveSpell(actor, plan, profile, ids, ritualOf, targets, meleeRange, ctx, values, { normalRange, weave, primary, rangedPlusArea, placedArea: !!placed && !emplace });
   };
   // Foci that cast twice: Staff (after a different Core), Tome (after the same Core), Gauntlet (always, with the higher then the lower Scaling Stat).
   const coreKey = [...ids].sort().join("+");
@@ -500,7 +505,7 @@ function inMeleeRange(actor, other, from = null) {
 }
 
 /** Make the spell's attack: Pinpoint and melee range give Advantage, Targeted spells attack from half stealth. */
-async function resolveSpell(actor, plan, profile, ids, ritualOf, targets, melee, ctx, values, { normalRange = 200, weave = null, primary = [], rangedPlusArea = false } = {}) {
+async function resolveSpell(actor, plan, profile, ids, ritualOf, targets, melee, ctx, values, { normalRange = 200, weave = null, primary = [], rangedPlusArea = false, placedArea = false } = {}) {
   let targetActors = targets.map(t => t.actor);
   if (!targetActors.length && profile.shield) targetActors = [actor];     // a Shield with no target goes on yourself
   const area = plan.applied.some(a => ["Gravity Field", "Blast", "Aura"].includes(a.mod.name)) || rangedPlusArea;
@@ -534,7 +539,7 @@ async function resolveSpell(actor, plan, profile, ids, ritualOf, targets, melee,
   const attackOpts = { apCost: plan.ap,
     label: profile.name + (plan.hold ? " (held)" : ""), net: (pinpoint ? 1 : 0) + (melee && !plan.hold ? 1 : 0) + farNet + (plan.option?.fociId ? oversizedNet(actor, actor.items.get(plan.option.fociId)) : 0), stealth: plan.attack === "Targeted" ? "half" : "none", melee, area, push: false,
     damage: dice && !plan.hold ? `${dice.n}d${dice.sides}` : "", type: profile.damage?.type ?? "physical", stacks: fociSizeStacks(actor, plan), physical: false, shots: 1, critStacks: 0, pierce, bash, knockback: 0, cleave: 0,
-    notes: [...notes, fociSizeStacks(actor, plan) ? `${plan.option?.label ?? "Foci"} Size: ${fociSizeStacks(actor, plan) > 0 ? "Strengthened" : "Weakened"} ×${Math.abs(fociSizeStacks(actor, plan))}` : "", plan.hold ? `Held: no damage, ${holdRoll} worth of effect` : "", pierce ? `Pierce ${pierce} (ignores that much Limit)` : "", bash ? `Bash ${bash}` : "", area ? "Area: everything targeted is in the area" : ""].filter(Boolean), followups: [], ...(targetActors.length ? { targetActors } : {}),
+    notes: [...notes, fociSizeStacks(actor, plan) ? `${plan.option?.label ?? "Foci"} Size: ${fociSizeStacks(actor, plan) > 0 ? "Strengthened" : "Weakened"} ×${Math.abs(fociSizeStacks(actor, plan))}` : "", plan.hold ? `Held: no damage, ${holdRoll} worth of effect` : "", pierce ? `Pierce ${pierce} (ignores that much Limit)` : "", bash ? `Bash ${bash}` : "", area ? "Area: everything targeted is in the area" : ""].filter(Boolean), followups: [], ...(targetActors.length || placedArea ? { targetActors } : {})          /* a placed area with nobody in it attacks nobody (not whoever is still targeted) */,
     spell: { cores: ids, power: plan.power, ritualOf, scaling: plan.scaling, mods, exploit, replaced, dampen, pierceBold: mods.pierce ? mods.pierce * fx.piercePerStack(plan.power) : 0, pierceFlat: plan.fociFx?.affixes?.includes("painite") ? plan.fociFx.scalingMin * (plan.fociFx.doubled === "painite" ? 2 : 1) : 0, singleRoll: area && !mods.absorb, telegraph: plan.telegraph && mods.telegraph ? { guess: plan.telegraph } : null, hold: plan.hold, holdRoll,
       ...(plan.fociFx ? { fociFx: plan.fociFx } : {}),
       ...(profile.arcana?.kind === "mirage" ? { ritualFree: plan.t3Free ?? null, arcana: { sense: values?.sense, fidelity: values?.fidelityKind, fidelityRoll: values?.fidelityRoll } } : {}),
@@ -553,8 +558,6 @@ async function resolveSpell(actor, plan, profile, ids, ritualOf, targets, melee,
     first = await performAttack(actor, { ...attackOpts, area: false, targetActors: p, notes: [...attackOpts.notes, "Ranged part (primary target)"], spell: { ...attackOpts.spell, singleRoll: false } });
     await performAttack(actor, { ...attackOpts, area: true, notes: [...attackOpts.notes, "Area part"], spell: { ...attackOpts.spell, singleRoll: true, exploit: null } });
   } else first = await performAttack(actor, attackOpts);
-  if (!weave && plan.ap) await afterAttackCost(actor, plan.usesRP ? { rp: plan.ap } : { ap: plan.ap });   // Will of Body and Spirit (Mental T4)
-  if (!weave && plan.ap && inActiveCombat(actor)) await actionSpent(actor, "magic", plan.ap);            // Mire (Stagnation)
   // Aura (Illusion T5): remember it, so creatures that walk in later can be checked (everyone checked now is covered).
   if (mods.aura && profile.arcana?.kind === "mirage") {
     const { targetActors: _t, ...opts } = attackOpts;
@@ -719,6 +722,7 @@ export async function fireDelayed(actor, effectId) {
   const d = e?.flags?.flowstate?.spellEffect;
   if (!d || d.kind !== "delayed") return;
   const targets = (await Promise.all((d.targets ?? []).map(u => fromUuid(u)))).filter(Boolean);
-  await e.delete();
-  return castSpell(actor, d.values, { fire: { targets } });
+  const plan = await castSpell(actor, d.values, { fire: { targets } });
+  if (plan) await e.delete();                                            // it stays held if it couldn't go off
+  return plan;
 }

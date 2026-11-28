@@ -1,7 +1,8 @@
 // The GM relay only carries out what the system itself asks of it.
 const { relayAllowed, relayKey, makeQueue } = await import("../../module/relay-guard.mjs");
 let fails = 0; const ok2 = (c, m) => { console.log(`  ${c ? "PASS" : "FAIL"} ${m}`); if (!c) fails++; };
-const actions = { updateActor: 1, updateItem: 1, changeEffect: 1, setActorFlag: 1, setStatus: 1, moveToken: 1, wearItem: 1, castChange: 1, applyDamage: 1 };
+const actions = { updateActor: 1, updateItem: 1, changeEffect: 1, setActorFlag: 1, setStatus: 1, moveToken: 1, wearItem: 1, castChange: 1, applyDamage: 1,
+  createTerrain: 1, tplFlags: 1, giveItems: 1, createPile: 1, createWalls: 1, deleteMade: 1, takeControl: 1, createCharacter: 1 };
 const ok = (a, p) => relayAllowed(a, { action: a, ...p }, actions);
 
 console.log("== what the system sends is accepted");
@@ -13,7 +14,17 @@ ok2(ok("changeEffect", { uuid: "x", data: { "flags.flowstate.spellEffect.hp": 3,
 ok2(ok("setStatus", { target: "x", status: "dead", active: true }) && ok("setActorFlag", { target: "x", key: "lockedDown", value: 1 }) && ok("moveToken", { uuid: "x", x: 100, y: 200 }) && ok("wearItem", { uuid: "x", amount: 4 }), "statuses, flags, thrown tokens, wear");
 ok2(ok("applyDamage", { target: "x", amount: 5, type: "heat" }), "actions that only carry ids and numbers");
 
+ok2(ok("updateItem", { uuid: "x", data: { "system.wear": 5, "system.lastType": "heat", "system.hitSources": ["k|s"] } }), "a Shroud's wear with its Alexandrite/Diamond memory (someone else's placed Shroud)");
+const square = { name: "Rough", color: "#888", visibility: 0, shapes: [{ type: "rectangle", x: 0, y: 0, width: 200, height: 200, rotation: 0, hole: false }], flags: { flowstate: { terrain: "rough" } } };
+ok2(ok("createTerrain", { sceneId: "s", data: square }) && ok("tplFlags", { sceneId: "s", id: "r", flags: { health: 40, limit: 40 } }), "a terrain square, a spell's own area flags");
+ok2(ok("giveItems", { actor: "a", items: [{ name: "Made sword", type: "weapon", system: {} }] }) && ok("createPile", { sceneId: "s", x: 1, y: 2, item: { name: "Sword", type: "weapon", _id: "x", ownership: { default: 0 } } }), "a Made item, a dropped item");
+ok2(ok("createWalls", { sceneId: "s", walls: [{ c: [0, 0, 10, 10], move: 20, flags: { flowstate: { barrierOf: "t" } } }] }), "an Emplace barrier's walls");
+
 console.log("== what a modified client sends is refused");
+ok2(!ok("createTerrain", { sceneId: "s", data: { ...square, behaviors: [{ type: "executeScript" }] } }) && !ok("createTerrain", { sceneId: "s", data: { ...square, shapes: [{ type: "polygon", points: [] }] } }), "a Region with behaviors, or any other shape");
+ok2(!ok("tplFlags", { sceneId: "s", id: "r", flags: { terrain: "cleared" } }) && !ok("tplFlags", { sceneId: "s", id: "r", flags: { areaOf: "Actor.boss" } }), "area flags a spell doesn't write");
+ok2(!ok("giveItems", { actor: "a", items: [{ name: "x", type: "character" }] }) && !ok("giveItems", { actor: "a", items: "all" }) && !ok("createPile", { sceneId: "s", x: 1, y: 2, item: { type: "weapon" } }), "things that aren't items");
+ok2(!ok("createWalls", { sceneId: "s", walls: [{ c: [0, 0, 10, 10] }] }) && !ok("deleteMade", { uuids: "Scene.x" }) && !ok("takeControl", { actor: "a" }) && !ok("createCharacter", { choice: "x" }), "walls that aren't a barrier's, malformed requests");
 ok2(!ok("updateActor", { uuid: "x", data: { "system.stats.str": 99 } }), "stats");
 ok2(!ok("updateActor", { uuid: "x", data: { "system.hp.value": 1, "system.skillPoints": 999 } }), "one allowed field doesn't carry a forbidden one");
 ok2(!ok("updateActor", { uuid: "x", data: { ownership: { default: 3 } } }) && !ok("updateActor", { uuid: "x", data: { "system.trees.martial-theory": 5 } }), "ownership and skill trees");

@@ -311,7 +311,7 @@ export function hexEffect(h, profile) {
   const trig = fx.HEX_TRIGGERS[h.trigger]?.label ?? h.trigger;
   const penalty = h.penalty && (h.trigger === "roll" || h.trigger === "failsuccess") ? { roll: h.roll, amount: 1 } : null;
   return { ...h, kind: "hex", stack: true, onTargetTurn: !h.lastsToCaster, left: Number.isFinite(left) ? left : 99999, penalty, expiresAt: !h.ritual && !h.lastsToCaster && w !== undefined ? w + 60 : null, name: `${profile.name} (${h.trigger})`,
-    description: `Triggers on: ${trig}${h.trigger === "roll" || h.trigger === "failsuccess" ? ` (${fx.ROLL_TYPES[h.roll] ?? h.roll}${h.trigger === "failsuccess" ? `, ${h.outcome}` : ""})` : ""}${h.detail ? ` — ${h.detail}` : ""}. ${h.noCheck ? "" : "Build check (${h.req ?? 3} or higher), "}${h.type === "health" ? `${dice(h.n, h.sides)} health` : `${dice(h.n, h.sides)} ${typeLabel(h.type)}`}.` };
+    description: `Triggers on: ${trig}${h.trigger === "roll" || h.trigger === "failsuccess" ? ` (${fx.ROLL_TYPES[h.roll] ?? h.roll}${h.trigger === "failsuccess" ? `, ${h.outcome}` : ""})` : ""}${h.detail ? ` — ${esc(h.detail)}` : ""}. ${h.noCheck ? "" : `Build check (${h.req ?? 3} or higher), `}${h.type === "health" ? `${dice(h.n, h.sides)} health` : `${dice(h.n, h.sides)} ${typeLabel(h.type)}`}.` };
 }
 const hexTriggerText = h => `${fx.HEX_TRIGGERS[h.trigger]?.label ?? h.trigger}${h.trigger === "roll" || h.trigger === "failsuccess" ? ` (${fx.ROLL_TYPES[h.roll] ?? h.roll}${h.trigger === "failsuccess" ? `, ${h.outcome}` : ""})` : ""}${h.detail ? ` — ${esc(h.detail)}` : ""}`;
 export function hexCard(target, h) {
@@ -377,7 +377,7 @@ async function fireHex(actor, e) {
     const total = applyStacks(dmg.total, stacks);
     html.push(`<div class="fs-result">${dice(d.n, sides)} = ${dmg.total}${stacks ? ` (${stacks > 0 ? "Strengthened" : "Weakened"} ×${Math.abs(stacks)} → ${total})` : ""} ${typeLabel(d.type)}${d.fester && d.procs ? ` (Fester: d${sides})` : ""}${direct ? ` (+${d.livingDie} die size: living, direct)` : ""}${low ? ` (+${low} Strengthened: the check rolled half or less)` : ""}.</div>`);
     const out = await dealDamage(actor, total, dmgOpts, html);
-    destroyed = actor.system.hp.value - out.outcome.toHp <= 0;
+    destroyed = actor.system.hp.value <= 0;                                // dealDamage has applied it
     const ex = d.extra ?? {};
     if (ex.force) { const f = await forceRoll(caster, actor, { n: ex.force[0], sides: ex.force[1] }, cast); html.push(f.html); rolls.push(...f.rolls); push = f.push; }
     if (ex.ignite) { const r = await roll(dice(ex.ignite[0], ex.ignite[1])); rolls.push(r); html.push(await stackLine(actor, "ignite", applyStacks(r.total, cast), out.outcome, caster)); }

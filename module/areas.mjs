@@ -267,12 +267,12 @@ function segmentTouchesArea(tpl, a, b, grid = { size: 100, distance: 5 }) {
 }
 
 /** Which side of a barrier a point is on: a line has a left and a right; a radius or cone has an inside and an outside. */
-function barrierSide(tpl, p) {
+function barrierSide(tpl, p, grid) {
   if (tpl.t === "ray") {
     const rad = (tpl.direction * Math.PI) / 180;
     return Math.sign(-(p.x - tpl.x) * Math.sin(rad) + (p.y - tpl.y) * Math.cos(rad)) || 1;
   }
-  return pointInArea(tpl, p.x, p.y) ? 1 : -1;
+  return pointInArea(tpl, p.x, p.y, grid) ? 1 : -1;
 }
 
 /**
@@ -283,8 +283,8 @@ function barrierSide(tpl, p) {
 export function barrierBlocks(tpl, caster, attacker, target, grid = { size: 100, distance: 5 }, front = null) {
   if (!segmentTouchesArea(tpl, attacker, target, grid)) return false;
   if (tpl.t === "ray" && front) return (attacker.x - tpl.x) * front.x + (attacker.y - tpl.y) * front.y > 0;
-  const protectedSide = barrierSide(tpl, caster);
-  return barrierSide(tpl, attacker) !== protectedSide;
+  const protectedSide = barrierSide(tpl, caster, grid);
+  return barrierSide(tpl, attacker, grid) !== protectedSide;
 }
 
 /** Emplace barriers on the scene that stand between an attacker's and a target's tokens: [{ id, sceneId, hp }]. */

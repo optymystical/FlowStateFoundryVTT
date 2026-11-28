@@ -17,16 +17,19 @@ const roll = async formula => new Roll(formula).evaluate();
 /*  Small helpers                               */
 /* -------------------------------------------- */
 
-/** Per-turn counters on the caster: { key, targets: { uuid: n } }, reset when the turn changes. */
+/**
+ * Per-turn counters on the caster: { key, list: [[uuid, n]] }, reset when the turn changes. A list, not an object keyed by uuid: Foundry reads the dots
+ * of a uuid in a flag's key as nesting (so the count was never found again), and merges an object into last turn's (so old counts came back).
+ */
 const counter = (actor, name) => {
   const c = actor.getFlag?.("flowstate", name);
-  return c && c.key === turnKey() ? c.targets ?? {} : {};
+  return c && c.key === turnKey() ? Object.fromEntries(c.list ?? []) : {};
 };
 export const countFor = (actor, name, targetUuid) => counter(actor, name)[targetUuid] ?? 0;
 async function bump(actor, name, targetUuid) {
   const t = counter(actor, name);
   t[targetUuid] = (t[targetUuid] ?? 0) + 1;
-  await setActorFlag(actor, name, { key: turnKey(), targets: t });
+  await setActorFlag(actor, name, { key: turnKey(), list: Object.entries(t) });
 }
 
 /** Remove Energy from a creature. Returns { removed, remaining }. */
@@ -173,11 +176,12 @@ export function brandExtra(actor, type, brandBy) {
 /*  After the damage                            */
 /* -------------------------------------------- */
 
-/** Stain stacks you applied (for Catalyst): { casterUuid: n } on the target. */
+/** Stain stacks you applied (for Catalyst): [[casterUuid, n]] on the target (a list: a uuid can't be a flag's key, see `counter`). */
+const stainsFrom = target => { const f = target.getFlag?.("flowstate", "stainFrom"); return Object.fromEntries(Array.isArray(f) ? f : []); };
 async function trackStain(target, caster, amount) {
-  const cur = target.getFlag?.("flowstate", "stainFrom") ?? {};
+  const cur = stainsFrom(target);
   cur[caster.uuid] = (cur[caster.uuid] ?? 0) + amount;
-  await setActorFlag(target, "stainFrom", cur);
+  await setActorFlag(target, "stainFrom", Object.entries(cur));
 }
 
 /**
@@ -264,7 +268,7 @@ export async function afterDamage(ctx) {
   }
   // Catalyst (Acid T5): the Stains you applied to them deal their damage now.
   if (m.catalyst) {
-    const mine = Math.min((target.getFlag?.("flowstate", "stainFrom") ?? {})[attacker.uuid] ?? 0, stainTotal(target.system.conditions));
+    const mine = Math.min(stainsFrom(target)[attacker.uuid] ?? 0, stainTotal(target.system.conditions));
     if (mine > 0) { html.push(`<div class="fs-notes">Catalyst: ${mine} of your Stain stacks go off.</div>`); html.push(await dealDamage(target, mine, "acid")); }
   }
   // Lightning Rod (Radiation T3): the primary target takes 1d10 radiation whenever another target takes damage from this spell.

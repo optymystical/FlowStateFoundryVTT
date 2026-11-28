@@ -96,7 +96,7 @@ function closeHere(id, title = null) {
   if (shown) { try { shown.dialog.close(); } catch (err) { /* already closed */ } }
   else if (title) {
     // No handle (Foundry didn't hand the dialog over): close an open dialog of ours with the same title.
-    try { for (const app of foundry.applications.instances?.values?.() ?? []) if (app instanceof DialogV2() && app.title === title) app.close(); } catch (err) { /* nothing to close */ }
+    try { for (const app of foundry.applications.instances?.values?.() ?? []) if (app instanceof foundry.applications.api.DialogV2 && app.title === title) app.close(); } catch (err) { /* nothing to close */ }
   }
   const waiting = pending.get(id);
   if (waiting) { pending.delete(id); waiting.resolve(null); }

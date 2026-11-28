@@ -45,7 +45,7 @@ export async function flightCheck(actor, reason) {
   await startFalling(actor, can ? "didn't stabilize" : "no RP to stabilize");
 }
 /** Damage landed: a hit of at least 1/10 of Max HP knocks a flyer off balance. */
-export const afterDamage = (actor, amount) => (amount >= Math.floor((actor.system.hp?.max ?? 0) / 10) && amount > 0 ? flightCheck(actor, `${esc(actor.name)} took ${amount} damage (a tenth of their Max HP or more)`) : null);
+export const afterDamage = (actor, amount) => (amount >= Math.floor((actor.system.hp?.max ?? 0) / 10) && amount > 0 ? flightCheck(actor, `${actor.name} took ${amount} damage (a tenth of their Max HP or more)`) : null);
 
 /** The start of a falling creature's turn: accrue Gravity Force and fall. Runs on the GM (or whoever runs the turn change). */
 export async function turnStart(actor) {

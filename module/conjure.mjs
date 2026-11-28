@@ -109,7 +109,7 @@ export async function leaveCombats(actorId) {
 
 GM_ACTIONS.deleteCreation = async ({ actorId }) => {
   const actor = globalThis.game.actors.get(actorId);
-  if (!actor) return;
+  if (!actor?.flags?.flowstate?.summon) return;                          // only a Summon or an Animation: never another creature
   await leaveCombats(actorId);
   for (const scene of globalThis.game.scenes) {
     const ids = scene.tokens.filter(t => t.actorId === actorId).map(t => t.id);
@@ -119,10 +119,10 @@ GM_ACTIONS.deleteCreation = async ({ actorId }) => {
 };
 GM_ACTIONS.giveItems = async ({ actor, items }) => {
   const a = await fromUuid(actor);
-  if (a) await a.createEmbeddedDocuments("Item", items, { flowstateAuto: true });
+  if (a && (a.documentName ?? "Actor") === "Actor") await a.createEmbeddedDocuments("Item", items, { flowstateAuto: true });
 };
 GM_ACTIONS.deleteMade = async ({ uuids }) => {
-  for (const u of uuids) { const i = await fromUuid(u); if (i) await i.delete({ flowstateTransfer: true }); }
+  for (const u of uuids) { const i = await fromUuid(u); if (i?.flags?.flowstate?.made && (i.documentName ?? "Item") === "Item") await i.delete({ flowstateTransfer: true }); }          // only Made items
 };
 
 /* -------------------------------------------- */
@@ -131,18 +131,26 @@ GM_ACTIONS.deleteMade = async ({ uuids }) => {
 
 const weaponChoices = () => Object.entries(WEAPON_TYPES).filter(([k, w]) => k !== "unarmed" && k !== "improvised" && !w.hidden).map(([k, w]) => [k, w.label]);
 
-/** The rarities a Make can use, and the equipment materials of that rarity for a weight. */
-function makeMaterials(kind, weight, rarities) {
-  const table = kind === "armor" ? ARMOR_MATERIALS : WEAPON_MATERIALS;
-  return Object.entries(table).filter(([, m]) => m.weights[weight] && rarities.includes(m.rarity)).map(([k, m]) => [k, `${m.label} (${RARITIES[m.rarity]})`]);
+/**
+ * The equipment materials a Make can use (its rarities), weapon and armor alike, and every weight: the dialog doesn't redraw as "What" or "Weight" change, so
+ * it offers them all, each material saying what it can be, and the check on Cast refuses a pair that doesn't exist ("Hardwood can't be heavy").
+ */
+function makeMaterials(rarities) {
+  const out = new Map();
+  for (const [kind, table] of [["weapon", WEAPON_MATERIALS], ["armor", ARMOR_MATERIALS]]) for (const [k, m] of Object.entries(table)) {
+    if (m.hidden || !rarities.includes(m.rarity)) continue;
+    const e = out.get(k) ?? out.set(k, { label: m.label, rarity: m.rarity, fits: [] }).get(k);
+    e.fits.push(`${kind}: ${Object.keys(m.weights).filter(w => m.weights[w]).join("/")}`);
+  }
+  return [...out].map(([k, e]) => [k, `${e.label} (${RARITIES[e.rarity]}; ${e.fits.join(", ")})`]);
 }
 
 function itemRowHTML(i, spec, rarities, complexity) {
   const it = spec.items?.[i] ?? {};
   const kind = it.kind ?? "weapon";
-  const weights = kind === "armor" ? Object.keys(ARMOR_WEIGHTS) : Object.keys(WEIGHTS);
+  const weights = [...new Set([...Object.keys(WEIGHTS), ...Object.keys(ARMOR_WEIGHTS)])];
   const weight = weights.includes(it.weight) ? it.weight : weights[0];
-  const mats = makeMaterials(kind, weight, rarities);
+  const mats = makeMaterials(rarities);
   const extra = Array.from({ length: complexity }, (_, k) => field(`Extra type ${k + 1}`, select(`i${i}x${k}`, [["", "—"], ...weaponChoices()], it.extra?.[k] ?? "")));
   return `<fieldset><legend>Object ${i + 1}</legend>
     ${field("What", select(`i${i}kind`, [["weapon", "Weapon (Archetypal)"], ["armor", "Armor (Archetypal)"], ["object", "Other object (Non-Archetypal)"]], kind))}
@@ -257,7 +265,7 @@ export function validate(ctx, spec) {
     for (const it of items) {
       if (it.kind === "object") continue;
       const table = it.kind === "armor" ? ARMOR_MATERIALS : WEAPON_MATERIALS, m = table[it.material];
-      if (!m) errors.push("Pick a material.");
+      if (!m || m.hidden) errors.push(`Pick a material ${it.kind === "armor" ? "armor" : "a weapon"} can be made of.`);
       else if (!m.weights[it.weight]) errors.push(`${m.label} can't be ${it.weight}.`);
       else if (!ctx.rarities.includes(m.rarity)) errors.push(`${m.label} is ${RARITIES[m.rarity]}: Make can only create ${ctx.rarities.map(r => RARITIES[r]).join(" or ")} equipment (Make Mk2 / Mk3 allow more).`);
     }

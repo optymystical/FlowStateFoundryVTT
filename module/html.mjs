@@ -40,3 +40,20 @@ export const formValuesNumeric = form => {
   for (const el of form.elements) if (el.name && !el.disabled) v[el.name] = el.type === "checkbox" ? el.checked : el.type === "number" ? Number(el.value) : el.value;
   return v;
 };
+
+/**
+ * HTML that came from another client (a question's text over the socket) made safe to show: no scripts, frames, styles or embedded objects, no event
+ * handler attributes, no `javascript:` links. The form controls a question needs (inputs, selects, labels) stay. Outside a browser it is returned as is.
+ */
+export function safeHTML(html) {
+  if (typeof globalThis.DOMParser !== "function") return String(html ?? "");
+  const doc = new globalThis.DOMParser().parseFromString(`<body>${String(html ?? "")}</body>`, "text/html");
+  doc.body.querySelectorAll("script, iframe, object, embed, link, style, meta, base").forEach(el => el.remove());
+  for (const el of doc.body.querySelectorAll("*")) {
+    for (const a of [...el.attributes]) {
+      const name = a.name.toLowerCase();
+      if (name.startsWith("on") || name === "srcdoc" || name === "formaction" || (["href", "src", "xlink:href", "action"].includes(name) && /^\s*(javascript|vbscript):/i.test(a.value)) || (name !== "src" && /^\s*data:/i.test(a.value))) el.removeAttribute(a.name);
+    }
+  }
+  return doc.body.innerHTML;
+}

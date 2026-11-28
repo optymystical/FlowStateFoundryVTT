@@ -188,12 +188,14 @@ export const medium = (actor, tier) => treeTier(actor, MEDIUM) >= tier && wearin
 
 const conMin = a => a?.system?.derived?.effective?.con?.min ?? 0;
 const conStat = a => a?.system?.derived?.effective?.con?.value ?? 0;
+/** The cap worn armor puts on its Scaling Stat: Grade × 10. A natural armor has no Grade and no cap. */
+const armorCap = a => (a?.system?.armor?.system?.natural ? Infinity : Math.max(1, a?.system?.armor?.system?.grade ?? 1) * 10);
 
 /** Energy costs (Medium Armor tree). Versatility (T5) makes the chosen one free until your next turn. */
 const MEDIUM_COST_BASE = {
   limber: a => Math.floor(conMin(a) / 4),   // T1
   // T2 Brace is a Parry on the armor: Energy = CON (capped by the armor's Grade × 10).
-  brace: a => Math.min(conStat(a), Math.max(1, a?.system?.armor?.system?.grade ?? 1) * 10),
+  brace: a => Math.min(conStat(a), armorCap(a)),
   shift: a => Math.floor(conMin(a) / 2)     // T4
 };
 export function mediumCost(actor, ability) {
@@ -333,8 +335,7 @@ export const titanic = (actor, tier) => treeTier(actor, TITANIC) >= tier && worn
  */
 export function braceInfo(actor) {
   const c = statMinOf(actor, "con");
-  const grade = actor?.system?.armor?.system?.grade ?? 1;
-  const scaling = Math.min(statValue(actor, "con"), Math.max(1, grade) * 10);
+  const scaling = Math.min(statValue(actor, "con"), armorCap(actor));
   const conV = statValue(actor, "con");
   if (medium(actor, 2)) return { tree: "Medium Armor", name: "Brace", cost: mediumCost(actor, "brace"), reduce: conV, harden: null };
   if (heavy(actor, 1)) return { tree: "Heavy Armor", name: "Brace", cost: scaling, reduce: conV, harden: heavy(actor, 4) ? c : null };

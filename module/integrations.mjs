@@ -5,6 +5,7 @@
  *    sheet's Action List (so the HUD offers exactly what it does, at the same costs) and its Reaction List (the popup and offer card switches).
  */
 import { buildActionList, buildReactionList, weaponRows, runActionRow } from "./sheets.mjs";
+import { esc } from "./html.mjs";
 import { notCreature } from "./kinds.mjs";
 
 /* -------------------------------------------- */
@@ -73,7 +74,7 @@ function hudActions(actor) {
       list.push({
         id,
         name: row.label,
-        tooltip: foundry.utils.escapeHTML([row.detail, row.tooltip].filter(Boolean).join(" · ") || row.label),
+        tooltip: esc([row.detail, row.tooltip].filter(Boolean).join(" · ") || row.label),
         info1: row.cost ? { text: row.cost } : undefined,
         info2: row.energy ? { text: row.energy, title: row.energyTip ?? "" } : undefined,
         icon1: row.icon ? `<i class="${row.icon}"></i>` : undefined,

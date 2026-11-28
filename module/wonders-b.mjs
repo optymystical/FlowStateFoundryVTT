@@ -1,10 +1,10 @@
 /**
  * The second batch of Wonders (Mental Stage 1 doc): Destruction, Peace, War, Adaptation and Perfection. Creation is in forging.mjs.
  * They register into wonders.mjs (`MODES`, `ACTS`, the provider lists) and mental.mjs calls `adjust` (damage dealt and taken), `onRollBuffs`
- * (Hone, Serenity, Provoke) and `damageStacks` (Hone) through `registerMental`.
+ * (Hone, Tranquility, Provoke) and `damageStacks` (Hone) through `registerMental`.
  */
 import {
-  post, putSpellEffect, spellEffects, changeEffect, setActorFlag, requestDamage, damageOutcome, guardDamage, giveStacks, requestGM, tokenDistance, attackerToken, pickSceneTarget, setGrapple
+  post, putSpellEffect, spellEffects, changeEffect, setActorFlag, requestDamage, damageOutcome, guardDamage, giveStacks, requestGM, tokenDistance, attackerToken, pickSceneTarget, setGrapple, findDefense
 } from "./actions.mjs";
 import { applyStacks, poolFormula } from "./rules.mjs";
 import { removeEnergy } from "./elemental.mjs";
@@ -14,7 +14,7 @@ import { askFor, runOnOwner, actorsInPlay } from "./ask.mjs";
 import { tierOf } from "./skills.mjs";
 import { isDeclined } from "./reactions.mjs";
 import { mayHelp, mayHarm } from "./sides.mjs";
-import { mental, bold, MODES, ACTS, ACT_PROVIDERS, MISS_PROVIDERS, MISS_AUTO, MISS_MODES, DAMAGE_PROVIDERS, CHOICE_PROVIDERS, COST_PROVIDERS, TURN_START, BEFORE_CLEAR, ON_CRIT, rolled, tenetFor, mantraHook, impulseHook, tryOnce, onceUsed, markOnce, actButtons } from "./wonders.mjs";
+import { mental, bold, MODES, ACTS, ACT_PROVIDERS, MISS_PROVIDERS, MISS_AUTO, MISS_MODES, DAMAGE_PROVIDERS, CHOICE_PROVIDERS, COST_PROVIDERS, TURN_START, BEFORE_CLEAR, ON_CRIT, rolled, tenetFor, mantraHook, impulseHook, tryOnce, onceUsed, markOnce, actButtons, negativeConditions } from "./wonders.mjs";
 import { notCreature, isLiving } from "./kinds.mjs";
 import { esc, DialogV2 } from "./html.mjs";
 import { energyHave } from "./consumables-rules.mjs";
@@ -212,7 +212,7 @@ ACTS.benediction = async (x, caster, target) => {
   }
   return true;
 };
-/** Serenity (Peace T2): a creature under your Peace Mode attacks or is attacked: that attack roll gets a stack of Disadvantage. */
+/** Tranquility (Peace T2): a creature under your Peace Mode attacks or is attacked: that attack roll gets a stack of Disadvantage. */
 async function serenity({ actor, roll: atk, die, net, targetActor }) {
   const rows = [];
   for (const who of [actor, targetActor]) for (const e of ["pacify", "absolution", "guard"].flatMap(k => fx(who, k))) {
@@ -221,14 +221,14 @@ async function serenity({ actor, roll: atk, die, net, targetActor }) {
   }
   const notes = [];
   for (const { caster } of rows) {
-    const ans = await askFor(caster, { react: "serenity", title: `${caster.name}: Serenity`, ok: `Use (⚡ ${Math.floor(minOf(caster, "pon") / 2)})`, html: `<p>${esc(actor.name)} makes an attack roll${targetActor ? ` against ${esc(targetActor.name)}` : ""} and one of them is under your Peace Mode. Spend <strong>${Math.floor(minOf(caster, "pon") / 2)}</strong> Energy to make that roll with a stack of Disadvantage (it's rerolled)?</p>` });
+    const ans = await askFor(caster, { react: "serenity", title: `${caster.name}: Tranquility`, ok: `Use (⚡ ${Math.floor(minOf(caster, "pon") / 2)})`, html: `<p>${esc(actor.name)} makes an attack roll${targetActor ? ` against ${esc(targetActor.name)}` : ""} and one of them is under your Peace Mode. Spend <strong>${Math.floor(minOf(caster, "pon") / 2)}</strong> Energy to make that roll with a stack of Disadvantage (it's rerolled)?</p>` });
     if (!ans) continue;
-    if (!(await mental.pay(caster, { energy: Math.floor(minOf(caster, "pon") / 2) }, "Serenity"))) continue;
+    if (!(await mental.pay(caster, { energy: Math.floor(minOf(caster, "pon") / 2) }, "Tranquility"))) continue;
     const r = await roll(poolFormula(1, die, net - 1));
     const old = atk.total;
     try { atk._total = r.total; } catch (e) { /* read-only */ }
     if (atk.total !== r.total) Object.defineProperty(atk, "total", { value: r.total, configurable: true });
-    notes.push(`Serenity: ${esc(caster.name)} gives the attack roll a stack of Disadvantage: ${old} → <strong>${r.total}</strong>.`);
+    notes.push(`Tranquility: ${esc(caster.name)} gives the attack roll a stack of Disadvantage: ${old} → <strong>${r.total}</strong>.`);
   }
   return notes;
 }
@@ -331,10 +331,9 @@ MODES["mental-adaptation-dream:second-wind"] = async c => {
 ACT_PROVIDERS.push(async c => c.mode.id === "mental-adaptation-dream:second-wind" && stacksOf(c.attacker).length >= 2
   ? [{ id: "cleanse", label: "Second Wind: remove a condition", tip: "Spend 2 Adaptation stacks to remove one negative condition from the target", cost: "2 stacks", target: c.target.uuid, caster: c.attacker.uuid, enhanced: !!c.enhanced }] : []);
 ACTS.cleanse = async (x, caster, target) => {
-  const conds = Object.entries(target.system.conditions ?? {}).filter(([, v]) => v > 0);
-  const stati = [...(target.statuses ?? [])].filter(s => ["prone", "grappled", "slowed", "blinded", "deafened", "restrained"].includes(s));
-  if (!conds.length && !stati.length) { ui.notifications.info(`${target.name} has no negative condition to remove.`); return false; }
-  const out = await mental.pickChoice?.(caster, "Remove which condition?", [...conds.map(([k, v]) => [k, `${k} (${v})`]), ...stati.map(s => [`status:${s}`, s])]);
+  const list = negativeConditions(target);
+  if (!list.length) { ui.notifications.info(`${target.name} has no negative condition to remove.`); return false; }
+  const out = await mental.pickChoice?.(caster, "Remove which condition?", list);
   if (!out) return false;
   if ((await spendStacks(caster, 2)) < 2) return false;
   if (out === "status:grappled") await setGrapple(target, null);          // the hold itself, not just its icon
@@ -451,10 +450,10 @@ ACTS.ego = async (x, caster) => {
 export const damageStacks = attacker => fx(attacker, "hone").some(e => dataOf(e).honeStr) ? 1 : 0;
 
 /* -------------------------------------------- */
-/*  Rolls: Hone, Provoke, Serenity              */
+/*  Rolls: Hone, Provoke, Tranquility             */
 /* -------------------------------------------- */
 
-/** An attack roll was made: Hone changes the result, Provoke is used up (and marks the attack as War-buffed), Serenity may reroll it with Disadvantage. */
+/** An attack roll was made: Hone changes the result, Provoke is used up (and marks the attack as War-buffed), Tranquility may reroll it with Disadvantage. */
 export async function onRollBuffs(ctx) {
   const { actor, type, roll: r, die, max } = ctx;
   const out = { notes: [], rolls: [] };
@@ -469,6 +468,7 @@ export async function onRollBuffs(ctx) {
       out.notes.push(`Hone: the attack roll ${d.honeSet ? "is set to" : "goes"} ${was} → <strong>${to}</strong>.`);
     }
     const pro = fx(actor, "provoke");
+    if (!pro.length && actor.getFlag?.("flowstate", "warBuff")) await setActorFlag(actor, "warBuff", null);          // left by a Provoked attack that missed
     if (pro.length) {
       await setActorFlag(actor, "warBuff", { casters: pro.map(e => ({ caster: dataOf(e).caster, power: dataOf(e).power, bstacks: dataOf(e).bstacks ?? 0, mode: "mental-war-nightmare:provoke" })) });
       for (const e of pro) await changeEffect(e, null);
@@ -552,6 +552,7 @@ export async function adjust({ attacker, target, amount, type, o = null, crit = 
   if (fx(target, "irradiated").length) notes.push(`Irradiated: +${fx(target, "irradiated").reduce((s, e) => s + dataOf(e).extra, 0)}`);
   for (const e of fx(target, "pacify")) { const d = dataOf(e); if (d.takenDice) n += await dealDice(d.takenDice, 8, "Pacify (Enhanced)", notes, -1, d.bstacks); }
   n -= await absolve(target, notes);
+  const boughtBefore = fx(target, "skinType").filter(e => dataOf(e).dtype === type);          // read before this hit's purchases are added
   for (const e of fx(target, "skin")) {
     const d = dataOf(e);
     if (d.dtype && d.dtype !== type) continue;
@@ -565,13 +566,13 @@ export async function adjust({ attacker, target, amount, type, o = null, crit = 
       if (k) {
         const total = bold(d.bstacks, (k + (d.enhanced ? 1 : 0)) * (k + (d.enhanced ? 1 : 0) + 1) / 2 * d.power);
         await spendStacks(caster, k);
-        await putSpellEffect(target, { kind: "skinType", caster: caster.uuid, name: `Adaptive Skin vs ${type} (−${total})`, dtype: type, dr: total, description: `Reduces ${type} damage by ${total} until the start of ${caster.name}'s next turn.` });
+        await putSpellEffect(target, { kind: "skinType", stack: true, caster: caster.uuid, name: `Adaptive Skin vs ${type} (−${total})`, dtype: type, dr: total, description: `Reduces ${type} damage by ${total} until the start of ${caster.name}'s next turn.` });
         cut += total; notes.push(`${k} Adaptation stack${k === 1 ? "" : "s"}: −${total} against ${esc(type)}`);
       }
     }
     n -= cut; notes.push(`Adaptive Skin: −${cut}`);
   }
-  for (const e of fx(target, "skinType")) { const d = dataOf(e); if (d.dtype === type && !fx(target, "skin").some(s => dataOf(s).caster === d.caster && !dataOf(s).dtype)) { n -= d.dr; notes.push(`Adaptive Skin (${type}): −${d.dr}`); } }
+  for (const e of boughtBefore) { const d = dataOf(e); n -= d.dr; notes.push(`Adaptive Skin (${esc(type)}, bought earlier): −${d.dr}`); }
   // Frozen (Enhanced Freeze): damage removes the Energy block and is doubly Strengthened.
   for (const e of fx(target, "freezeBlock")) if (dataOf(e).enhanced) { n = applyStacks(n, 2); notes.push("Frozen (Enhanced): the damage is doubly Strengthened and lifts the Energy block"); await changeEffect(e, null); }
   // Reactions of others: Dampen (Peace Tenet) lowers it, Guard redirects a chunk.
@@ -654,6 +655,13 @@ COST_PROVIDERS.push((actor, { wonder, choices }) => wonder.id === ids.peace && c
   ? { energy: 2 * minOf(actor, "pon"), flags: { benediction: true }, notes: ["Benediction: it duplicates if it hits"] } : null);
 MISS_PROVIDERS.push(async c => {
   if (c.mode.wonder !== ids.peace || !c.m.benediction) return [];
+  // One refund per Manifest, and only when it hit nobody: with several targets the last one to be settled gives it, if the others all missed.
+  const count = c.attackMessage?.getFlag?.("flowstate", "attack")?.targets?.length ?? 1;
+  for (let i = 0; i < count && count > 1; i++) {
+    if (i === c.index) continue;
+    const d = findDefense(c.attackMessage.id, i)?.getFlag?.("flowstate", "defense");
+    if (!d || d.result?.hit) return [];
+  }
   const e = c.attacker.system.energy, back = Math.min(2 * minOf(c.attacker, "pon"), (e?.max ?? 0) - (e?.value ?? 0));
   if (back > 0) await setCond(c.attacker, { "system.energy.value": e.value + back });
   await post(c.attacker, { title: `${esc(c.attacker.name)} — Benediction`, body: `<div class="fs-notes">The Mode missed: Benediction's ${back} Energy is refunded.</div>` });

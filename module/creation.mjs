@@ -34,7 +34,7 @@ import { FOCI_TYPES, SHROUD_TYPES, AFFIXES, AFFIX_RARITIES, AFFIX_SIDES } from "
 import { FORMS } from "./mental-rules.mjs";
 import { ITEM_CATALOG, isGenerated, itemData } from "./catalog.mjs";
 import { POTIONS, lesserPotions, potionKey } from "./consumables-rules.mjs";
-import { freeTreesFor, cultureErrors, ancestrySize, GLAND_ELEMENTS } from "./abc-rules.mjs";
+import { freeTreesFor, cultureErrors, ancestrySize, GLAND_ELEMENTS, ANCESTRIES } from "./abc-rules.mjs";
 
 // 45 stat points (15 Skill Points) plus the Background's 15 free points of trees (Flow State - ABCs).
 export const DEFAULT_RULES = { statPoints: 45, items: 4, maxRarity: "uncommon", grade: 10 };
@@ -58,12 +58,14 @@ export const statTotal = stats => Object.keys(STATS).reduce((n, k) => n + (Numbe
 const skillPointsFor = statPoints => Math.floor(statPoints / 3);
 
 const rarityOk = (rarity, max) => rarityRank(rarity) <= rarityRank(max);
+/** Something a world still offers: it exists and the GM hasn't hidden it (World data). */
+const offered = e => !!e && !e.hidden;
 
 /** Materials a starting item may use: valid for the weight and within the rarity cap. */
 export function allowedMaterials(kind, weight, maxRarity) {
   const table = kind === "armor" ? ARMOR_MATERIALS : WEAPON_MATERIALS;
   return Object.fromEntries(Object.entries(table)
-    .filter(([, m]) => m.weights[weight] && rarityOk(m.rarity, maxRarity))
+    .filter(([, m]) => !m.hidden && m.weights[weight] && rarityOk(m.rarity, maxRarity))
     .map(([k, m]) => [k, `${m.label} (${RARITIES[m.rarity]})`]));
 }
 
@@ -115,7 +117,7 @@ const firstForm = maxRarity => { const ok = allowedForms(maxRarity); return ok.a
 
 /** Affixes a starting character may pick (within the rarity cap). */
 export function allowedAffixes(maxRarity) {
-  return Object.fromEntries(Object.entries(AFFIXES).filter(([, a]) => rarityOk(a.rarity, maxRarity))
+  return Object.fromEntries(Object.entries(AFFIXES).filter(([, a]) => !a.hidden && rarityOk(a.rarity, maxRarity))
     .map(([k, a]) => [k, `${a.label} (${AFFIX_RARITIES[a.rarity]})`]));
 }
 
@@ -180,6 +182,7 @@ export function validate(choice, rules = DEFAULT_RULES) {
   const abc = cleanAbc(choice.abc);
   const free = freeTreesFor(abc);
   errors.push(...free.errors, ...cultureErrors(abc));
+  if (ANCESTRIES[abc.ancestry]?.hidden) errors.push(`${ANCESTRIES[abc.ancestry].name} isn't an Ancestry this world offers.`);
   const items = choice.items ?? [];
   if (items.length > rules.items) errors.push(`You can pick at most ${rules.items} starting items.`);
   if (items.filter(slotIsArmor).length > 1) errors.push("You can start with at most one armor.");
@@ -196,24 +199,25 @@ export function validate(choice, rules = DEFAULT_RULES) {
       if (!rarityOk(e.rarity ?? "common", rules.maxRarity)) errors.push(`${label}: ${e.name} is above the ${RARITIES[rules.maxRarity]} limit.`);
       continue;
     }
-    if (slot.kind === "foci") { if (!FOCI_TYPES[slot.fociType]) errors.push(`${label}: pick a Foci type.`); continue; }
-    if (slot.kind === "shroud") { if (!SHROUD_TYPES[slot.shroudType]) errors.push(`${label}: pick a Shroud type.`); continue; }
+    if (slot.kind === "foci") { if (!offered(FOCI_TYPES[slot.fociType])) errors.push(`${label}: pick a Foci type.`); continue; }
+    if (slot.kind === "shroud") { if (!offered(SHROUD_TYPES[slot.shroudType])) errors.push(`${label}: pick a Shroud type.`); continue; }
     if (slot.kind === "icon") {
       const f = FORMS[slot.iconForm];
-      if (!f) errors.push(`${label}: pick a Form.`);
+      if (!offered(f)) errors.push(`${label}: pick a Form.`);
       else if (!rarityOk(f.rarity, rules.maxRarity)) errors.push(`${label}: ${f.name} is above the ${RARITIES[rules.maxRarity]} limit.`);
       continue;
     }
     if (slot.kind === "affix") {
       const a = AFFIXES[slot.affix];
-      if (!a) { errors.push(`${label}: pick an Affix.`); continue; }
+      if (!offered(a)) { errors.push(`${label}: pick an Affix.`); continue; }
       if (!rarityOk(a.rarity, rules.maxRarity)) errors.push(`${label}: ${a.label} is above the ${RARITIES[rules.maxRarity]} limit.`);
       if (!AFFIX_SIDES[slot.side]) errors.push(`${label}: pick the form ${a.label} is attuned to (Offensive or Defensive).`);
       continue;
     }
     const table = slot.kind === "armor" ? ARMOR_MATERIALS : WEAPON_MATERIALS;
     const mat = table[slot.material];
-    if (!mat) { errors.push(`${label}: pick a material.`); continue; }
+    if (!offered(mat)) { errors.push(`${label}: pick a material.`); continue; }
+    if (slot.kind === "weapon" && (slot.type === "improvised" || !offered(WEAPON_TYPES[slot.type]))) { errors.push(`${label}: pick a weapon type.`); continue; }
     if (!rarityOk(mat.rarity, rules.maxRarity)) errors.push(`${label}: ${mat.label} is above the ${RARITIES[rules.maxRarity]} limit.`);
     const p = slot.kind === "armor"
       ? armorProfile({ weight: slot.weight, material: slot.material, grade: rules.grade }, 10)

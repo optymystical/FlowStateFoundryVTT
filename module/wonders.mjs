@@ -303,6 +303,15 @@ export async function resolveMode(c) {
 }
 
 export const MISS_PROVIDERS = [];
+/**
+ * The negative conditions on a creature that an effect can remove (Second Wind, the Fortune Table): its stacking conditions (Haste is no drawback) and the
+ * statuses that are conditions. Returns pairs for a picker: [key, label], a status as "status:<id>".
+ */
+export function negativeConditions(actor) {
+  const conds = Object.entries(actor?.system?.conditions ?? {}).filter(([k, n]) => n > 0 && k !== "haste");
+  const stati = [...(actor?.statuses ?? [])].filter(s => ["prone", "grappled", "fear"].includes(s));
+  return [...conds.map(([k, n]) => [k, `${k} (${n})`]), ...stati.map(s => [`status:${s}`, s])];
+}
 /** Damage changes from lasting effects (Light, Dark): ({ attacker, target, n, type, notes }) → the new damage, or undefined for no change. Run first in the damage-adjust pipeline. */
 export const DAMAGE_PROVIDERS = [];
 /** Things a missed Manifest does by itself: ({ attacker, target, m, mode }) → HTML to add to its card. */

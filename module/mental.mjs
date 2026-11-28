@@ -281,11 +281,11 @@ export async function pickMode(actor, modes, title) {
 }
 
 /** Manifest a known Mode at one specific target for free (an ability spreading it: Pollinate). */
-export async function manifestAt(actor, mode, target, { power, enhanced, range = "ranged", choices = {}, spread = false, label = null, extraModes = [] } = {}) {
+export async function manifestAt(actor, mode, target, { power, enhanced, range = "ranged", melee = false, choices = {}, spread = false, label = null, extraModes = [] } = {}) {
   const wonder = R.wonderById(mode.wonder);
   const text = R.scaleMentalText(enhanced ? `${mode.base} Enhanced: ${mode.enhanced || ""}` : mode.base, power, mode.name);
   const mental = { mode: mode.id, wonder: wonder.id, kind: wonder.kind, power, enhanced: !!enhanced, burst: false, range, alignStacks: 0, text, caster: actor.uuid, choices, spread, extraModes };
-  return performAttack(actor, { ...baseAttack, label: `${label ?? mode.name} (${mode.name})`, net: 0, stacks: 0, melee: false, area: false,
+  return performAttack(actor, { ...baseAttack, label: `${label ?? mode.name} (${mode.name})`, net: 0, stacks: 0, melee, area: false,
     notes: [`${label ?? "Free"}: ${mode.name} spreads to ${target.name}; its effect applies immediately`], mental, targetActors: [target] });
 }
 
@@ -383,7 +383,13 @@ export async function attuneIcon(actor, item = null) {
   if (helpless(actor)) return ui.notifications.warn(`${actor.name} can't act.`);
   const icons = actor.items.filter(i => i.type === "icon" && i.system.profile?.valid);
   if (!icons.length) return ui.notifications.info(`${actor.name} has no Icon.`);
-  const icon = item ?? (icons.length === 1 ? icons[0] : null);
+  // With several Icons the one to attune is picked first: the Tenets on offer and Bane's choice depend on which Icon it is.
+  let icon = item ?? (icons.length === 1 ? icons[0] : null);
+  if (!icon) {
+    const id = await pickChoice(actor, "Attune which Icon?", icons.map(i => [i.id, i.name]));
+    icon = icons.find(i => i.id === id) ?? null;
+    if (!icon) return;
+  }
   const profile = icon?.system.profile;
   const choices = icon ? R.tenetChoices(profile.align, trees(actor)) : [];
   const key = turnKey();
@@ -627,9 +633,10 @@ async function onResolve({ attacker, target, o, result, entry, dodgeRoll, index 
   if (m.quicksand) {
     if (!result.hit) return { html: `<div class="fs-notes">Quicksand misses: ${esc(target.name)} stays free.</div>` };
     const h = m.quicksand.held;
-    const { name, description, ...data } = h;
+    const { name, description, also = [], ...data } = h;
     if (h.kind === "hold") await setGrapple(target, attacker.uuid);
-    await putSpellEffect(target, { ...data, name, description });
+    await putSpellEffect(target, { ...data, name, description, stack: h.kind === "burden" });
+    for (const b of also) await putSpellEffect(target, { ...b, stack: true });          // every Burden the escape threw off
     return { html: `<div class="fs-result"><i class="fa-solid fa-hill-rockslide"></i> Quicksand: ${esc(target.name)} fails the escape check after all and is held again by <strong>${esc(name)}</strong>.</div>` };
   }
   if (m.hubris && result.hit && !result.noCrit) result = { ...result, crit: true, critStacks: 2, outcome: "Critical Hit (Hubris)" };
@@ -643,7 +650,7 @@ async function onResolve({ attacker, target, o, result, entry, dodgeRoll, index 
   }
   if (!result.hit) {
     // Mode-specific follow-ups on a miss (Instinct)
-    const missActs = await wonders.missActs({ attacker, target, m, mode, power: m.power, enhanced: m.enhanced, range: m.range, hit: false });
+    const missActs = await wonders.missActs({ attacker, target, m, mode, power: m.power, enhanced: m.enhanced, range: m.range, hit: false, attackMessage, index });
     if (missActs.length && !isDeclined(attacker, "wonderAbilities")) await post(attacker, { title: `${esc(attacker.name)} — ${esc(mode.name)}`, body: wonders.actButtons(missActs), flags: { flowstate: { mentalAct: { acts: missActs } } } });
     const missAuto = await wonders.missAuto({ attacker, target, m, mode });
     // Chant (Mental T3): once per Manifest, reroll a missed attack roll for the Enhance cost (keeping its Advantage/Disadvantage).

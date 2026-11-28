@@ -14,7 +14,7 @@ import { post, spendPoints, inActiveCombat, turnKey, setActorFlag, tokenDistance
 import { runOnOwner } from "./ask.mjs";
 import { ACTS } from "./wonders.mjs";
 import { opposed, allied } from "./sides.mjs";
-import { notCreature } from "./kinds.mjs";
+import { notCreature, actorKey } from "./kinds.mjs";
 import { resistFear } from "./generic.mjs";
 import { terrainRegionData } from "./terrain.mjs";
 import { poolFormula, DAMAGE_TYPES } from "./rules.mjs";
@@ -370,10 +370,11 @@ function portents() {
 export function damageStacks({ attacker, target, o, commit = false }) {
   if (!attacker || !target || T(target).order < 3 || !game.combat?.started) return { stacks: 0, parts: [] };
   const key = B.attackKey(o), seen = target.getFlag?.("flowstate", "clockSeen");
-  const mine = seen?.combat === game.combat.id ? seen.by?.[attacker.id ?? attacker.uuid] ?? [] : [];
+  const who = actorKey(attacker);                              // each token of an NPC is its own creature
+  const mine = seen?.combat === game.combat.id ? seen.by?.[who] ?? [] : [];
   if (!key || mine.includes(key)) return { stacks: 0, parts: [] };
   const by = seen?.combat === game.combat.id ? { ...(seen.by ?? {}) } : {};
-  by[attacker.id ?? attacker.uuid] = [...mine, key];
+  by[who] = [...mine, key];
   if (commit) setTimeout(() => setActorFlag(target, "clockSeen", { combat: game.combat.id, by }), 0);
   return { stacks: 1, parts: ["+1 Clockwork (a new attack)"] };
 }
@@ -386,12 +387,13 @@ export async function afterDamage(actor, amount, type, att) {
   if (!(amount > 0) || !actor) return;
   if (att && att.uuid !== actor.uuid) {
     const t = T(att);
+    const was = actor.getFlag?.("flowstate", "damagedBy");
     if (t.death >= 4) {
-      const log = { ...(actor.getFlag?.("flowstate", "damagedBy") ?? {}) };
+      const log = { ...(was ?? {}) };
       for (const [k, at] of Object.entries(log)) if (Date.now() - at > 30 * 60 * 1000) delete log[k];
-      log[att.id ?? att.uuid] = Date.now();
+      log[actorKey(att)] = Date.now();
       await setActorFlag(actor, "damagedBy", { ...log, last: att.uuid });
-    }
+    } else if (was?.last) await setActorFlag(actor, "damagedBy", { ...was, last: "" });          // someone else hurt it since: a kill now isn't the Death creature's (Carrion Flock)
     // Run Them Down (Light T3): a creature that damaged it must spend its first movement each turn moving toward it (resisted at its turn start).
     if (T(actor).light >= 3 && inActiveCombat(actor)) await setActorFlag(att, "chasing", { by: actor.uuid, at: Date.now() });
   }
@@ -461,7 +463,8 @@ export async function died(actor) {
       if (next) await markQuarry(w, next); else await w.unsetFlag("flowstate", "quarry");
     }
   }
-  const by = globalThis.fromUuidSync?.(actor.getFlag?.("flowstate", "damagedBy")?.last ?? "");
+  const lastBy = actor.getFlag?.("flowstate", "damagedBy")?.last;          // the last creature to damage it, when that was a Death Wonderborn
+  const by = lastBy ? globalThis.fromUuidSync?.(lastBy) : null;
   if (by && T(by).death >= 4 && !isWonderborn(actor)) await card(by, "Carrion Flock", `<div class="fs-result">${esc(by.name)} killed ${esc(actor.name)}: it rises as its carrion thrall within a minute (the GM makes it).</div>`);
 }
 
@@ -474,7 +477,7 @@ export function funeralFor(actor) {
   if (!log || !game.combat?.started) return null;
   for (const w of sceneCreatures()) {
     if (T(w).death < 5 || !alive(w) || w.uuid === actor.uuid) continue;
-    const at = log[w.id ?? w.uuid];
+    const at = log[actorKey(w)];
     if (!at) continue;
     const own = game.combat.combatant?.actor?.uuid === w.uuid;
     const since = Number(w.getFlag?.("flowstate", own ? "prevTurnStartedAt" : "turnStartedAt")) || Number(w.getFlag?.("flowstate", "turnStartedAt")) || 0;
@@ -640,10 +643,10 @@ async function bloom(actor) {
   const t = T(actor);
   if (t.life >= 3) {
     const near = sceneCreatures().filter(a => a.uuid !== actor.uuid && (dist(actor, a) ?? Infinity) <= 100);
-    const ticks = near.map(a => `<label class="fs-check"><input type="checkbox" name="b-${a.id}" ${isWonderborn(a) || a.system?.magical || a.flags?.flowstate?.summon ? "" : "checked"}> ${esc(a.name)}</label>`).join("");
+    const ticks = near.map((a, i) => `<label class="fs-check"><input type="checkbox" name="b-${i}" ${isWonderborn(a) || a.system?.magical || a.flags?.flowstate?.summon ? "" : "checked"}> ${esc(a.name)}</label>`).join("");
     const picked = near.length ? await DialogV2().prompt({ window: { title: `${actor.name}: Sporing` }, rejectClose: false,
       content: `<p>${esc(actor.name)} releases its spores. Which of these creatures within 100 ft breathe (and are Infected)?</p><div class="fs-checks">${ticks}</div>`,
-      ok: { label: "Infect them", callback: (event, button) => near.filter(a => button.form.elements[`b-${a.id}`]?.checked) } }) : [];
+      ok: { label: "Infect them", callback: (event, button) => near.filter((a, i) => button.form.elements[`b-${i}`]?.checked) } }) : [];
     for (const a of picked ?? []) await setStatus(a, "infected", true);
     await card(actor, "Sporing", `<div class="fs-result">Spores burst from ${esc(actor.name)}${(picked ?? []).length ? `: ${picked.map(a => esc(a.name)).join(", ")} ${(picked.length === 1 ? "is" : "are")} Infected` : ""}. It collapses, dormant, until it regrows over the next day.</div>`);
     return goDormant(actor);

@@ -14,7 +14,7 @@ import * as concentration from "./concentration.mjs";
 import { askFor, actorsInPlay } from "./ask.mjs";
 import { tierOf } from "./skills.mjs";
 import { strike } from "./wonders-b.mjs";
-import { mental, MODES, ACTS, CHOICE_PROVIDERS, COST_PROVIDERS, rolled, tenetFor, tryOnce, runAct, heal, forceRoll } from "./wonders.mjs";
+import { mental, MODES, ACTS, CHOICE_PROVIDERS, COST_PROVIDERS, rolled, tenetFor, tryOnce, runAct, heal, forceRoll, negativeConditions } from "./wonders.mjs";
 import { notCreature } from "./kinds.mjs";
 import { esc } from "./html.mjs";
 
@@ -235,10 +235,9 @@ export const FORTUNE_ROWS = [
 /** Remove one negative condition (the caster picks: Ignite, Stain, Slow and the like, or a status such as prone or grappled). */
 async function cleanseOne(x) {
   const t = x.target;
-  const conds = Object.entries(t.system.conditions ?? {}).filter(([k, n]) => n > 0 && k !== "haste");
-  const stati = [...(t.statuses ?? [])].filter(s => ["prone", "grappled", "slowed", "blinded", "deafened", "restrained", "fear"].includes(s));
-  if (!conds.length && !stati.length) return "They have no negative condition to remove.";
-  const out = await mental.pickChoice(x.caster, "Fortune: remove which condition?", [...conds.map(([k, n]) => [k, `${k} (${n})`]), ...stati.map(s => [`status:${s}`, s])]);
+  const list = negativeConditions(t);
+  if (!list.length) return "They have no negative condition to remove.";
+  const out = await mental.pickChoice(x.caster, "Fortune: remove which condition?", list);
   if (!out) return "No condition removed.";
   if (out === "status:grappled") await setGrapple(t, null);          // the hold itself, not just its icon
   else if (out.startsWith("status:")) await setStatus(t, out.slice(7), false);

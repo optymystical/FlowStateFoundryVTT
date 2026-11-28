@@ -47,14 +47,14 @@ async function askWhat(caster, x) {
   const rar = rarities(x.enhanced), mode = x.mode;
   let html = "";
   if (mode === `${ID}:forge`) {
-    html = field("What", select("kind", [["weapon", "Martial Weapon"], ["armor", "Armor"]])) + field("Weapon type", select("type", Object.keys(WEAPON_TYPES).filter(k => !["unarmed", "improvised"].includes(k)).map(k => [k, cap(k)])))
+    html = field("What", select("kind", [["weapon", "Martial Weapon"], ["armor", "Armor"]])) + field("Weapon type", select("type", Object.keys(WEAPON_TYPES).filter(k => !["unarmed", "improvised"].includes(k) && !WEAPON_TYPES[k].hidden).map(k => [k, WEAPON_TYPES[k].label ?? cap(k)])))
       + field("Weight", select("weight", [["light", "Light"], ["medium", "Medium"], ["heavy", "Heavy"], ["titanic", "Titanic (armor)"]])) + field("Material", select("material", forgeMaterials(rar))) + field("Name", `<input type="text" name="name">`);
   } else if (mode === `${ID}:conjure`) {
-    const aff = Object.entries(AFFIXES).filter(([, a]) => rar.includes(rarityKey(a.rarity)));
-    html = field("What", select("kind", [["foci", "Magic Foci"], ["shroud", "Shroud"], ["affix", "Affix"]])) + field("Foci type", select("ftype", Object.entries(FOCI_TYPES).map(([k, v]) => [k, v.label]))) + field("Shroud type", select("stype", Object.entries(SHROUD_TYPES).map(([k, v]) => [k, v.label])))
+    const aff = Object.entries(AFFIXES).filter(([, a]) => !a.hidden && rar.includes(rarityKey(a.rarity)));
+    html = field("What", select("kind", [["foci", "Magic Foci"], ["shroud", "Shroud"], ["affix", "Affix"]])) + field("Foci type", select("ftype", Object.entries(FOCI_TYPES).filter(([, v]) => !v.hidden).map(([k, v]) => [k, v.label]))) + field("Shroud type", select("stype", Object.entries(SHROUD_TYPES).filter(([, v]) => !v.hidden).map(([k, v]) => [k, v.label])))
       + field("Affix", select("affix", aff.map(([k, a]) => [k, `${a.label} (${a.rarity})`]))) + field("Attuned to its (Affix)", select("side", Object.entries(AFFIX_SIDES))) + field("Name", `<input type="text" name="name">`);
   } else if (mode === `${ID}:consecrate`) {
-    const forms = Object.entries(R.FORMS).filter(([, f]) => rar.includes(rarityKey(f.rarity)));
+    const forms = Object.entries(R.FORMS).filter(([, f]) => !f.hidden && rar.includes(rarityKey(f.rarity)));
     html = field("Form", select("form", forms.map(([k, f]) => [k, `${f.name} (${R.KINDS[f.align].label}, ${f.rarity})`]))) + field("Name", `<input type="text" name="name">`);
   } else {
     html = field("Material", select("mat", [["powder", "Powder"], ["liquid", "Liquid"], ["soft", "Soft"], ...(x.enhanced ? [["hard", "Hard"]] : [])])) + field(`Body (up to ${R.bold(x.bstacks, 15 * x.power)})`, `<input type="number" name="body" value="${Math.min(10, R.bold(x.bstacks, 15 * x.power))}" min="1" max="${R.bold(x.bstacks, 15 * x.power)}">`) + field("Object (name, material, shape)", `<input type="text" name="name">`);
@@ -128,19 +128,17 @@ ACTS.create = async (x, caster, target) => {
     await post(caster, { title: `${esc(caster.name)} — Rite`, body: `<div class="fs-result"><i class="fa-solid fa-hourglass-half"></i> ${esc(caster.name)} begins a Rite to make <strong>${esc(item.name)}</strong>: <strong>${hours} hours</strong> of heavy activity at zero Energy. Use "Finish Rite" in the Action List when the time has passed (or cancel it, losing all progress).</div>` });
     return true;
   }
-  await deliver(caster, recipient, item, v.willing);
-  // Consecrate: a willing recipient's Icon can be attuned at once, to a Tenet either of you can use.
+  // Consecrate: a willing recipient's Icon can be attuned at once, to a Tenet either of you can use. It is made already attuned (the recipient may be
+  // someone else's character, whose items this client can't change once they exist).
   let attuned = "";
-  if (x.mode === `${ID}:consecrate` && v.willing) {
+  if (x.mode === `${ID}:consecrate` && v.willing && !(recipient.items ?? []).some(i => i.type === "icon" && i.system.attuned)) {
     const align = R.FORMS[v.form]?.align;
     const opts = new Map();
     for (const a of [caster, recipient]) for (const w of R.tenetChoices(align, a.system.trees)) opts.set(w.tenet.id, `${w.tenet.name} (${w.name})`);
     const pick = opts.size ? await mental.pickChoice(caster, "Attune the Icon to which Tenet?", [["", "— Don't attune —"], ...opts]) : "";
-    if (pick !== null && pick !== undefined && pick !== "") {
-      const made = (recipient.items ?? []).find(i => i.type === "icon" && i.name === item.name && !i.system.attuned);
-      if (made && !recipient.items.some(i => i.type === "icon" && i.system.attuned)) { await made.update({ "system.attuned": true, "system.tenet": pick }, { flowstateAttune: true }); attuned = ` and attuned to ${esc(opts.get(pick))}`; }
-    }
+    if (pick !== null && pick !== undefined && pick !== "") { item.system = { ...item.system, attuned: true, tenet: pick }; attuned = ` and attuned to ${esc(opts.get(pick))}`; }
   }
+  await deliver(caster, recipient, item, v.willing);
   await post(caster, { title: `${esc(caster.name)} — ${esc(R.modeById(x.mode)?.name)}`, body: `<div class="fs-result"><i class="fa-solid fa-hammer"></i> <strong>${esc(item.name)}</strong> appears ${v.willing ? `in ${esc(recipient.name)}'s hands` : `at ${esc(recipient.name)}'s feet`}${attuned}. It lasts until the start of your next turn.</div>` });
   return true;
 };

@@ -11,7 +11,7 @@ import { askFor, showChoices } from "./ask.mjs";
 export { askFor, runOnOwner, showChoices, answeringUser, everyActor, actorsInPlay, listen, userLeft } from "./ask.mjs";
 import { post, spellEffects, changeEffect, setActorFlag, turnKey, performAttack } from "./actions.mjs";
 import { poolFormula, setRollTotal } from "./rules.mjs";
-import { bold } from "./mental-rules.mjs";
+import { bold, RANGES } from "./mental-rules.mjs";
 import * as ab from "./abilities.mjs";
 import { tierOf } from "./skills.mjs";
 import { CHARGES, onceUsed, markOnce, tenetFor, mantraHook, impulseHook, mental } from "./wonders.mjs";
@@ -120,7 +120,10 @@ export async function onRoll({ actor, type, roll, die, count = 1, net = 0, max =
         // Enhanced Larceny steals the action itself: for up to a minute the thief can make a copy of that exact attack (their RP, the victim's dice).
         if (d.charge === "larceny" && d.enhanced && type === "attack" && attackOpts) {
           const saved = { ...attackOpts }; delete saved.targetActors;
-          await setActorFlag(caster, "stolenAction", { from: actor.uuid, fromName: actor.name, label: attackOpts.label || "Attack", opts: saved, cost: Math.max(0, Number(attackOpts.apCost) || 0), until: minuteFromNow() });
+          // A Manifest's cost is its Range's (it carries no AP cost of its own). The old stolen action is cleared first: a flag merges, and its options would linger.
+          const cost = Math.max(0, Number(attackOpts.apCost) || RANGES[attackOpts.mental?.range]?.ap || 0);
+          if (caster.getFlag?.("flowstate", "stolenAction")) await setActorFlag(caster, "stolenAction", null);
+          await setActorFlag(caster, "stolenAction", { from: actor.uuid, fromName: actor.name, label: attackOpts.label || "Attack", opts: saved, cost, until: minuteFromNow() });
           stolenAction = true;
         }
         n = r.total;

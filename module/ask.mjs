@@ -5,7 +5,7 @@
  * that runs an ability (`setActRunner`).
  */
 import { isDeclined } from "./reactions.mjs";
-import { DialogV2, formValues } from "./html.mjs";
+import { DialogV2, formValues, safeHTML } from "./html.mjs";
 
 const SOCKET = "system.flowstate";
 
@@ -168,14 +168,18 @@ export async function runOnOwner(actor, act) {
 
 /** Wire the socket (every client answers dialogs addressed to it and receives answers to its own; GM clients also keep the list of open prompts). */
 export function listen() {
-  game.socket.on(SOCKET, async data => {
+  game.socket.on(SOCKET, async (data, senderId) => {
+    const sender = senderId ?? data?.from ?? null;          // Foundry names who sent a message: answers go back to them, whatever the message says
     if (data?.action === "chargeAsk" && data.to === game.user.id) {
-      const answer = await askOnce(data.spec, { id: data.reqId });
-      game.socket.emit(SOCKET, { action: "chargeAnswer", to: data.from, reqId: data.reqId, answer });
+      // The question's text was built on another client: it is shown as text and form fields only (no scripts or event handlers).
+      const spec = { ...(data.spec ?? {}), title: String(data.spec?.title ?? "Question"), html: safeHTML(data.spec?.html), ok: String(data.spec?.ok ?? "Use") };
+      const answer = await askOnce(spec, { id: data.reqId });
+      game.socket.emit(SOCKET, { action: "chargeAnswer", to: sender, reqId: data.reqId, answer });
     } else if (data?.action === "mentalRun" && data.to === game.user.id) {
       await runOnce(data.act);
     } else if (data?.action === "chargeAnswer" && data.to === game.user.id) {
       const waiting = pending.get(data.reqId);
+      if (waiting && senderId && waiting.to !== senderId) return;          // only whoever was asked answers
       pending.delete(data.reqId);
       waiting?.resolve(data.answer ?? null);
     } else if (data?.action === "promptOpen" && game.user.isGM && data.record?.id) {
@@ -183,6 +187,7 @@ export function listen() {
     } else if (data?.action === "promptClose" && game.user.isGM) {
       untrack(data.id);
     } else if (data?.action === "promptCancel") {
+      if (senderId && !game.users?.get?.(senderId)?.isGM) return;          // the GM's list cancels a prompt; nobody else's message does
       closeHere(data.id, data.title ?? null);
       untrack(data.id);
     }

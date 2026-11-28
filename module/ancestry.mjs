@@ -880,6 +880,23 @@ export async function turnStart(combat, actor) {
   if (actor.statuses?.has?.("unconscious") && spiritToken(actor)) await recombine(actor);
   await bestiary.turnStart(combat, actor);                    // Regrowth, the Choking Green, the Wonderborn's turn count, the ground auras
 }
+/** Overclock runs out: the Alignment it pushed up settles back. */
+async function endOverclock(actor, oc) {
+  const al = alignmentState(actor.getFlag?.("flowstate", "alignment"));
+  await setActorFlag(actor, "alignment", al.level > oc.prev ? { kind: al.kind, level: oc.prev } : actor.getFlag?.("flowstate", "alignment") ?? null);
+  await setActorFlag(actor, "overclock", null);
+  await card(actor, "Overclock", `<div class="fs-notes">${esc(actor.name)}'s Alignment settles back to ${oc.prev}.</div>`);
+}
+/**
+ * A fight is over: what an ancestry ability left running "until your next turn" or for the combat ends with it (no turn comes to end it, and it would
+ * carry into the next fight): Ward of the Hold, a Mob Rule mark, Zig-Zag, Lake Surge, a Hind Kick held ready, Red Tide, Overclock.
+ */
+export async function combatOver(actor) {
+  if (!actor) return;
+  for (const k of ["wardHold", "mobRule", "zigzag", "lakeSurge", "hindKick", "redTide"]) if (actor.getFlag?.("flowstate", k)) await setActorFlag(actor, k, null);
+  const oc = actor.getFlag?.("flowstate", "overclock");
+  if (oc) await endOverclock(actor, oc);
+}
 /** The end of a creature's turn: Red Tide and Overclock end (at the end of the turn after the one they began in); Heavy Wings (Noctua T0) pulls it down. */
 export async function turnEnd(combat, actor, ended = null) {
   if (!actor) return;
@@ -887,12 +904,7 @@ export async function turnEnd(combat, actor, ended = null) {
   const rage = actor.getFlag?.("flowstate", "redTide");
   if (rage && rage.armed !== tk) { await setActorFlag(actor, "redTide", null); await card(actor, "Red Tide", `<div class="fs-notes">The rage passes.</div>`); }
   const oc = actor.getFlag?.("flowstate", "overclock");
-  if (oc && oc.armed !== tk) {
-    const al = alignmentState(actor.getFlag?.("flowstate", "alignment"));
-    await setActorFlag(actor, "alignment", al.level > oc.prev ? { kind: al.kind, level: oc.prev } : actor.getFlag?.("flowstate", "alignment") ?? null);
-    await setActorFlag(actor, "overclock", null);
-    await card(actor, "Overclock", `<div class="fs-notes">${esc(actor.name)}'s Alignment settles back to ${oc.prev}.</div>`);
-  }
+  if (oc && oc.armed !== tk) await endOverclock(actor, oc);
   const tok = tokenOf(actor);
   if (hasAncestryTree(actor.system, "ancestry-noctua-tree") && tier(actor, "ancestry-noctua-tree") < 4 && (tok?.document?.elevation ?? 0) > 0 && !actor.statuses?.has?.("falling")
     && !actor.statuses?.has?.("unconscious")) {

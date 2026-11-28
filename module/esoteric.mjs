@@ -84,7 +84,7 @@ export function omenBuild(user, wonderId, { flip = false, full = false } = {}) {
 /** The Wonders an Omen can be seeded from (you have them at Tier 5) and the Forms it can take (its Wonder's type, Common to Rare). */
 export function seedChoices(user) {
   const wonders = R.knownWonders(user?.system?.trees ?? {}).filter(w => w.tier >= 5 && w.modes.length);
-  const forms = Object.entries(R.FORMS).filter(([, f]) => ["common", "uncommon", "rare"].includes(f.rarity));
+  const forms = Object.entries(R.FORMS).filter(([, f]) => !f.hidden && ["common", "uncommon", "rare"].includes(f.rarity));
   return { wonders, forms };
 }
 /** What's wrong with these Seed choices (null if nothing). */

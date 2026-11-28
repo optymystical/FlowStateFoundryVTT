@@ -3,7 +3,7 @@ import { migrateAffixes } from "./affix-migration.mjs";
 import { FlowStateActorData, FlowStateGearData, FlowStateWeaponData, FlowStateArmorData, FlowStateFociData, FlowStateShroudData, FlowStateIconData, FlowStateAffixData, FlowStatePileData, FlowStateShopData } from "./data.mjs";
 import * as martial from "./martial.mjs";
 import * as actions from "./actions.mjs";
-import { relayAllowed, relayKey, makeQueue } from "./relay-guard.mjs";
+import { relayAllowed, relayKey, relaySecondKey, makeQueue } from "./relay-guard.mjs";
 import * as areas from "./areas.mjs";
 import * as terrain from "./terrain.mjs";
 import { register as registerMovement } from "./movement.mjs";
@@ -38,7 +38,7 @@ import * as environment from "./environment.mjs";
 import * as tutorial from "./tutorial.mjs";
 import { FlowStateActorSheet, FlowStateItemSheet, FlowStateWeaponSheet, FlowStateArmorSheet, FlowStateFociSheet, FlowStateShroudSheet, FlowStateIconSheet, FlowStateAffixSheet, FlowStatePileSheet } from "./sheets.mjs";
 import { notCreature, sworanHoldRefusal } from "./kinds.mjs";
-import { DialogV2 } from "./html.mjs";
+import { esc, DialogV2 } from "./html.mjs";
 
 const relayQueue = makeQueue();                 // GM relay: one request at a time per creature
 /* -------------------------------------------- */
@@ -163,7 +163,7 @@ class FlowStateActor extends Actor {
       const dead = sys.hp.value <= 0 && !budding;
       if (budding && !this.getFlag("flowstate", "budding")) {
         await this.setFlag("flowstate", "budding", budding.uuid);
-        await actions.post(this, { title: `${foundry.utils.escapeHTML(this.name)} — Deathless`, body: `<div class="fs-result">Infected near ${foundry.utils.escapeHTML(budding.name)}, ${foundry.utils.escapeHTML(this.name)} doesn't die: it stays down, budding, and rises as its thrall within a day unless its body is burned.</div>` });
+        await actions.post(this, { title: `${esc(this.name)} — Deathless`, body: `<div class="fs-result">Infected near ${esc(budding.name)}, ${esc(this.name)} doesn't die: it stays down, budding, and rises as its thrall within a day unless its body is burned.</div>` });
       }
       if (sys.hp.value < sys.hp.pain && sys.hp.value > 0) await bestiary.droppedBelow(this);
       else if (sys.hp.value >= sys.hp.pain && this.getFlag("flowstate", "unwaking")) await this.unsetFlag("flowstate", "unwaking");
@@ -225,7 +225,7 @@ class FlowStateCombat extends Combat {
     Hooks.callAll("combatStart", this, updateData);
     await this.update(updateData);
     await globalThis.ActiveEffect?.registry?.refresh?.("combatStart", { combat: this });
-    await ChatMessage.create({ content: `<div class="flowstate-card"><header class="fs-card-title">Surprise round (round 0)</header><div class="fs-notes">Openers: ${sr.openers.map(id => foundry.utils.escapeHTML(this.combatants.get(id)?.name ?? "?")).join(", ")}. Everyone else waits for round 1; the Surprised have no RP until their first turn.</div></div>` });
+    await ChatMessage.create({ content: `<div class="flowstate-card"><header class="fs-card-title">Surprise round (round 0)</header><div class="fs-notes">Openers: ${sr.openers.map(id => esc(this.combatants.get(id)?.name ?? "?")).join(", ")}. Everyone else waits for round 1; the Surprised have no RP until their first turn.</div></div>` });
     return this;
   }
 
@@ -543,7 +543,7 @@ function decorateExchange(message, html) {
       if (cancelled && !defense) {
         html.querySelector(`.fs-target[data-index="${index}"] .fs-exchange-buttons`)?.remove();
         const st = html.querySelector(`.fs-status[data-index="${index}"]`);
-        if (st) st.innerHTML = `<div class="fs-notes"><i class="fa-solid fa-ban"></i> Countered mid cast: ${foundry.utils.escapeHTML(cancelled.reason ?? "the spell is gone")}</div>`;
+        if (st) st.innerHTML = `<div class="fs-notes"><i class="fa-solid fa-ban"></i> Countered mid cast: ${esc(cancelled.reason ?? "the spell is gone")}</div>`;
         continue;
       }
       const status = html.querySelector(`.fs-status[data-index="${index}"]`);
@@ -579,16 +579,15 @@ function decorateExchange(message, html) {
       for (const q of actions.findQuartz(message.id, index)) {
         const owner = fromUuidSync(q)?.parent;
         const row = owner && html.querySelector(`.fs-target[data-index="${index}"] .fs-quartz-row[data-owner="${owner.uuid}"]`);
-        if (row) row.innerHTML = `<div class="fs-waiting">${foundry.utils.escapeHTML(owner.name)}'s Shroud extends over them.</div>`;
+        if (row) row.innerHTML = `<div class="fs-waiting">${esc(owner.name)}'s Shroud extends over them.</div>`;
       }
       for (const b of actions.findBlocksFor(message.id, index)) {
         const row = html.querySelector(`.fs-target[data-index="${index}"] .fs-block-row[data-owner="${b.blocker}"]`);
-        if (row) row.innerHTML = `<div class="fs-waiting">${foundry.utils.escapeHTML(fromUuidSync(b.blocker)?.name ?? "Ally")} is Blocking.</div>`;
+        if (row) row.innerHTML = `<div class="fs-waiting">${esc(fromUuidSync(b.blocker)?.name ?? "Ally")} is Blocking.</div>`;
       }
       // Collapsed "Ally help" row: who is helping, and the button only for users who own one of the helpers.
       const ally = html.querySelector(`.fs-target[data-index="${index}"] .fs-ally-row`);
       if (ally) {
-        const esc = foundry.utils.escapeHTML;
         const notes = [
           ...actions.findBlocksFor(message.id, index).map(b => `${esc(fromUuidSync(b.blocker)?.name ?? "An ally")} is Blocking${b.toss ? " (Shield Toss)" : ""}.`),
           ...actions.findQuartz(message.id, index).map(q => `${esc(fromUuidSync(q)?.parent?.name ?? "An ally")}'s Shroud extends over them.`)
@@ -605,7 +604,7 @@ function decorateExchange(message, html) {
         buttons?.remove();
         if (status) status.innerHTML = `<div class="fs-outcome fs-${r.hit ? (r.crit ? "crit" : "hit") : "miss"}">${r.outcome}</div>`;
       } else if (buttons && !fromUuidSync(entry.uuid)?.isOwner) {
-        buttons.innerHTML = `<div class="fs-waiting" data-pending="1">Waiting for ${foundry.utils.escapeHTML(entry.name)} to respond…</div>`;
+        buttons.innerHTML = `<div class="fs-waiting" data-pending="1">Waiting for ${esc(entry.name)} to respond…</div>`;
       }
     }
   }
@@ -615,7 +614,7 @@ function decorateExchange(message, html) {
     if (actions.findFollowup(message.id)) riposteRow.innerHTML = `<div class="fs-waiting">Riposte used.</div>`;
     else if (actions.findRiposteDeclined(message.id)) riposteRow.innerHTML = `<div class="fs-waiting">No riposte.</div>`;
     else if (!fromUuidSync(riposteRow.dataset.owner)?.isOwner) {
-      riposteRow.innerHTML = `<div class="fs-waiting" data-pending="1">Waiting for ${foundry.utils.escapeHTML(fromUuidSync(riposteRow.dataset.owner)?.name ?? "the defender")} to decide on a Riposte…</div>`;
+      riposteRow.innerHTML = `<div class="fs-waiting" data-pending="1">Waiting for ${esc(fromUuidSync(riposteRow.dataset.owner)?.name ?? "the defender")} to decide on a Riposte…</div>`;
     }
   }
   // Brawling rows: only the owner sees the buttons; show what was used.
@@ -668,14 +667,14 @@ function decorateExchange(message, html) {
     }
     // Only the owner sees the buttons; everyone else sees who it's waiting on.
     if (row.querySelector("button") && !fromUuidSync(row.dataset.owner)?.isOwner) {
-      row.innerHTML = `<div class="fs-waiting" data-pending="1">Waiting for ${foundry.utils.escapeHTML(fromUuidSync(row.dataset.owner)?.name ?? "someone")}…</div>`;
+      row.innerHTML = `<div class="fs-waiting" data-pending="1">Waiting for ${esc(fromUuidSync(row.dataset.owner)?.name ?? "someone")}…</div>`;
     }
   }
   if (defense) {
     const buttons = html.querySelector(".fs-exchange-buttons");
     if (buttons && actions.findDamage(message.id)) buttons.innerHTML = `<div class="fs-waiting">Damage rolled.</div>`;
     else if (buttons && !fromUuidSync(defense.attacker)?.isOwner) {
-      buttons.innerHTML = `<div class="fs-waiting" data-pending="1">Waiting for ${foundry.utils.escapeHTML(fromUuidSync(defense.attacker)?.name ?? "the attacker")} to roll damage…</div>`;
+      buttons.innerHTML = `<div class="fs-waiting" data-pending="1">Waiting for ${esc(fromUuidSync(defense.attacker)?.name ?? "the attacker")} to roll damage…</div>`;
     }
   }
 }
@@ -743,11 +742,14 @@ Hooks.once("ready", () => {
     if (data?.action === "damageResult") { if (data.to === game.user.id) actions.damageResult(data); return; }
     if (!game.user.isActiveGM) return;
     if (senderId && !game.users.get(senderId)) return;                       // Foundry names the sender: a request from nobody we know is dropped
-    if (data?.action === "browseFiles") return pictures.answerBrowse(data);
-    if (data?.action === "uploadChunk") return pictures.receiveUpload(data);
+    if (data?.action === "browseFiles") return pictures.answerBrowse(data, senderId);
+    if (data?.action === "uploadChunk") return pictures.receiveUpload(data, senderId);
     if (!Object.prototype.hasOwnProperty.call(actions.GM_ACTIONS, data?.action)) return;                // not a GM request (questions and answers between players go over the same socket)
     if (!relayAllowed(data?.action, data, actions.GM_ACTIONS)) return console.warn(`flowstate | refused a relayed "${data?.action}" request`, data);
-    await relayQueue(relayKey(data), () => actions.GM_ACTIONS[data.action](data, senderId));   // a handler that acts for a player (a shop) checks what they own          // one request at a time per creature, so none reads a number another is about to change
+    // One request at a time per creature, so none reads a number another is about to change. A trade also waits for its customer (always after the shop).
+    const run = () => actions.GM_ACTIONS[data.action](data, senderId);          // a handler that acts for a player (a shop) checks what they own
+    const key = relayKey(data), second = relaySecondKey(data.action, data);
+    await relayQueue(key, () => (second && second !== key ? relayQueue(second, run) : run()));
   });
   pictures.listenForBrowse();
   charges.listen();
@@ -952,14 +954,14 @@ Hooks.on("preDeleteItem", (item, options) => {
 const playerCharacters = () => game.actors.filter(a => a.type === "character" && a.hasPlayerOwner);
 
 async function announceGrants(results) {
-  const lines = results.map(({ actor, stats, skills }) => `<li><strong>${foundry.utils.escapeHTML(actor.name)}</strong>: +${stats} stat point${stats === 1 ? "" : "s"}, +${skills} Skill Point${skills === 1 ? "" : "s"}</li>`);
+  const lines = results.map(({ actor, stats, skills }) => `<li><strong>${esc(actor.name)}</strong>: +${stats} stat point${stats === 1 ? "" : "s"}, +${skills} Skill Point${skills === 1 ? "" : "s"}</li>`);
   await ChatMessage.create({ content: `<div class="flowstate-card"><header class="fs-card-title">Points granted</header><ul class="fs-list">${lines.join("")}</ul></div>` });
 }
 
 /** Dialog: grant stat and/or skill points to some actors. Blank Skill Points = automatic 3:1. */
 async function grantDialog(targets) {
   if (!targets.length) return ui.notifications.warn("No player characters to grant points to.");
-  const names = targets.map(a => foundry.utils.escapeHTML(a.name)).join(", ");
+  const names = targets.map(a => esc(a.name)).join(", ");
   const res = await DialogV2().prompt({
     window: { title: "Grant Points" }, rejectClose: false,
     content: `<div class="flowstate-dialog"><p>To: <strong>${names}</strong></p>
@@ -1090,6 +1092,8 @@ Hooks.on("deleteCombat", combat => {
     conjure.clearAll(c.actor);
     actions.refillEnergy(c.actor); actions.clearStances(c.actor);
     if (c.actor?.getFlag("flowstate", "carefulLapsed")) c.actor.unsetFlag("flowstate", "carefulLapsed"); // Careful Steps is free again
+    ancestry.combatOver(c.actor); generic.combatOver(c.actor);          // what was running until a next turn that won't come
+    if (c.actor?.getFlag("flowstate", "poisedUsed")) c.actor.unsetFlag("flowstate", "poisedUsed");          // Poised moves were counted per combat
   }, 0);
 });
 Hooks.on("deleteCombatant", combatant => {
@@ -1527,10 +1531,11 @@ Hooks.on("preUpdateItem", (item, changes, options) => {
       if (item.system.weight !== "light") return refuse(item, `${ARMOR_LABEL(item)} armor takes ${martial.ARMOR_WEIGHTS[item.system.weight].don} to ${equip ? "put on" : "remove"}, so it can't be changed in combat.`);
       if (others.length) return refuse(item, `Take off ${others[0].name} first. Swapping armor takes more than one turn.`);
       if (!isActorsTurn(actor)) return refuse(item, `Light armor takes a full turn to ${equip ? "put on" : "remove"}. Do it on ${actor.name}'s turn.`);
-      if (actor.system.ap.value < 6) return refuse(item, `Light armor takes a full turn (all 6 AP); ${actor.name} has ${actor.system.ap.value} AP left.`);
+      const fullTurn = actor.system.ap.max ?? 6;          // a whole turn's AP: fewer than 6 for a creature whose Alignment (or nature) gives it less
+      if (actor.system.ap.value < fullTurn) return refuse(item, `Light armor takes a full turn (all ${fullTurn} AP); ${actor.name} has ${actor.system.ap.value} AP left.`);
       if (!options?.flowstateConfirmed) {
         return confirmFirst(item, changes, `${equip ? "Put on" : "Remove"} ${item.name}?`,
-          `This takes ${foundry.utils.escapeHTML(actor.name)}'s <strong>whole turn</strong> (all 6 AP).`);
+          `This takes ${esc(actor.name)}'s <strong>whole turn</strong> (all ${fullTurn} AP).`);
       }
       actions.spendAP(actor, actor.system.ap.value, `${equip ? "putting on" : "removing"} ${item.name}`);
       ui.notifications.info(`${actor.name} spends their turn ${equip ? "putting on" : "removing"} ${item.name}.`);
@@ -1650,7 +1655,6 @@ async function stowOrDrop(item, changes) {
   const actor = item.actor;
   const data = foundry.utils.deepClone(changes);
   delete data._id;
-  const esc = foundry.utils.escapeHTML;
   const canStow = isActorsTurn(actor) && actor.system.ap.value >= 1;
   const why = !isActorsTurn(actor) ? "only on your turn" : `needs 1 AP (${esc(actor.name)} has ${actor.system.ap.value})`;
   const choice = await DialogV2().wait({
@@ -1691,7 +1695,6 @@ async function drawOrSwap(item, changes, swap) {
   const inCombat = actions.inActiveCombat(actor);
   const data = foundry.utils.deepClone(changes);
   delete data._id;
-  const esc = foundry.utils.escapeHTML;
 
   if (!swap) {
     const rp = actor.system.rp.value;
@@ -1800,7 +1803,7 @@ Hooks.on("createActiveEffect", async effect => {
   if (!victims.length) return;
   for (const v of victims) await actions.setGrapple(v, null);
   ChatMessage.create({ speaker: ChatMessage.getSpeaker({ actor }),
-    content: `<div class="flowstate-card"><header class="fs-card-title">Grapple released</header><div class="fs-notes">${foundry.utils.escapeHTML(actor.name)} is ${effect.statuses.has("dead") ? "dead" : "unconscious"}: ${victims.map(v => foundry.utils.escapeHTML(v.name)).join(", ")} ${victims.length === 1 ? "is" : "are"} no longer grappled.</div></div>` });
+    content: `<div class="flowstate-card"><header class="fs-card-title">Grapple released</header><div class="fs-notes">${esc(actor.name)} is ${effect.statuses.has("dead") ? "dead" : "unconscious"}: ${victims.map(v => esc(v.name)).join(", ")} ${victims.length === 1 ? "is" : "are"} no longer grappled.</div></div>` });
 });
 
 

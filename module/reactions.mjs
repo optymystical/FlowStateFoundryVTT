@@ -62,7 +62,7 @@ const REACTIONS = [
   { key: "charges", label: "Order / Chaos charges", tip: "Spending your charges on rolls (attack, dodge, other and damage rolls).", when: c => c.tier("mental-order-dream") >= 1 || c.tier("mental-chaos-nightmare") >= 1 },
   { key: "verdict", label: "Verdict", tip: "Passing judgment after an attack lands.", when: c => c.tier("mental-order-dream") >= 1 },
   { key: "entropy", label: "Entropy", tip: "Spending Entropy on a roll.", when: c => c.tier("mental-chaos-nightmare") >= 1 },
-  { key: "serenity", label: "Serenity", tip: "Offered when a creature under your Peace Mode attacks or is attacked.", when: c => c.tier("mental-peace-dream") >= 2 },
+  { key: "serenity", label: "Tranquility", tip: "Offered when a creature under your Peace Mode attacks or is attacked.", when: c => c.tier("mental-peace-dream") >= 2 },
   { key: "absolution", label: "Absolution stacks", tip: "How many Absolution stacks to consume when damage is dealt or taken.", when: c => c.tier("mental-peace-dream") >= 1 },
   { key: "guard", label: "Guard redirect", tip: "Whether to redirect damage from a creature you Guard onto yourself.", when: c => c.tier("mental-peace-dream") >= 1 },
   { key: "warmonger", label: "Warmonger", tip: "Whether to spend Energy to add damage to a buffed attack.", when: c => c.tier("mental-war-nightmare") >= 2 },
@@ -73,9 +73,13 @@ const REACTIONS = [
 /** Has this character switched the reaction off? */
 export const isDeclined = (actor, key) => !!key && actor?.getFlag?.("flowstate", "autoDecline")?.[key] === true;
 
-/** The reactions this character can be asked, each with whether it is switched off. `ctx` = { tenet (short id), iconKind, hasPremonition, tier(wonderId) }. */
+/**
+ * The reactions this character can be asked, each with whether it is switched off. `ctx` = { tenet (short id), iconKind, hasPremonition, tier(wonderId) };
+ * `ctx.tenets` lists every Tenet they can use (their Icon's, and an Omen's through Kinship): a reaction of any of them is listed.
+ */
 export function reactionRows(actor, ctx) {
-  return REACTIONS.filter(r => r.when(ctx)).map(r => ({ ...r, off: isDeclined(actor, r.key) }));
+  const tenets = ctx.tenets?.length ? ctx.tenets : [ctx.tenet ?? ""];
+  return REACTIONS.filter(r => tenets.some(tenet => r.when({ ...ctx, tenet }))).map(r => ({ ...r, off: isDeclined(actor, r.key) }));
 }
 
 /** What a toggle sets the reaction's switch to (flags merge, so the switch is always written as true or false). */

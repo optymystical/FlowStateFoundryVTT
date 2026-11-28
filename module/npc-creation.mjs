@@ -159,17 +159,17 @@ export function validate(choice) {
   const best = bestiaryOf(choice);
   errors.push(...abcErrors(choice));
   if (best?.form && ready("icon") > 0) errors.push("A Wonderborn is its own Icon: untick Ready on the Icon (or remove it).");
-  if (ready("weapon") > 2) errors.push("At most two weapons can be ready (two hands).");
+  if (ready("weapon") + ready("foci") > 2) errors.push(ready("foci") ? "At most two things can be held ready (two hands): a ready Foci takes one." : "At most two weapons can be ready (two hands).");
   errors.push(...creation.validateTrees(choice.trees, b.skillPoints, { ancestry: choice.ancestry || null, wasteling: !!choice.wasteling && !ANCESTRY_IS_BESTIARY(choice.ancestry), free: freeTreesOf(choice) }));
   return errors;
 }
 
 /** The items an NPC starts with: Unarmed, every picked piece of gear (Affixes are items of their own) and ammunition for ranged weapons. */
 function npcItems(slots, choice = {}) {
-  const readyWeapons = slots.filter(s => s.kind === "weapon" && s.ready !== false).length;
+  const held = slots.filter(s => (s.kind === "weapon" || s.kind === "foci") && s.ready !== false).length;          // a ready Foci is in a hand too
   const out = [{
     name: "Unarmed", type: "weapon", img: "icons/skills/melee/unarmed-punch-fist.webp",
-    system: { weaponType: "unarmed", weight: "light", material: "", equipped: readyWeapons === 0, secondHand: readyWeapons === 0 }
+    system: { weaponType: "unarmed", weight: "light", material: "", equipped: held === 0, secondHand: held === 0 }
   }];
   const ammo = {};
   for (const slot of slots) {

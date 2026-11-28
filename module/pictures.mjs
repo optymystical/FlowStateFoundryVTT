@@ -22,7 +22,8 @@ export const imageExt = name => { const m = /\.([A-Za-z0-9]+)$/.exec(String(name
 const cleanPath = p => String(p ?? "").replace(/\\/g, "/").split("/").filter(x => x && x !== "." && x !== "..").join("/");
 
 /** GM side: list the images and folders at a path of the user data folder and send them back to the asking player. */
-export async function answerBrowse({ user, reqId, target }) {
+export async function answerBrowse({ user: named, reqId, target }, senderId = null) {
+  const user = senderId ?? named;                                     // the answer goes to whoever asked (Foundry names the sender)
   if (!game.user.isGM || !relayEnabled()) { game.socket.emit(SOCKET, { action: "browseResult", to: user, reqId, error: "Browsing is turned off." }); return; }
   const path = cleanPath(target);
   try {
@@ -34,22 +35,29 @@ export async function answerBrowse({ user, reqId, target }) {
 }
 
 const uploads = new Map();
+const UPLOAD_WAIT = 2 * 60 * 1000;          // an upload whose chunks stop coming is dropped after this long
 const reply = (user, uploadId, extra) => game.socket.emit(SOCKET, { action: "uploadResult", to: user, uploadId, ...extra });
 const b64ToBytes = b64 => Uint8Array.from(atob(b64), c => c.charCodeAt(0));
 
 /** GM side: collect a player's file in chunks, then save it under flowstate-art/<player>/ and send back the path. */
-export async function receiveUpload({ user, userName, uploadId, name, index, total, size, data }) {
+export async function receiveUpload({ user: named, userName: namedAs, uploadId: id, name, index, total, size, data }, senderId = null) {
   if (!game.user.isGM) return;
+  // Whose file it is comes from the sender Foundry names, not from the message: its folder is theirs, and so is the answer.
+  const user = senderId ?? named, userName = game.users?.get?.(senderId)?.name ?? namedAs, uploadId = id;
+  const key = `${user}:${uploadId}`, now = Date.now();
+  for (const [k, u] of uploads) if (now - u.at > UPLOAD_WAIT) uploads.delete(k);
+  if (typeof data !== "string" || !Number.isInteger(index) || index < 0 || index >= total) return;
   if (!uploadRelayEnabled()) return reply(user, uploadId, { error: "Uploading is turned off." });
   const ext = imageExt(name);
   if (!ext) return reply(user, uploadId, { error: "That isn't an image file." });
   if (!(size > 0) || size > MAX_UPLOAD || !(total > 0) || total > Math.ceil(MAX_UPLOAD / CHUNK) + 1) return reply(user, uploadId, { error: `Pictures can be at most ${Math.round(MAX_UPLOAD / 1048576)} MB.` });
-  const up = uploads.get(uploadId) ?? { chunks: [], got: 0, bytes: 0 };
-  uploads.set(uploadId, up);
+  const up = uploads.get(key) ?? { chunks: [], got: 0, bytes: 0, at: now };
+  up.at = now;
+  uploads.set(key, up);
   if (up.chunks[index] === undefined) { up.chunks[index] = data; up.got++; up.bytes += data.length * 0.75; }
-  if (up.bytes > MAX_UPLOAD * 1.4) { uploads.delete(uploadId); return reply(user, uploadId, { error: "That file is too large." }); }
+  if (up.bytes > MAX_UPLOAD * 1.4) { uploads.delete(key); return reply(user, uploadId, { error: "That file is too large." }); }
   if (up.got < total) return;
-  uploads.delete(uploadId);
+  uploads.delete(key);
   try {
     const parts = up.chunks.map(b64ToBytes);
     const file = new File(parts, `${Date.now()}-${safeName(name.replace(/\.[^.]*$/, ""))}.${ext}`, { type: ext === "svg" ? "image/svg+xml" : `image/${ext === "jpg" ? "jpeg" : ext}` });

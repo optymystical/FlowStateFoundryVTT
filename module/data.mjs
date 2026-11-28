@@ -439,7 +439,19 @@ export class FlowStateWeaponData extends foundry.abstract.TypeDataModel {
   profileFor(type) {
     if (!type || type === this.weaponType || !this.types?.includes(type)) return this.profile;
     const { weight, material, grade, twoHanded, natural } = this;
-    return sized(weaponProfile({ type, weight, material, grade, twoHanded, natural }, this._stats ?? {}), itemSize(this).stacks);
+    const alt = sized(weaponProfile({ type, weight, material, grade, twoHanded, natural, livingArm: !!this.parent?.flags?.flowstate?.livingArm }, this._stats ?? {}), itemSize(this).stacks);
+    if (!alt?.valid) return alt;
+    // What belongs to the item whatever type it is used as (as in computeProfile): a natural weapon's Size, Harden, a Fused Foci.
+    if (natural) alt.sizeStacks = null;
+    if (this.parent?.flags?.flowstate?.made?.harden?.armor) alt.selfWeakened = Math.max(alt.selfWeakened ?? 0, 1);
+    const fused = fusedFociOf(this.parent), fp = fused?.system?.profile;
+    if (fp?.valid) {
+      alt.durability = (alt.durability ?? 0) + (fp.durability ?? 0);
+      alt.limit = (alt.limit ?? 0) + (fp.limit ?? 0);
+      alt.selfWeakened = Math.max(alt.selfWeakened ?? 0, fp.selfWeakened ?? 0);
+      alt.fusedFoci = fused.id; alt.fusedName = fused.name;
+    }
+    return alt;
   }
 }
 

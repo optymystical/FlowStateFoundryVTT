@@ -83,6 +83,16 @@ export function relayKey(payload) {
 }
 
 /**
+ * A second document a request reads and writes besides its own (a trade: the shop is the request's key, the customer's purse and bag are the other).
+ * The GM side waits for both, the request's own first, so two trades of one customer at two shops can't both spend the same money. Pure.
+ */
+const CUSTOMER = { shopBuy: "buyer", shopSell: "seller", shopRegrade: "owner" };
+export function relaySecondKey(action, payload) {
+  const raw = payload?.[CUSTOMER[action]];
+  return typeof raw === "string" && raw ? raw.replace(/\.(Item|ActiveEffect)\..*$/, "") : null;
+}
+
+/**
  * Run tasks one after another per key, different keys side by side. Two relayed requests for the same creature used to read its health (or RP, or an item's
  * wear) at the same moment and write back from the same stale number, so one of them was lost; queued, the second reads what the first wrote.
  * A task that fails never blocks the ones behind it. Returns `run(key, task) → Promise`.

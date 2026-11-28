@@ -130,7 +130,7 @@ export class CharacterWizard extends HandlebarsApplicationMixin(ApplicationV2) {
     }
 
     const eff = { str: pv.effective.str.value, dex: pv.effective.dex.value };
-    const weaponTypes = Object.fromEntries(Object.entries(WEAPON_TYPES).filter(([k]) => k !== "unarmed" && k !== "improvised").map(([k, v]) => [k, `${v.label}${v.ranged ? " (ranged)" : ""}`]));
+    const weaponTypes = Object.fromEntries(Object.entries(WEAPON_TYPES).filter(([k, v]) => k !== "unarmed" && k !== "improvised" && !v.hidden).map(([k, v]) => [k, `${v.label}${v.ranged ? " (ranged)" : ""}`]));
     // Each piece's details: labeled numbers (facts), what its type/material/form does (notes), its rarity and Codex pages.
     const fact = (label, value, tip = "") => ({ label, value: String(value), tip });
     const link = (label, codex) => ({ label, codex });
@@ -159,8 +159,8 @@ export class CharacterWizard extends HandlebarsApplicationMixin(ApplicationV2) {
           : shroudProfile({ ...slot, grade: rules.grade, affixes: [] }, pv.effective.build.value);
         return { index, ...slot, magic: true, foci, name: creation.slotName(slot),
           typeChoices: foci
-            ? Object.entries(CASTING_FORMS).map(([form, f]) => ({ label: f.label, options: Object.fromEntries(Object.entries(FOCI_TYPES).filter(([, x]) => x.form === form).map(([k, x]) => [k, x.label])) }))
-            : [{ label: "Shroud", options: Object.fromEntries(Object.entries(SHROUD_TYPES).map(([k, x]) => [k, x.label])) }],
+            ? Object.entries(CASTING_FORMS).map(([form, f]) => ({ label: f.label, options: Object.fromEntries(Object.entries(FOCI_TYPES).filter(([, x]) => x.form === form && !x.hidden).map(([k, x]) => [k, x.label])) }))
+            : [{ label: "Shroud", options: Object.fromEntries(Object.entries(SHROUD_TYPES).filter(([, x]) => !x.hidden).map(([k, x]) => [k, x.label])) }],
           selected: foci ? slot.fociType : slot.shroudType,
           summary: !p.valid ? p.error : foci
             ? `${p.formLabel}: ${p.formText} · Durability ${p.durability}, Limit ${p.limit} · Free Affixes: ${t.free}${t.plus ? " · doubles one Affix" : ""}`
@@ -604,13 +604,13 @@ export async function createCharacterForUser({ userId, choice }, senderId = null
   if (!user || errors.length) {
     return ChatMessage.create({
       whisper: [userId, ...game.users.filter(u => u.isGM).map(u => u.id)],
-      content: `<div class="flowstate-card"><header class="fs-card-title">Character not created</header><ul class="fs-list">${errors.map(e => `<li>${foundry.utils.escapeHTML(e)}</li>`).join("")}</ul></div>`
+      content: `<div class="flowstate-card"><header class="fs-card-title">Character not created</header><ul class="fs-list">${errors.map(e => `<li>${esc(e)}</li>`).join("")}</ul></div>`
     });
   }
   const actor = await Actor.create(creation.buildActorData(choice, rules, userId));
   if (actor && !user.isGM && !user.character) await user.update({ character: actor.id });
   await ChatMessage.create({
-    content: `<div class="flowstate-card"><header class="fs-card-title">New character</header><p><strong>${foundry.utils.escapeHTML(user.name)}</strong> created <strong>${foundry.utils.escapeHTML(actor.name)}</strong>.</p></div>`
+    content: `<div class="flowstate-card"><header class="fs-card-title">New character</header><p><strong>${esc(user.name)}</strong> created <strong>${esc(actor.name)}</strong>.</p></div>`
   });
   return actor;
 }

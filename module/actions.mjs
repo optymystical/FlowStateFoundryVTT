@@ -2305,7 +2305,9 @@ export async function defend(message, index, choice) {
   const atkBox = { total: entry.total };
   const ar = await mentalHook?.resolveCharges?.({ attacker: attackerActor, target, atk: atkBox, dodge, result, attackDie: entry.die, o });
   if (ar) {
-    result = { ...ar.result, ...(ar.dmgAdjust ? { mentalDmg: ar.dmgAdjust } : {}) };
+    // The charges work the outcome out again from the totals: what was settled before them stays (Unlucky's Weakened, a Ward that hits regardless).
+    result = { ...ar.result, ...(result.ancWeak ? { ancWeak: result.ancWeak } : {}), ...(ar.dmgAdjust ? { mentalDmg: ar.dmgAdjust } : {}) };
+    if ((o.mental?.ward?.autoHit || o.mental?.autoHit) && !result.hit) result = { ...result, hit: true, outcome: "Hit" };
     chargeRolls.push(...ar.rolls); chargeNotes.push(...ar.notes);
     if (atkBox.total !== entry.total) chargeNotes.push(`The attack roll is now ${atkBox.total}.`);
   }
@@ -3978,7 +3980,7 @@ export async function breakFree(actor) {
     const freed = roll.total >= min;
     await post(actor, { title: `${esc(actor.name)} — Break Free (magical hold)`, rolls: [roll], body: `${await rollBlock(roll, `Attack die (d${actor.system.derived.attackDie}), needs ${min}+`)}<div class="fs-result">${freed ? "Breaks free!" : "Still held."}</div>` });
     // Mental (Below): Vice punishes a failed check, Quicksand can undo a successful one; a success also shakes off every Burden stack.
-    const held = { ...hold.flags.flowstate.spellEffect, name: hold.name };
+    const held = { ...hold.flags.flowstate.spellEffect, name: hold.name, also: burden.map(b => ({ ...b.flags.flowstate.spellEffect, name: b.name })) };          // what goes with it (Quicksand puts it all back)
     if (freed) { await hold.delete(); await setGrapple(actor, null); for (const b of burden) await changeEffect(b, null); }
     await mentalHook?.afterBreakFree({ actor, held, freed });
     return;
@@ -3990,7 +3992,7 @@ export async function breakFree(actor) {
     const need = Math.max(1, ...burden.map(b => Number(b.flags.flowstate.spellEffect.breakMin) || 0));       // 3 × Wonder Power (scaled by the Manifest's stacks)
     const freed = roll.total >= need;
     await post(actor, { title: `${esc(actor.name)} — Break Free (Burden)`, rolls: [roll], body: `${await rollBlock(roll, `Attack die (d${actor.system.derived.attackDie}), needs ${need}+`)}<div class="fs-result">${freed ? "The weight is gone!" : "Still weighed down."}</div>` });
-    const held = { ...burden[0].flags.flowstate.spellEffect, name: burden[0].name };
+    const held = { ...burden[0].flags.flowstate.spellEffect, name: burden[0].name, also: burden.slice(1).map(b => ({ ...b.flags.flowstate.spellEffect, name: b.name })) };
     if (freed) for (const b of burden) await changeEffect(b, null);
     await mentalHook?.afterBreakFree({ actor, held, freed });
     return;

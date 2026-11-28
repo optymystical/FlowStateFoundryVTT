@@ -6,7 +6,7 @@
  *  - Mantra (T2): asked as a Tenet is used; double its bolded effect for half the Scaling Stat min in Energy. Composure (T3) and Daydreaming (T5) shape Concentration (concentration.mjs).
  *  - Forethought (T4): your Tenet applies to each Premeditated Wonder for free, outside its once per round limit.
  */
-import { post, putSpellEffect, spellEffects, changeEffect, inActiveCombat } from "./actions.mjs";
+import { post, putSpellEffect, spellEffects, changeEffect, inActiveCombat, checkRange } from "./actions.mjs";
 import { askFor, everyActor } from "./ask.mjs";
 import { poolFormula, resolveAttack } from "./rules.mjs";
 import * as R from "./mental-rules.mjs";
@@ -145,8 +145,11 @@ export async function useTrance(holder, effect) {
   if (!out) return false;
   const range = R.RANGES[out.range] ? out.range : "ranged";
   const cost = out.burst ? { rp: R.RANGES[range].ap, energy: minOf(holder, kind.stat) } : { ap: R.RANGES[range].ap };
+  // The Range it was paid for holds, as for a Manifest of your own: your melee range, or 100 ft.
+  const tok = target.getActiveTokens?.()[0];
+  if (tok && !checkRange(holder, range === "melee" ? holder.system.derived?.size?.melee ?? 5 : 100, `Trance: ${mode.name} (${R.RANGES[range].label})`, [tok])) return false;
   if (!(await mental.pay(holder, cost, `Trance: ${mode.name}`))) return false;
-  await mental.manifestAt(holder, mode, target, { power: d.power, enhanced: !!out.enhance, range, label: out.burst ? "Trance (Burst)" : "Trance" });
+  await mental.manifestAt(holder, mode, target, { power: d.power, enhanced: !!out.enhance, range, melee: range === "melee", label: out.burst ? "Trance (Burst)" : "Trance" });
   return true;
 }
 

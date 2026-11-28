@@ -116,6 +116,10 @@ export function actionRows(actor) {
 /*  Running them                                */
 /* -------------------------------------------- */
 
+/** A fight is over: Surge's carried AP and its "not two turns in a row" mark go with it (a round number means nothing in the next fight). */
+export async function combatOver(actor) {
+  for (const k of ["surge", "surgeRound"]) if (actor?.getFlag?.("flowstate", k) != null) await setActorFlag(actor, k, null);
+}
 export async function run(actor, op) {
   if (!actor || !op) return;
   if (op.startsWith("use:")) {

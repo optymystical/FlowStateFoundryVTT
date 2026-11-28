@@ -847,7 +847,7 @@ function actionGroups(actor, weapons, stats) {
  */
 export function buildReactionList(actor) {
   const sys = actor.system;
-  const list = reactionRules.reactionRows(actor, { tenet: wonders.tenetOf(actor)?.id?.split(":")[1] ?? "", iconKind: sys.icon?.system.profile?.kind ?? "",
+  const list = reactionRules.reactionRows(actor, { tenet: wonders.tenetOf(actor)?.id?.split(":")[1] ?? "", tenets: wonders.tenetsOf(actor).map(t => t.id?.split(":")[1] ?? ""), iconKind: sys.icon?.system.profile?.kind ?? "",
     hasPremonition: actions.spellEffects(actor, "premonition").length > 0, hasUmbral: actions.spellEffects(actor, "umbralCharge").length > 0, hasGrowth: wondersG.growthCount(actor) > 0,
     ponderance: skills.tierOf(sys.trees, "mental-ponderance-arts"), snappence: skills.tierOf(sys.trees, "mental-snappence-arts"), tier: w => skills.tierOf(sys.trees, w), ancestry: sys.abc?.ancestry ?? "",
     theory: mentalRules.theoryTier(sys.trees), anyWonder: mental.manifestContext(actor).wonders.length > 0 });
@@ -1252,6 +1252,8 @@ export class FlowStateActorSheet extends HandlebarsApplicationMixin(ActorSheetV2
     const uuid = this.document.uuid;
     for (const details of this.element.querySelectorAll("details.fs-collapse[data-section]")) {
       details.addEventListener("toggle", () => {
+        // A skill search opens every group to show its matches: that isn't the player opening them, so what they had folded stays folded afterwards.
+        if (this.skillSelection?.filter && details.classList.contains("fs-skill-group")) return;
         const set = collapsedFor(uuid);
         if (details.open) set.delete(details.dataset.section);
         else set.add(details.dataset.section);

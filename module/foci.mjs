@@ -44,8 +44,10 @@ const turnState = (actor, name) => { const s = actor.getFlag?.("flowstate", name
 /** { [fociId]: { casts, last } } for this turn (Wand, Lens, Staff, Tome). */
 export const castState = actor => turnState(actor, "fociState");
 export async function recordCast(actor, fociId, coreKey) {
-  const s = castState(actor);
+  const s = { ...castState(actor) };
   s[fociId] = { casts: (s[fociId]?.casts ?? 0) + 1, last: coreKey };
+  // A flag merges into what is stored: another Foci's count from an earlier turn is written out, or it would count as this turn's.
+  for (const k of Object.keys(actor.getFlag?.("flowstate", "fociState") ?? {})) if (!(k in s)) s[k] = null;
   await setActorFlag(actor, "fociState", s);
 }
 

@@ -1617,7 +1617,7 @@ export const GM_ACTIONS = {
     await applySpellEffect(actor, effect);
     // Painless, Adamant and the like move the Pain Threshold: the asking client can't see that yet, so being awake is settled here.
     if (effect?.painDown || effect?.painUp) {
-      const hp = actor.system.hp?.value ?? 0, out = hp > 0 && hp < (actor.system.hp?.pain ?? 0);
+      const hp = actor.system.hp?.value ?? 0, out = hp > 0 && hp < (actor.system.hp?.pain ?? 0) && !actor.flags?.flowstate?.summon;
       if (out !== !!actor.statuses?.has?.("unconscious")) await setStatus(actor, "unconscious", out);
     }
   },
@@ -5613,7 +5613,7 @@ function targetStacks(attacker, o, target, result, extra = 0, ctx = {}) {
   for (const w of ctx.weaken ?? []) { stacks -= 1; parts.push(`−1 ${w}`); }
   if (ctx.distracted) { stacks -= 1; parts.push("−1 Distracting Fire"); }
   if (ctx.unlucky) { stacks -= ctx.unlucky; parts.push(`−${ctx.unlucky} Jinx`); }
-  const ancStacks = ancestryHook?.damageStacks?.({ attacker, target, o }) ?? { stacks: 0, parts: [] };
+  const ancStacks = ancestryHook?.damageStacks?.({ attacker, target, o, commit: !!ctx.commit }) ?? { stacks: 0, parts: [] };          // `commit`: the roll itself, not the dialog's preview
   if (ancStacks.stacks) { stacks += ancStacks.stacks; parts.push(...ancStacks.parts); }
   // Harden (Geomancy T5): a hardened creation's weapon deals Strengthened damage.
   if (o.itemUuid && syncUuid(o.itemUuid)?.flags?.flowstate?.made?.harden?.strong) { stacks += 1; parts.push("+1 Harden"); }
@@ -5675,7 +5675,7 @@ export async function rollExchangeDamage(defenseMessage, { auto = false } = {}) 
   if (spellPlan?.extraDice) { const r = await evaluate(`${spellPlan.extraDice.n}d${spellPlan.extraDice.sides}`); base.rolls.push(r); base.totals.push(r.total); }
   // Punish and Delay (Generic): Exploit Opening's Strengthened stack, and Stall / Siphon on the hit.
   const punish = await punishOnHit(attacker, target, defense.result);
-  let { stacks, parts, type, arcaneWeak } = targetStacks(attacker, o, target, defense.result, (opts.extra ?? 0) + (spellPlan?.extraStacks ?? 0) + (mentalHook?.damageStacks?.(attacker) ?? 0) + punish.stacks, { ...ctx, deferArcane: true });
+  let { stacks, parts, type, arcaneWeak } = targetStacks(attacker, o, target, defense.result, (opts.extra ?? 0) + (spellPlan?.extraStacks ?? 0) + (mentalHook?.damageStacks?.(attacker) ?? 0) + punish.stacks, { ...ctx, deferArcane: true, commit: true });
   // Discharge (Radiation T5): trade two Strengthened stacks for Advantage on your next attack before your next turn.
   let dischargeHTML = "";
   if (o.spell?.mods?.discharge && stacks >= 2 && (attacker.isOwner || mentalHook?.askFor)) {
@@ -5706,7 +5706,7 @@ export async function rollExchangeDamage(defenseMessage, { auto = false } = {}) 
         shroudCtx: { source: sourceOf(wo), natural: naturalHit(wo), attacker: attacker.uuid, extra: findQuartz(defense.attackMessage, defense.index), barriers: barriersFor(attacker, target) } });
       const wplan = fx.damageDice(wprofile, wo.spell.power, wfacts, wo.spell.mods ?? {});
       const wroll = await evaluate(`${wplan.n}d${wplan.sides}`);
-      const ws = targetStacks(attacker, wo, target, defense.result, (opts.extra ?? 0) + (wplan.extraStacks ?? 0) + (mentalHook?.damageStacks?.(attacker) ?? 0), { ...ctx, deferArcane: true });
+      const ws = targetStacks(attacker, wo, target, defense.result, (opts.extra ?? 0) + (wplan.extraStacks ?? 0) + (mentalHook?.damageStacks?.(attacker) ?? 0), { ...ctx, deferArcane: true, commit: true });
       const wflat = wo.spell?.mods?.rend ? statMin(wo.spell.scaling ?? 0) : 0;
       wv = { o: wo, profile: wprofile, facts: wfacts, plan: wplan, roll: wroll, stacks: ws.stacks, arcaneWeak: ws.arcaneWeak, parts: ws.parts, type: ws.type, final: Math.max(0, applyStacks(wroll.total + wflat, ws.stacks)),
         pierce: (wo.spell.pierceBold != null ? applyStacks(wo.spell.pierceBold, ws.stacks) + (wo.spell.pierceFlat ?? 0) : wo.pierce ?? 0), bash: applyStacks(wo.bash || 0, ws.stacks) };
@@ -6847,8 +6847,8 @@ export async function igniteSpread(actor, ignite) {
 }
 
 /** Stamina at the end of your turn: Pace Yourself (T2) regains half your Skill Points if you spent no Energy; Overexert (T5) settles its debt. */
-async function staminaEndOfTurn(actor) {
-  const key = turnKey(), st = ab.treeTier(actor, "generic-stamina");
+async function staminaEndOfTurn(actor, ended = null) {
+  const key = ended ?? turnKey(), st = ab.treeTier(actor, "generic-stamina");          // the turn that is ending (the tracker has already moved on)
   if (!key || st < 2) return;
   const e = actor.system.energy;
   if (actor.getFlag?.("flowstate", "overexert") === key) {
@@ -6869,8 +6869,8 @@ async function staminaEndOfTurn(actor) {
   }
 }
 
-export async function endOfTurn(actor) {
-  await staminaEndOfTurn(actor);
+export async function endOfTurn(actor, ended = null) {
+  await staminaEndOfTurn(actor, ended);
   // Fear from an Illusion Combo's creation ends when the afraid creature's turn ends.
   for (const e of spellEffects(actor, "fearTimed")) { await changeEffect(e, null); if (actor.statuses?.has("fear")) await setStatus(actor, "fear", false); }
   const sys = actor.system;

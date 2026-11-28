@@ -39,7 +39,7 @@ const levels = () => globalThis.CONST?.DOCUMENT_OWNERSHIP_LEVELS ?? { NONE: 0, O
 const sides = () => globalThis.CONST?.TOKEN_DISPOSITIONS ?? { HOSTILE: -1, FRIENDLY: 1 };
 const statOf = wonderId => R.KINDS[R.wonderById(wonderId)?.kind]?.stat ?? "pon";
 /** A token's squares for a Size (1–5: ¼, ½, 1, 2, 4). */
-const tokenSize = size => { const sq = { 1: 0.25, 2: 0.5, 3: 1, 4: 2, 5: 4 }[size] ?? 1; return { width: sq, height: sq }; };
+const tokenSize = size => { const sq = { 1: 0.25, 2: 0.5, 3: 1, 4: 2, 5: 4, 6: 8, 7: 16 }[size] ?? 1; return { width: sq, height: sq }; };
 
 /** The paired Wonder (Life ↔ Death, Order ↔ Chaos...): the neighbour of the other type in the doc's order (bestiary-rules.mjs). */
 export const pairOf = best.pairOf;

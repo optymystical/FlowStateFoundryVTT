@@ -236,7 +236,7 @@ async function presence(actor, list) {
 }
 /** On the resisting creature's client: roll to resist; a failure is Fear (Dread) or Allure's Disadvantage (its first attack against the creature each turn). */
 ACTS.bestiaryPresence = async (x, self) => {
-  const ok = await resistFear(self, { need: x.need, net: x.net ?? 0, source: x.label });
+  const ok = await resistFear(self, { need: x.need, net: x.net ?? 0, source: x.label, fear: x.kind === "dread" });
   if (ok !== false) return true;
   if (x.kind === "dread") await setStatus(self, "fear", true);
   else await setActorFlag(self, "allured", { by: x.by, armed: turnKey() ?? "out", used: null });
@@ -365,16 +365,16 @@ function portents() {
 
 /**
  * Clockwork (Order T3): the first time each creature hits it with an attack it hasn't used against it this combat, that hit's damage is Strengthened.
- * Called as the damage is rolled (sync: the new attack is written down after).
+ * Asked twice per hit (the dialog's preview, then the roll): only the roll (`commit`) writes the new attack down.
  */
-export function damageStacks({ attacker, target, o }) {
+export function damageStacks({ attacker, target, o, commit = false }) {
   if (!attacker || !target || T(target).order < 3 || !game.combat?.started) return { stacks: 0, parts: [] };
   const key = B.attackKey(o), seen = target.getFlag?.("flowstate", "clockSeen");
   const mine = seen?.combat === game.combat.id ? seen.by?.[attacker.id ?? attacker.uuid] ?? [] : [];
   if (!key || mine.includes(key)) return { stacks: 0, parts: [] };
   const by = seen?.combat === game.combat.id ? { ...(seen.by ?? {}) } : {};
   by[attacker.id ?? attacker.uuid] = [...mine, key];
-  setTimeout(() => setActorFlag(target, "clockSeen", { combat: game.combat.id, by }), 0);
+  if (commit) setTimeout(() => setActorFlag(target, "clockSeen", { combat: game.combat.id, by }), 0);
   return { stacks: 1, parts: ["+1 Clockwork (a new attack)"] };
 }
 
@@ -427,12 +427,12 @@ async function split(actor, damage) {
   return card(actor, "Split", `<div class="fs-result">A piece of ${esc(actor.name)} breaks away (<strong>${dur}</strong> Durability, 0 Limit; attacks always hit it). Still standing at the end of ${esc(actor.name)}'s next turn, it becomes a new Smear with that much health.</div><div class="fs-notes">Placed beside it: move it anywhere within 10 ft.</div>`);
 }
 /** The end of a Smear's turn: its pieces from before this turn that still stand become Smears. */
-async function ripenPieces(actor) {
+async function ripenPieces(actor, ended = null) {
   const scene = globalThis.canvas?.scene;
   if (!scene || !game.user?.isGM) return;
   for (const td of scene.tokens ?? []) {
     const f = td.actor?.getFlag?.("flowstate", "smearPiece");
-    if (!f || f.of !== actor.uuid || f.armed === turnKey()) continue;
+    if (!f || f.of !== actor.uuid || f.armed === (ended ?? turnKey())) continue;
     if ((td.actor.system?.hp?.value ?? 0) <= 0) continue;
     await td.actor.unsetFlag("flowstate", "smearPiece");
     await td.actor.setFlag("flowstate", "fixedDodge", { on: false, value: 0 });
@@ -526,7 +526,7 @@ export async function droppedBelow(actor) {
 /** Deathless (Life T4): an Infected creature within 100 ft of a Life Wonderborn with Deathless doesn't die from damage: it stays down, budding. */
 export function deathless(actor) {
   if (!actor?.statuses?.has?.("infected") || isWonderborn(actor)) return null;
-  return sceneCreatures().find(a => T(a).life >= 4 && a.uuid !== actor.uuid && !a.statuses?.has?.("dormant") && (dist(a, actor) ?? Infinity) <= 100) ?? null;
+  return sceneCreatures().find(a => T(a).life >= 4 && a.uuid !== actor.uuid && alive(a) && !a.statuses?.has?.("dormant") && (dist(a, actor) ?? Infinity) <= 100) ?? null;
 }
 
 /* -------------------------------------------- */
@@ -583,7 +583,7 @@ export async function turnStart(combat, actor) {
   }
   // The Choking Green (Life T5): an Infected creature in it takes 1d6 physical damage at the start of its turn.
   if (actor.statuses?.has?.("infected") && !isWonderborn(actor)) {
-    const green = sceneCreatures().find(a => T(a).life >= 5 && !a.statuses?.has?.("dormant") && (dist(a, actor) ?? Infinity) <= 100);
+    const green = sceneCreatures().find(a => T(a).life >= 5 && alive(a) && !a.statuses?.has?.("dormant") && (dist(a, actor) ?? Infinity) <= 100);
     if (green) {
       const roll = await rollKit.evaluate(poolFormula(1, 6, 0));
       await post(actor, { title: `${esc(actor.name)} — The Choking Green`, rolls: [roll], body: `<div class="fs-result">${esc(green.name)}'s choking growth: <strong>${roll.total}</strong> physical damage.</div>` });
@@ -613,21 +613,22 @@ export async function turnStart(combat, actor) {
 }
 
 /** The end of a creature's turn: Allure wears off, Unwaking runs out, and on its 4th turn Sporing (Life) or Ripen (Growth). */
-export async function turnEnd(combat, actor) {
+export async function turnEnd(combat, actor, ended = null) {
   if (!actor) return;
+  const tk = ended ?? turnKey();                                 // the turn that is ending (by now the tracker is on the next one)
   const al = actor.getFlag?.("flowstate", "allured");
-  if (al && al.armed !== turnKey()) await actor.unsetFlag("flowstate", "allured");
+  if (al && al.armed !== tk) await actor.unsetFlag("flowstate", "allured");
   const uw = actor.getFlag?.("flowstate", "unwaking");
-  if (uw && !uw.done && uw.armed !== turnKey()) {
+  if (uw && !uw.done && uw.armed !== tk) {
     await actor.setFlag("flowstate", "unwaking", { ...uw, done: true });
     if (actor.system.hp.value < actor.system.hp.pain && actor.system.hp.value > 0) await actor.toggleStatusEffect("unconscious", { active: true });
   }
   // Pinned (Chaos T2) lasts until the end of its next turn; Lost Names until the end of this one.
   const pin = actor.getFlag?.("flowstate", "pinned");
-  if (actor.statuses?.has?.("pinned") && pin?.armed !== turnKey()) { await setStatus(actor, "pinned", false); await actor.unsetFlag("flowstate", "pinned"); }
+  if (actor.statuses?.has?.("pinned") && pin?.armed !== tk) { await setStatus(actor, "pinned", false); await actor.unsetFlag("flowstate", "pinned"); }
   if (actor.getFlag?.("flowstate", "lostNames")) await actor.unsetFlag("flowstate", "lostNames");
   const t = T(actor), n = actor.getFlag?.("flowstate", "bestTurns");
-  if (t.chaos >= 3) await ripenPieces(actor);
+  if (t.chaos >= 3) await ripenPieces(actor, tk);
   if (n?.combat === combat?.id && n.n === 4 && (t.life >= 3 || t.growth >= 2)) await bloom(actor);
 }
 
@@ -684,7 +685,7 @@ async function syncAuras() {
   const want = new Map();
   for (const tok of scene.tokens ?? []) {
     const a = tok.actor;
-    if (!a || a.statuses?.has?.("dormant")) continue;
+    if (!a || !alive(a) || a.statuses?.has?.("dormant")) continue;
     const ft = T(a).life >= 5 ? 100 : T(a).growth >= 5 ? 10 : 0;
     if (ft) want.set(a.uuid, { a, tok, ft, name: T(a).life >= 5 ? "The Choking Green" : "Overgrowth" });
   }

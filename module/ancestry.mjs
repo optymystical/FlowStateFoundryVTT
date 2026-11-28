@@ -102,7 +102,8 @@ export function actionRows(actor) {
   if (tier(actor, "ancestry-dirtborn") >= 3 && inCombat) row("Topple", `Attack roll against the targeted creature in your melee range${tier(actor, "ancestry-dirtborn") >= 5 ? "" : " that has Disadvantage on its dodge"}; it dodges without that Disadvantage. On a hit it's knocked Prone instead of damaged · once per round`, "2 RP", "topple", "fa-solid fa-person-falling-burst", { disabled: used(actor, "topple", "round") });
   if (tier(actor, "ancestry-orc-tree") >= 3) row("Overgrowth", `A 10 ft square of ${tier(actor, "ancestry-orc-tree") >= 5 ? "difficult" : "rough"} terrain around the targeted creature within 30 ft (or you), until combat ends; it doesn't slow you. Up to three · once per round`, "2 AP", "overgrowth", "fa-solid fa-seedling", { disabled: used(actor, "overgrowth", "round") });
   if (tier(actor, "ancestry-draken-legacy") >= 3 && inCombat) row("Ward of the Hold", "Until the start of your next turn, Spell damage to you and allies within 10 ft gets a Weakened stack · once per combat", "2 AP", "wardHold", "fa-solid fa-shield-heart", { disabled: used(actor, "wardHold", "combat") });
-  if (tier(actor, "ancestry-draken-legacy") >= 5) row("Elemental Wings", "Lift equal to your Gravity Force for 1 minute (10 rounds): you fly at your ground speed · once per rest", "2 AP", "wings", "fa-solid fa-dove", { disabled: used(actor, "wings", "rest") || !!actor.getFlag("flowstate", "wings") });
+  if (tier(actor, "ancestry-draken-legacy") >= 5) row("Elemental Wings", "Lift equal to your Gravity Force for 1 minute (10 rounds): you fly at your ground speed · once per rest", "2 AP", "wings", "fa-solid fa-dove", { disabled: used(actor, "wings", "rest") && !actor.getFlag("flowstate", "wings") });
+  if (actor.getFlag("flowstate", "wings")) rows.at(-1).label = "Elemental Wings: fold them", rows.at(-1).cost = "Free", rows.at(-1).detail = "Your wings are out (1 minute, 10 rounds): fold them early";
   if (tier(actor, "ancestry-goblin-tree") >= 4 && inCombat) row("Mob Rule", "Mark the targeted creature within 100 ft: until the start of your next turn each ally's first attack against it has Advantage · once per combat", "2 AP", "mobRule", "fa-solid fa-users-viewfinder", { disabled: used(actor, "mobRule", "combat") });
   if (tier(actor, "ancestry-dusken-shadow") >= 3) {
     const spirit = spiritToken(actor), t5 = tier(actor, "ancestry-dusken-shadow") >= 5;
@@ -264,6 +265,7 @@ const OPS = {
     return card(actor, "Ward of the Hold", `<div class="fs-result">Until the start of ${esc(actor.name)}'s next turn, Spell damage to them and allies within 10 ft gets a Weakened stack.</div>`);
   },
   async wings(actor) {
+    if (actor.getFlag("flowstate", "wings")) return endWings(actor);          // out already: fold them
     if (used(actor, "wings", "rest")) return ui.notifications.warn("Elemental Wings is once per rest.");
     if (!(await spendPoints(actor, "ap", 2, "Elemental Wings"))) return null;
     const G = (() => { try { return Number(game.settings.get("flowstate", "gravity")) || 1; } catch { return 1; } })();
@@ -626,7 +628,7 @@ async function dodgeNet(target, attacker, o) {
     const rk = roundKey(), seen = target.getFlag?.("flowstate", "underdog");
     const list = seen?.round === rk ? [...new Set([...(seen.by ?? []), attacker.uuid])] : [attacker.uuid];
     await setActorFlag(target, "underdog", { round: rk, by: list, until: seen?.until ?? null });
-    const on = (seen?.until && seen.until === rk) || list.length >= 3;
+    const on = !!seen?.until || list.length >= 3;                    // on until the start of its next turn (turnStart clears `until`), not just this round
     if (list.length >= 3 && seen?.until !== rk) await setActorFlag(target, "underdog", { round: rk, by: list, until: rk });
     if (on) { net += 1; notes.push("Underdog"); }
   }
@@ -696,7 +698,7 @@ async function afterDodge({ attacker, target, entry, dodge, die, net, result }) 
       const r = await rollKit.evaluate(poolFormula(1, entry.die ?? 1, (entry.net ?? 0)));
       rolls.push(r);
       atkTotal = Math.min(atkTotal, r.total);
-      notes.push(`Unlucky (${g.name}): attack re-rolled → ${r.total}, ${atkTotal} stands`);
+      notes.push(`Unlucky (${esc(g.name)}): attack re-rolled → ${r.total}, ${atkTotal} stands`);
       result = resolveAttack(atkTotal, dodge.total);
       if (result.hit && tier(g, "ancestry-goblin-tree") >= 5) { weak = 1; notes.push("Jinx: it still hits, so its damage is Weakened"); }
       break;
@@ -721,7 +723,7 @@ async function afterDodge({ attacker, target, entry, dodge, die, net, result }) 
       const r = await rollKit.evaluate(poolFormula(1, entry.die ?? 1, entry.net ?? 0));
       rolls.push(r); atkTotal = r.total;
       result = resolveAttack(atkTotal, dodge.total);
-      notes.push(`Indomitable (${attacker.name}): attack re-rolled → ${r.total}`);
+      notes.push(`Indomitable (${esc(attacker.name)}): attack re-rolled → ${r.total}`);
     }
   }
   return { result, rolls, notes, weak, attackTotal: atkTotal };
@@ -771,12 +773,12 @@ async function beforeDamage(attacker, target, o) {
 }
 
 /** Strengthened/Weakened stacks for one hit: Searing Zeal and Elemental Mastery (chosen as damage is rolled), Grudgebearer (+1 against your Grudge). */
-function damageStacks({ attacker, target, o }) {
+function damageStacks({ attacker, target, o, commit = false }) {
   const parts = (o?.ancStacks ?? []).map(n => `+1 ${n}`);
   const g = attacker?.getFlag?.("flowstate", "grudge");
   if (g && g.uuid === target?.uuid && g.combat === combatKey()) parts.push("+1 Grudgebearer");
   if (attacker?.getFlag?.("flowstate", "redTide") && o?.melee) parts.push("+1 Red Tide");
-  const best = bestiary.damageStacks({ attacker, target, o });          // Clockwork (Bestiary, Order T3)
+  const best = bestiary.damageStacks({ attacker, target, o, commit });          // Clockwork (Bestiary, Order T3)
   return { stacks: parts.length + best.stacks, parts: [...parts, ...best.parts] };
 }
 
@@ -798,7 +800,7 @@ async function incoming(actor, amount, type, { archetype, attacker = null, natur
   if (tier(actor, "ancestry-dusken-spirit") >= 2 && (type === "supernatural" || (natural && att?.system?.supernatural))) { stacks += 1; notes.push("Curse-Hardened"); }
   if (archetype === "magic") {
     const warded = [...(globalThis.canvas?.scene?.tokens ?? [])].map(t => t.actor).find(w => w?.getFlag?.("flowstate", "wardHold") && (w.uuid === actor.uuid || (allied(w, actor) && (dist(w, actor) ?? Infinity) <= 10)));
-    if (warded) { stacks += 1; notes.push(`Ward of the Hold (${warded.name})`); }
+    if (warded) { stacks += 1; notes.push(`Ward of the Hold (${esc(warded.name)})`); }
     if (tier(actor, "ancestry-dusken-spirit") >= 3) {
       const scope = tier(actor, "ancestry-dusken-spirit") >= 5 ? "round" : "combat";
       if (!used(actor, "spiritShell", scope) && (actor.system.rp?.value ?? 0) >= 2 && (await askFor(actor, { title: `${actor.name}: Spirit Shell?`, react: "spiritShell", ok: "Spirit Shell",
@@ -871,14 +873,14 @@ export async function turnStart(combat, actor) {
   const ud = actor.getFlag?.("flowstate", "underdog");
   if (ud?.until) await setActorFlag(actor, "underdog", { round: ud.round, by: ud.by, until: null });
   const w = actor.getFlag?.("flowstate", "wings");
-  if (w && w.combat === combat?.id && (combat?.round ?? 0) >= w.round) await endWings(actor);
+  if (w && (w.combat !== combat?.id || (combat?.round ?? 0) >= w.round)) await endWings(actor);          // 10 rounds on, or left over from before this fight (a minute has passed)
   if (actor.statuses?.has?.("unconscious") && spiritToken(actor)) await recombine(actor);
   await bestiary.turnStart(combat, actor);                    // Regrowth, the Choking Green, the Wonderborn's turn count, the ground auras
 }
 /** The end of a creature's turn: Red Tide and Overclock end (at the end of the turn after the one they began in); Heavy Wings (Noctua T0) pulls it down. */
-export async function turnEnd(combat, actor) {
+export async function turnEnd(combat, actor, ended = null) {
   if (!actor) return;
-  const tk = turnKey();
+  const tk = ended ?? turnKey();                                 // the turn that is ending (by now the tracker is on the next one)
   const rage = actor.getFlag?.("flowstate", "redTide");
   if (rage && rage.armed !== tk) { await setActorFlag(actor, "redTide", null); await card(actor, "Red Tide", `<div class="fs-notes">The rage passes.</div>`); }
   const oc = actor.getFlag?.("flowstate", "overclock");

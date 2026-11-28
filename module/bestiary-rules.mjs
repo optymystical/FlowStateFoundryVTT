@@ -133,7 +133,8 @@ export const funeralHeal = gain => Math.floor(Math.max(0, gain) / 4);
  */
 export function madeLastTurn(log, key, round, ownTurn) {
   const last = ownTurn ? (log?.cur?.round === round ? log?.prev : log?.cur) : log?.cur;
-  return !!key && !!last && (!ownTurn || last.round < round) && (last.keys ?? []).includes(key);
+  // Its last turn, not the last turn it attacked in: on its own turn that is the round before; between turns, this round's or the one before.
+  return !!key && !!last && (ownTurn ? last.round === round - 1 : last.round >= round - 1) && (last.keys ?? []).includes(key);
 }
 export function logOwnAttack(log, key, round) {
   if (!key) return log ?? {};

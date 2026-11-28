@@ -163,11 +163,14 @@ console.log("== Death, Light, Order and Chaos");
   ok(B.madeLastTurn(log, "item:sword:strike", 3, true) && !B.madeLastTurn(log, "label:Gavel", 3, true) && !B.madeLastTurn(B.logOwnAttack(log, "x", 4), "item:sword:strike", 4, true),
     "...on its next turn the same attack is the last turn's (Disadvantage); two turns on it isn't");
   const hitter = mkActor("Hitter");
-  const s1 = anc.hooks.damageStacks({ attacker: hitter, target: lawstone, o: { itemUuid: "sword", mode: "strike" } });
+  // The dialog's preview asks first (nothing is written down), then the roll does (`commit`).
+  const s0 = anc.hooks.damageStacks({ attacker: hitter, target: lawstone, o: { itemUuid: "sword", mode: "strike" } });
   await new Promise(r => setTimeout(r, 5));
-  const s2 = anc.hooks.damageStacks({ attacker: hitter, target: lawstone, o: { itemUuid: "sword", mode: "strike" } });
-  const s3 = anc.hooks.damageStacks({ attacker: hitter, target: lawstone, o: { label: "Kick" } });
-  ok(s1.stacks === 1 && s2.stacks === 0 && s3.stacks === 1, "Clockwork: the first hit with an attack new against it is Strengthened, the next with it isn't");
+  const s1 = anc.hooks.damageStacks({ attacker: hitter, target: lawstone, o: { itemUuid: "sword", mode: "strike" }, commit: true });
+  await new Promise(r => setTimeout(r, 5));
+  const s2 = anc.hooks.damageStacks({ attacker: hitter, target: lawstone, o: { itemUuid: "sword", mode: "strike" }, commit: true });
+  const s3 = anc.hooks.damageStacks({ attacker: hitter, target: lawstone, o: { label: "Kick" }, commit: true });
+  ok(s0.stacks === 1 && s1.stacks === 1 && s2.stacks === 0 && s3.stacks === 1, "Clockwork: the first hit with an attack new against it is Strengthened, the next with it isn't");
   await actions.setGrapple(smear, hitter.uuid);
   ok(!smear.getFlag("flowstate", "grappledBy"), "Unfixed (Chaos T2): an unpinned Smear can't be grappled");
   smear.statuses.add("pinned");

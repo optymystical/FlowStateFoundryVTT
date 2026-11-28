@@ -46,7 +46,7 @@ const relayQueue = makeQueue();                 // GM relay: one request at a ti
 /* -------------------------------------------- */
 
 /** Grid squares a token of this creature Size takes (Size 3 = 1). */
-const tokenSquares = size => ({ 1: 0.25, 2: 0.5, 3: 1, 4: 2, 5: 4 }[Math.round(size || 3)] ?? 1);
+const tokenSquares = size => ({ 1: 0.25, 2: 0.5, 3: 1, 4: 2, 5: 4, 6: 8, 7: 16 }[Math.round(size || 3)] ?? 1);          // 6 and 7 (rare) keep doubling, as the NPC wizard makes them
 
 /** Status removals on their way, by actor and status (so two quick calls don't both delete the same effect). */
 const statusOffInFlight = new Map();
@@ -143,7 +143,7 @@ class FlowStateActor extends Actor {
     if ((Number(foundry.utils.getProperty(changed, "system.trees.martial-theory")) || 0) >= 4) await actions.removeImprovised(this);
 
     // Outside combat, Energy stays full (including when Skill Points raise the max), except in a tense scene.
-    if (sys.energy.value < sys.energy.max && !actions.energyTracked(this)) {
+    if (sys.energy.value < sys.energy.max && !actions.energyTracked(this) && !this.getFlag("flowstate", "rite")) {
       await this.update({ "system.energy.value": sys.energy.max });
       return;
     }
@@ -167,7 +167,7 @@ class FlowStateActor extends Actor {
       }
       if (sys.hp.value < sys.hp.pain && sys.hp.value > 0) await bestiary.droppedBelow(this);
       else if (sys.hp.value >= sys.hp.pain && this.getFlag("flowstate", "unwaking")) await this.unsetFlag("flowstate", "unwaking");
-      const unconscious = !dead && sys.hp.value < sys.hp.pain && !bestiary.holdingOn(this);
+      const unconscious = !dead && sys.hp.value < sys.hp.pain && !bestiary.holdingOn(this) && !this.flags?.flowstate?.summon;          // a Summon or Animation has no Pain Threshold (Magic doc)
       if (dead && !this.statuses.has("dead")) { await this.setFlag("flowstate", "diedAt", Date.now()); await bestiary.died(this); }   // Resuscitate only reaches the recently dead; Carrion Feast, Quarry
       if (dead !== this.statuses.has("dead")) await this.toggleStatusEffect("dead", { active: dead, overlay: true });
       if (unconscious !== this.statuses.has("unconscious")) await this.toggleStatusEffect("unconscious", { active: unconscious });
@@ -303,13 +303,16 @@ class FlowStateCombat extends Combat {
     // Delta (Swift T5): 12+ Swift attacks landed this turn → regain 6 RP.
     const round = context?.round ?? this.previous?.round ?? this.round;
     const turn = context?.turn ?? this.previous?.turn ?? this.turn;
-    await actions.delta(combatant.actor, `${this.id}:${round}:${combatant.id ?? turn}`);          // the same key attacks are stamped with (actions.turnKey)
+    // The turn that just ended, as `actions.turnKey()` named it while it ran. By now the tracker has moved on, so turnKey() is the NEXT turn's:
+    // everything that asks "was this begun during the turn that is ending?" is given this key.
+    const ended = `${this.id}:${round}:${combatant.id ?? turn}`;
+    await actions.delta(combatant.actor, ended);
     // Taunt (Constitution T2): a Taunted creature repeats the check at the end of its turn.
     if (combatant.actor.getFlag?.("flowstate", "tauntedBy")) await actions.shakeTaunt(combatant.actor);
-    await actions.endOfTurn(combatant.actor);
+    await actions.endOfTurn(combatant.actor, ended);
     await generic.turnEnd(combatant.actor);
-    await bestiary.turnEnd(this, combatant.actor);                // Allure wears off, Unwaking runs out, the 4th turn's Sporing / Ripen
-    await ancestry.turnEnd(this, combatant.actor);                // Red Tide and Overclock end; Heavy Wings
+    await bestiary.turnEnd(this, combatant.actor, ended);         // Allure wears off, Unwaking runs out, the 4th turn's Sporing / Ripen
+    await ancestry.turnEnd(this, combatant.actor, ended);         // Red Tide and Overclock end; Heavy Wings
   }
 }
 
@@ -1080,7 +1083,7 @@ Hooks.on("renderItemDirectory", (app, html) => {
 Hooks.on("deleteCombat", combat => {
   if (!game.user.isActiveGM) return;
   setTimeout(() => esoteric.battleOver(combat), 0);          // an Omen that fought at someone's side is free now
-  for (const c of combat.combatants) setTimeout(() => {
+  for (const c of combat.combatants) if (c.actor) setTimeout(() => {
     actions.clearSpellEffects(c.actor, { all: true });
     areas.clearAreas(c.actor, { all: true });
     terrain.clearTerrain(c.actor, { all: true });
@@ -1144,6 +1147,13 @@ Hooks.on("updateActor", (actor, changes) => {
 for (const hook of ["createCombat", "updateCombat", "deleteCombat", "createCombatant", "updateCombatant", "deleteCombatant"]) {
   Hooks.on(hook, () => refreshAllActorSheets());
 }
+// An initiative that changes (a player's own roll, Rebound, Seize, Delay, Stall) can make a tie: the active GM settles it (once they've all landed).
+const tieTimers = new Map();
+Hooks.on("updateCombatant", (c, changes) => {
+  if (!game.user.isActiveGM || !("initiative" in changes) || !c.combat) return;
+  clearTimeout(tieTimers.get(c.combat.id));
+  tieTimers.set(c.combat.id, setTimeout(() => { tieTimers.delete(c.combat.id); breakTies(c.combat); }, 250));
+});
 Hooks.on("updateToken", (token, changes) => { if (changes.delta || changes.actorData) refreshActorSheets(token.actor); });
 for (const hook of ["createItem", "updateItem", "deleteItem", "createActiveEffect", "updateActiveEffect", "deleteActiveEffect"]) {
   Hooks.on(hook, doc => { if (doc.parent instanceof Actor) refreshActorSheets(doc.parent); });

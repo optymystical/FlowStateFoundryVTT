@@ -215,12 +215,21 @@ export function initiativeRoll(combatant) {
  * Ties (Initiative Tier 0): tied characters reroll against each other to settle their order; one with Poised (Initiative T2) wins the tie instead
  * (Poised against Poised reroll). The order is kept as each combatant's `tiebreak` flag (higher goes first); the scores stay as rolled.
  */
-export async function breakTies(combat) {
+const settling = new Map();
+/** One at a time per combat (a roll and the hook that follows it both ask), and a tie already settled between the same creatures is left alone. */
+export function breakTies(combat) {
+  const run = (settling.get(combat.id) ?? Promise.resolve()).then(() => settleTies(combat), () => settleTies(combat));
+  settling.set(combat.id, run.catch(() => {}));
+  return run;
+}
+async function settleTies(combat) {
   const groups = new Map();
   for (const c of combat.combatants) if (c.initiative != null) (groups.get(c.initiative) ?? groups.set(c.initiative, []).get(c.initiative)).push(c);
   const lines = [];
   for (const [score, list] of groups) {
-    if (list.length < 2) { if (list[0]?.getFlag?.("flowstate", "tiebreak")) await list[0].setFlag("flowstate", "tiebreak", 0); continue; }
+    if (list.length < 2) { if (list[0]?.getFlag?.("flowstate", "tiebreak")) { await list[0].setFlag("flowstate", "tiebreak", 0); await list[0].setFlag("flowstate", "tieGroup", ""); } continue; }
+    const sig = `${score}:${list.map(c => c.id).sort().join(",")}`;
+    if (list.every(c => c.getFlag?.("flowstate", "tieGroup") === sig)) continue;          // settled already: not rolled (or announced) again
     const rank = new Map(list.map(c => [c.id, (c.actor && ab.treeTier(c.actor, "generic-initiative") >= 2 ? 1000 : 0)]));
     const rolls = new Map();
     for (let tries = 0; tries < 20; tries++) {
@@ -229,7 +238,7 @@ export async function breakTies(combat) {
       if (!clash.length) break;
       for (const c of clash) rolls.set(c.id, (await new Roll(`1d${Math.max(2, c.actor ? sp(c.actor) : 20)}`).evaluate()).total);
     }
-    for (const c of list) await c.setFlag("flowstate", "tiebreak", rank.get(c.id) + (rolls.get(c.id) ?? 0));
+    for (const c of list) { await c.setFlag("flowstate", "tiebreak", rank.get(c.id) + (rolls.get(c.id) ?? 0)); await c.setFlag("flowstate", "tieGroup", sig); }
     const order = [...list].sort((x, y) => (rank.get(y.id) + (rolls.get(y.id) ?? 0)) - (rank.get(x.id) + (rolls.get(x.id) ?? 0)));
     lines.push(`${score}: ${order.map(c => `${esc(c.name)}${rank.get(c.id) ? " (Poised)" : ""}${rolls.has(c.id) ? ` rerolled ${rolls.get(c.id)}` : ""}`).join(", then ")}`);
   }

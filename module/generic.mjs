@@ -248,6 +248,7 @@ const OPS = {
     return card(actor, "Scramble", `<div class="fs-result">Until the end of ${esc(actor.name)}'s turn, terrain doesn't raise their movement cost.</div>`);
   },
   async adrenaline(actor) {
+    if (actor.statuses?.has?.("fear")) return ui.notifications.warn(`${actor.name} is afraid: no Energy from any source.`);
     const e = actor.system.energy, gain = Math.min(e.max - e.value, 2 * sp(actor));
     await setActorFlag(actor, "adrenaline", game.combat?.id ?? true);
     await actor.update({ "system.energy.value": e.value + gain });
@@ -306,7 +307,7 @@ const OPS = {
  * creature). Brave (Courage T1) has Advantage; Iron Will (Resolve T2) keeps the result from going under a third of your Skill Points (two thirds with
  * Unbreakable, T5); Face Your Fear (Courage T3) rerolls a failure against half the number, for half your Skill Points in Energy.
  */
-export async function resistFear(actor, { need = null, net: extra = 0, source = null } = {}) {
+export async function resistFear(actor, { need = null, net: extra = 0, source = null, fear = !source } = {}) {
   const eff = actor.system.derived.effective;
   const best = ["con", "will", "build"].sort((a, b) => eff[b].value - eff[a].value)[0];
   const vals = await rollKit.optionsDialog(`${actor.name}: Resist ${source ? `${source} (as Fear)` : "Fear"}`, `${rollKit.netField()}
@@ -334,10 +335,10 @@ export async function resistFear(actor, { need = null, net: extra = 0, source = 
     }
   }
   const ok = target ? result >= need2 : null;
-  if (ok && actor.statuses?.has?.("fear")) await setStatus(actor, "fear", false);
+  if (ok && fear && actor.statuses?.has?.("fear")) await setStatus(actor, "fear", false);          // `fear`: this check is against Fear itself, not something resisted the same way
   await post(actor, { title: `${esc(actor.name)} — Resist Fear (${STATS[stat].label} d${die})`, rolls,
     body: `${await rollKit.rollBlock(roll, "Roll")}<div class="fs-result">Result: <strong>${result}</strong>${target ? ` against ${target}` : ""}</div>
-      ${ok === null ? "" : `<div class="fs-outcome fs-${ok ? "hit" : "miss"}">${ok ? "Resisted: no longer afraid" : "Afraid (no Energy from any source)"}</div>`}
+      ${ok === null ? "" : `<div class="fs-outcome fs-${ok ? "hit" : "miss"}">${ok ? (fear ? "Resisted: no longer afraid" : "Resisted") : fear ? "Afraid (no Energy from any source)" : "Not resisted"}</div>`}
       <div class="fs-notes">${[rollKit.netLabel(net), brave ? "Brave: Advantage" : "", ...lines].filter(Boolean).join(" · ")}</div>` });
   return ok;
 }

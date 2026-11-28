@@ -53,7 +53,7 @@ export const restorable = (actor, since) => Math.max(0, lossSince(actor, since) 
 /** Recompute dead / unconscious after something changed Pain Threshold or HP. */
 export async function reevaluate(actor) {
   const hp = actor.system.hp.value, pain = actor.system.hp.pain;
-  const dead = hp <= 0, unconscious = !dead && hp < pain;
+  const dead = hp <= 0, unconscious = !dead && hp < pain && !actor.flags?.flowstate?.summon;          // a Summon has no Pain Threshold
   if (dead !== actor.statuses.has("dead")) await requestGM("setStatus", { target: actor.uuid, status: "dead", active: dead });
   if (unconscious !== actor.statuses.has("unconscious")) await requestGM("setStatus", { target: actor.uuid, status: "unconscious", active: unconscious });
 }

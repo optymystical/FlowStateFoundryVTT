@@ -290,4 +290,30 @@ messages.length = 0; seq = [40]; await M.activateWard(hero); seq = [2]; dialog =
 const vg2 = shields(hero);
 ok2(vg2.length === 1 && vg2[0].flags.flowstate.spellEffect.hp > 10 && vg2[0].flags.flowstate.spellEffect.hp < vg2[0].flags.flowstate.spellEffect.max, `…a later activation only recovers part of it (${vg2[0]?.flags.flowstate.spellEffect.hp} of ${vg2[0]?.flags.flowstate.spellEffect.max})`);
 
+console.log("== Vigil: used up, it only recovers; a rest or attuning makes it whole (the user's ruling)");
+const sp = e => e.flags.flowstate.spellEffect;
+const full = Math.floor(aegis.system.profile.amount);          // the Form's own amount (the activations above were crits: their shield was bigger)
+ok2(sp(vg2[0]).lasting === true, "Its shielding is marked to outlast the fight");
+await actions.clearSpellEffects(hero, { all: true });
+ok2(shields(hero).length === 1, "…and the end of combat leaves it standing");
+clearAll(hero); refresh(); dialog = () => ({});          // every point of it absorbed: the effect is gone
+messages.length = 0; seq = [40]; await M.activateWard(hero); seq = [2]; dialog = () => ({ net: 0 }); await actions.defend(lastAtk(), 0, "dodge");
+const vg3 = shields(hero);
+ok2(vg3.length === 1 && sp(vg3[0]).hp > 0 && sp(vg3[0]).hp < full && sp(vg3[0]).max === full && full >= 40, `Used up, an activation recovers part of it instead of rebuilding it (${sp(vg3[0])?.hp} of ${sp(vg3[0])?.max})`);
+ok2(await M.vigilAttuned(hero, aegis) === false && sp(shields(hero)[0]).hp < full, "Attuning to it again in the middle of a fight leaves it as it was");
+ok2(await M.vigilRest(hero) === true && sp(shields(hero)[0]).hp === full, `A rest makes it whole (${sp(shields(hero)[0]).hp})`);
+clearAll(hero);
+ok2(await M.vigilRest(hero) === true && shields(hero).length === 1 && sp(shields(hero)[0]).hp === full, "…from nothing too");
+// Outside a fight, attuning gives the whole shielding.
+await shields(hero)[0].update({ "flags.flowstate.spellEffect.hp": 5 });
+{ const started = combat.started; combat.started = false;
+  ok2(await M.vigilAttuned(hero, aegis) === true && sp(shields(hero)[0]).hp === full, "Attuning to it outside a fight makes it whole");
+  combat.started = started; }
+// No longer attuned: the passive shielding goes with the Icon.
+await M.vigilEnded(hero, aegis);
+ok2(shields(hero).length === 0, "Its shielding ends when the Icon is no longer attuned");
+// Another Form's Icon is none of this.
+aegis.system.form = "aegis"; hero.system.prepareDerivedData();
+ok2(await M.vigilRest(hero) === false && await M.vigilAttuned(hero, aegis) === false && shields(hero).length === 0, "An Icon of another Form gets no passive shielding");
+
 if (fails) process.exit(1);

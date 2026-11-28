@@ -25,7 +25,7 @@ import { CharacterWizard, createCharacterForUser } from "./wizard.mjs";
 import { NpcWizard } from "./npc-wizard.mjs";
 import "./integrations.mjs";
 import * as pictures from "./pictures.mjs";
-import "./mental.mjs";
+import { vigilAttuned, vigilEnded } from "./mental.mjs";
 import * as gravity from "./gravity.mjs";
 import * as charges from "./charges.mjs";
 import { registerCheckHooks, prepareInitiative, initiativeRoll, breakTies, tieOrder } from "./checks.mjs";
@@ -1162,6 +1162,18 @@ Hooks.on("updateToken", (token, changes) => { if (changes.delta || changes.actor
 for (const hook of ["createItem", "updateItem", "deleteItem", "createActiveEffect", "updateActiveEffect", "deleteActiveEffect"]) {
   Hooks.on(hook, doc => { if (doc.parent instanceof Actor) refreshActorSheets(doc.parent); });
 }
+// Vigil (an Icon Form): its passive shielding comes with attuning to the Icon and goes when the Icon is no longer attuned (or is gone).
+Hooks.on("updateItem", (item, changes, options, userId) => {
+  if (userId !== game.user.id || item.type !== "icon" || !(item.parent instanceof Actor)) return;
+  const attuned = foundry.utils.getProperty(changes, "system.attuned");
+  if (attuned !== undefined) setTimeout(() => (attuned ? vigilAttuned(item.parent, item) : vigilEnded(item.parent, item)), 0);
+});
+Hooks.on("createItem", (item, options, userId) => {
+  if (userId === game.user.id && item.type === "icon" && item.system.attuned && item.parent instanceof Actor) setTimeout(() => vigilAttuned(item.parent, item), 0);
+});
+Hooks.on("deleteItem", (item, options, userId) => {
+  if (userId === game.user.id && item.type === "icon" && item.system.attuned && item.parent instanceof Actor) setTimeout(() => vigilEnded(item.parent, item), 0);
+});
 // Quicken (Unarmored T4) ends if armor goes on.
 Hooks.on("updateItem", (item, changes, options, userId) => {
   if (userId !== game.user.id || item.type !== "armor" || !item.system.equipped) return;

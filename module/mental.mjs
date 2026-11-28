@@ -473,8 +473,8 @@ export async function activateWard(actor) {
   const targets = area ? area.actors : [ally ?? actor];
   const areaWeak = area && targets.length > 2 ? -1 : 0;          // an Area Ward that hits more than two targets is Weakened, like any Area Manifest
   const adv = wardFx.net + (out.clear ? 1 : 0);
-  // Vigil, Enhanced: the recovery attack automatically succeeds (a recovery: every target already holds your Vigil shielding).
-  const holdsVigil = t => spellEffects(t, "shield").some(e => e.flags.flowstate.spellEffect.ward === p.form && e.flags.flowstate.spellEffect.caster === actor.uuid);
+  // Vigil, Enhanced: the recovery attack automatically succeeds (a recovery: every target already has your Vigil, whatever is left of it).
+  const holdsVigil = t => vigilOn(t, actor, p.form).length > 0 || vigilGiven(actor, icon.uuid, t);          // standing, or used up since it was last whole
   const sureRecovery = !!form.recover && enhanced && targets.length > 0 && targets.every(holdsVigil);
   const mental = { ward: { form: p.form, enhanced, types: out.types ? [out.types, ...(enhanced && out.types2 && out.types2 !== out.types ? [out.types2] : [])] : null, recur: !!out.recur, clear: !!out.clear, caster: actor.uuid, icon: icon.uuid,
     declared: enhanced && out.declared ? out.declared : "", amount: enhanced ? p.enhancedAmount : p.amount, recover: p.recover ?? 0, alignStacks: wardFx.stacks + areaWeak, autoHit: wardFx.autoHit || sureRecovery } };
@@ -484,6 +484,59 @@ export async function activateWard(actor) {
     stacks: wardFx.stacks + areaWeak });
 }
 const psion = actor => actor.getFlag?.("flowstate", "psion") ?? {};
+
+/* ---- Vigil: a Form whose shielding is passive ---- */
+
+/** This caster's Vigil shields (of a Form) on a creature. */
+const vigilOn = (who, caster, form) => spellEffects(who, "shield").filter(e => e.flags.flowstate.spellEffect.ward === form && e.flags.flowstate.spellEffect.caster === caster.uuid);
+/** Who has had an Icon's whole Vigil since it was last made whole: pairs [Icon uuid, creature uuid] in its wearer's `vigilGiven` flag (a list: it is written whole). */
+const vigilPairs = caster => caster?.getFlag?.("flowstate", "vigilGiven") ?? [];
+const vigilGiven = (caster, iconUuid, who) => vigilPairs(caster).some(([i, w]) => i === iconUuid && w === who.uuid);
+const vigilRecord = async (caster, iconUuid, who) => { if (!vigilGiven(caster, iconUuid, who)) await setActorFlag(caster, "vigilGiven", [...vigilPairs(caster), [iconUuid, who.uuid]]); };
+/** A Vigil shield of `hp` out of `max`: it stays until it is used up, through the end of a fight too (`lasting`). */
+const vigilShield = (caster, formKey, hp, max) => ({ kind: "shield", stack: true, caster: caster.uuid, name: `${R.FORMS[formKey].name} (${hp} shielding)`, hp, max, ward: formKey, order: "default", ritualOf: null,
+  types: null, persistent: true, lasting: true, description: `Absorbs the next ${hp} damage. Does not decay or naturally regenerate.` });
+const isVigil = icon => R.FORMS[icon?.system?.form]?.kind === "persistent";
+/** Make the wearer's own Vigil whole. False if the Icon isn't an attuned Vigil. */
+async function vigilFill(actor, icon) {
+  const p = icon?.system?.profile;
+  if (!isVigil(icon) || !icon.system.attuned || !p?.valid) return false;
+  const full = Math.floor(p.amount), mine = vigilOn(actor, actor, p.form);
+  if (!(full > 0)) return false;
+  if (mine.length) {
+    // Whole is the Form's own amount; one a critical activation made bigger keeps what it has above that.
+    const d = mine[0].flags.flowstate.spellEffect, hp = Math.max(Number(d.hp) || 0, full), max = Math.max(Number(d.max) || 0, full);
+    if (hp !== (Number(d.hp) || 0) || max !== (Number(d.max) || 0)) await changeEffect(mine[0], { "flags.flowstate.spellEffect.hp": hp, "flags.flowstate.spellEffect.max": max, name: `${p.name} (${hp} shielding)` });
+  } else await putSpellEffect(actor, vigilShield(actor, p.form, full, full));
+  return true;
+}
+/**
+ * Vigil (Equipment doc: "a passive 40 shielding that does not decay or naturally regenerate"; the user's ruling: attuning to it and a rest give the
+ * whole shielding back, nothing else does: an activation recovers its 8, from nothing too).
+ * A rest: every Vigil is whole again, the wearer's own at once.
+ */
+export async function vigilRest(actor) {
+  const icon = actor?.system?.icon, filled = await vigilFill(actor, icon);
+  if (filled || vigilPairs(actor).length) await setActorFlag(actor, "vigilGiven", filled ? [[icon.uuid, actor.uuid]] : []);
+  return filled;
+}
+/**
+ * An Icon was attuned: a Vigil's shielding comes with it. In a fight that is only so the first time since it was last whole: an Icon put down and
+ * attuned again mid-fight is as it was left (or swapping Icons would be the whole shielding for an attune's 2 RP, turn after turn).
+ */
+export async function vigilAttuned(actor, icon) {
+  if (!isVigil(icon) || (inActiveCombat(actor) && vigilGiven(actor, icon.uuid, actor))) return false;
+  if (!(await vigilFill(actor, icon))) return false;
+  await setActorFlag(actor, "vigilGiven", [...vigilPairs(actor).filter(([i]) => i !== icon.uuid), [icon.uuid, actor.uuid]]);
+  const p = icon.system.profile;
+  await post(actor, { title: `${esc(actor.name)} — ${esc(p.name)}`, body: `<div class="fs-result"><i class="fa-solid fa-shield-halved"></i> ${esc(actor.name)} has <strong>${Math.floor(p.amount)} shielding</strong> from ${esc(icon.name)}. It doesn't decay or come back by itself: the Ward (1 AP) recovers ${Math.floor(p.recover)} of it, and a rest or attuning outside a fight makes it whole.</div>` });
+  return true;
+}
+/** An Icon is no longer attuned (or is gone): its Vigil shielding goes with it, wherever it stands. */
+export async function vigilEnded(actor, icon) {
+  if (!isVigil(icon)) return;
+  for (const a of charges.everyActor()) for (const e of vigilOn(a, actor, icon.system.form)) await changeEffect(e, null);
+}
 
 /** A hit Ward: put its effect on the target. */
 async function applyWard({ attacker, target, ward }) {
@@ -495,6 +548,13 @@ async function applyWard({ attacker, target, ward }) {
     if (form.kind === "shield" || form.kind === "persistent") {
       let amt = amount;
       const mine = spellEffects(who, "shield").filter(e => e.flags.flowstate.spellEffect.ward === ward.form && e.flags.flowstate.spellEffect.caster === caster.uuid);
+      // Vigil, used up since it was last whole (attuning or a rest makes it whole): an activation recovers part of it, it doesn't rebuild it.
+      if (form.recover && !mine.length && ward.icon && vigilGiven(caster, ward.icon, who)) {
+        const whole = Math.floor(ward.amount), add = Math.min(whole, Math.floor(applyStacks(ward.recover ?? 0, st)));          // up to the Form's own amount
+        if (add > 0) await putSpellEffect(who, vigilShield(caster, ward.form, add, whole));
+        lines.push(`${esc(who.name)}'s ${esc(form.name)} had been used up: it recovers <strong>${add} shielding</strong> (${add} of ${whole}).`);
+        return;
+      }
       // Vigil: once the persistent shield stands, each further activation only recovers part of it (up to what it started with).
       if (form.recover && mine.length) {
         const e = mine[0], d = e.flags.flowstate.spellEffect;
@@ -507,10 +567,11 @@ async function applyWard({ attacker, target, ward }) {
       if (form.cap) amt = Math.max(0, Math.min(amt, Math.floor(applyStacks(form.cap * R.iconScale(eff(caster, "will"), (ward.grade ?? 1)), st)) - mine.reduce((n, e) => n + (Number(e.flags.flowstate.spellEffect.hp) || 0), 0)));
       if (form.cap && amt <= 0) { lines.push(`${esc(who.name)} already has the most ${form.name} shielding.`); return; }
       await putSpellEffect(who, { kind: "shield", stack: true, caster: caster.uuid, name: `${form.name} (${amt} shielding)`, hp: amt, max: amt, ward: ward.form, order: "default", ritualOf: null,
-        types: ward.types ?? null, turnsLeft: form.extraTurn && ward.enhanced ? 2 : undefined, persistent: form.kind === "persistent",
+        types: ward.types ?? null, turnsLeft: form.extraTurn && ward.enhanced ? 2 : undefined, persistent: form.kind === "persistent", lasting: form.kind === "persistent",
         anchor: !!form.anchor, reverie: ward.form === "reverie", reverieEnhanced: ward.form === "reverie" && !!ward.enhanced,
         description: `Absorbs the next ${amt} damage${ward.types ? ` of ${ward.types.join("/")}` : ""}. ${form.kind === "persistent" ? "Does not decay or naturally regenerate." : "Until the start of the caster's next turn."}${form.anchor ? " Damage dealt to it is Weakened while the caster has not moved since the start of their turn." : ""}` });
       lines.push(`${esc(who.name)} gets <strong>${amt} shielding</strong> from ${esc(form.name)}${form.kind === "persistent" ? " (it stays until it is used up)" : ""}${ward.types ? ` against ${ward.types.map(esc).join(" and ")} damage` : ""}.`);
+      if (form.recover && ward.icon) await vigilRecord(caster, ward.icon, who);          // from here on an activation on them only recovers
       if (form.anchor && ward.enhanced) {
         await putSpellEffect(who, { kind: "anchorWeak", caster: caster.uuid, name: "Anchor (all damage Weakened)", ritualOf: null,
           description: "Damage you would take is Weakened until the start of the caster's next turn, as long as the caster has not moved since the start of their turn. Doesn't stack." });
@@ -975,6 +1036,7 @@ export async function choosePatron(actor) {
 /** After a rest: Patron (Mental T5) and Preordained. */
 async function afterRest(actor) {
   await wonders.afterRest(actor);
+  if (actor.isOwner !== false) await vigilRest(actor);          // a rest makes a Vigil whole
   if (theory(actor) >= 5 && actor.isOwner) await choosePatron(actor);
 }
 

@@ -2,6 +2,8 @@
 
 Newest first. Short notes; the rules as implemented are in `dev/AUTOMATION.md`.
 
+**0.106.2:** Vigil, as ruled: its shielding is passive (you have it on attuning, no roll), it outlasts the end of a fight, and only a rest or attuning outside a fight makes it whole again. A used-up Vigil is no longer rebuilt at full by its next activation: the Ward recovers its 8, from nothing too.
+
 **0.106.1:** The audit's lower-priority findings (the list is in `dev/AUTOMATION.md`, "Code audit"). In play: each token of an NPC keeps its own Momentum and Clockwork marks; Palisade goes by side; Immovable is asked before a flight's wall damage; a Summon stands on its caster's side; Benediction refunds once and only on a full miss; Adaptive Skin's bought reduction counts once and lasts; Quicksand restores every Burden; a Trance ability checks its Range; ancestry effects (Red Tide, Overclock, Zig-Zag...) end with the fight; the Reaction List shows Kinship Tenets; the wizard leaves out what the GM hid; two shops can't spend the same coin. Cones and lines are drawn as polygons on Foundry v13. The twelve test harnesses that only printed now check their results.
 
 **0.106.0:** Rulings from the audit. A Melee or Ranged Manifest has one target (Enhanced Riptide two; an Area for more). Innate and Innate Mastery work for the Nightmare Wards too: the first Ward of each turn costs no RP and is Enhanced. Quickload on a Mark shot, Riposte, Blade Flurry or Palisade spends that attack's RP. Uproot and Crush are normal Force. Ignition applies double the damage dealt as Ignite when the Spell applies none of its own (and works on a held Flame and Flame + Frost). Guard and Bloodbond use up to one stack per instance of damage. Enhanced Vigil's recovery succeeds on its own.

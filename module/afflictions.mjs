@@ -17,19 +17,13 @@ import { removeEnergy } from "./elemental.mjs";
 import { poolFormula, applyStacks, DAMAGE_TYPES, STATS } from "./rules.mjs";
 import { notCreature, isLiving } from "./kinds.mjs";
 import { esc } from "./html.mjs";
+import { allActors } from "./ask.mjs";
 
 const roll = formula => new Roll(formula).evaluate();
 const data = e => e.flags?.flowstate?.spellEffect ?? {};
 const typeLabel = t => (t === "health" ? "health" : DAMAGE_TYPES[t] ?? t);
 const dice = (n, sides) => `${n}d${sides}`;
 
-/** Every actor that might carry one of our effects (world actors and unlinked tokens). */
-function allActors() {
-  const seen = new Set(), out = [];
-  for (const a of globalThis.game?.actors ?? []) if (!seen.has(a.uuid)) { seen.add(a.uuid); out.push(a); }
-  for (const t of globalThis.canvas?.tokens?.placeables ?? []) { const a = t.actor; if (a && !seen.has(a.uuid)) { seen.add(a.uuid); out.push(a); } }
-  return out;
-}
 /** Effects of one kind that this caster put on anyone. */
 const effectsFrom = (kind, casterUuid) => allActors().flatMap(a => spellEffects(a, kind).filter(e => data(e).caster === casterUuid).map(e => ({ actor: a, effect: e })));
 

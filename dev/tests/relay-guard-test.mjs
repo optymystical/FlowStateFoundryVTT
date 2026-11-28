@@ -1,8 +1,8 @@
 // The GM relay only carries out what the system itself asks of it.
-const { relayAllowed, relayKey, makeQueue } = await import("../../module/relay-guard.mjs");
+const { relayAllowed, relayKey, relaySecondKey, makeQueue } = await import("../../module/relay-guard.mjs");
 let fails = 0; const ok2 = (c, m) => { console.log(`  ${c ? "PASS" : "FAIL"} ${m}`); if (!c) fails++; };
 const actions = { updateActor: 1, updateItem: 1, changeEffect: 1, setActorFlag: 1, setStatus: 1, moveToken: 1, wearItem: 1, castChange: 1, applyDamage: 1,
-  createTerrain: 1, tplFlags: 1, giveItems: 1, createPile: 1, createWalls: 1, deleteMade: 1, takeControl: 1, createCharacter: 1 };
+  createTerrain: 1, tplFlags: 1, giveItems: 1, createPile: 1, createWalls: 1, deleteMade: 1, takeControl: 1, createCharacter: 1, createCreation: 1 };
 const ok = (a, p) => relayAllowed(a, { action: a, ...p }, actions);
 
 console.log("== what the system sends is accepted");
@@ -54,6 +54,23 @@ console.log("== one request at a time per creature");
   await Promise.all([rawDmg(10)(), rawDmg(7)()]);
   ok2(raw.hp !== 83, "(without the queue one of them is lost)"); }
 ok2(relayKey({ target: "Actor.a" }) === "Actor.a" && relayKey({ uuid: "Actor.a.Item.b" }) === "Actor.a" && relayKey({ uuid: "Actor.a.Item.b.ActiveEffect.c" }) === "Actor.a" && relayKey({ sceneId: "s1" }) === "s1" && relayKey({}) === null, "the key is the creature: an item or effect of it counts as it");
+
+console.log("== a Summon to create, a Ritual's free cast, a trade's customer");
+const summon = { sceneId: "s", x: 100, y: 200, initiative: 12.99, data: { name: "Hero's Summon", img: "icons/svg/mystery-man.svg", system: { stats: { str: 10 } }, flags: { flowstate: { summon: { owner: "Actor.hero", kind: "summon" } } } },
+  items: [{ name: "Natural Bladed (Light)", type: "weapon", system: { natural: true } }] };
+ok2(ok("createCreation", summon) && ok("createCreation", { ...summon, items: undefined, initiative: null }), "a Summon as the system sends it (its flags name the caster)");
+ok2(!ok("createCreation", { ...summon, data: { ...summon.data, ownership: { default: 3 } } }) && !ok("createCreation", { ...summon, data: { ...summon.data, type: "character" } }), "no ownership or actor type of the sender's choosing");
+ok2(!ok("createCreation", { ...summon, data: { ...summon.data, flags: { flowstate: {} } } }) && !ok("createCreation", { ...summon, data: { ...summon.data, flags: { flowstate: summon.data.flags.flowstate, core: { sheetClass: "x" } } } }), "it must be a Summon (the caster named), with the system's flags only");
+ok2(!ok("createCreation", { ...summon, items: [{ name: "x", type: "script" }] }) && !ok("createCreation", { ...summon, x: "1" }), "its items are items, its place is numbers");
+ok2(ok("changeEffect", { uuid: "x", data: { "flags.flowstate.ritual.freeCasts": 0 } }) && !ok("changeEffect", { uuid: "x", data: { "flags.flowstate.ritual.cores": [] } }), "a Ritual's free cast can be used up, nothing else of the Ritual changed");
+ok2(relaySecondKey("shopBuy", { target: "Actor.shop", buyer: "Actor.hero" }) === "Actor.hero" && relaySecondKey("shopSell", { seller: "Actor.hero.Item.i" }) === "Actor.hero" && relaySecondKey("shopRegrade", { owner: "Actor.hero" }) === "Actor.hero", "a trade also waits for its customer");
+ok2(relaySecondKey("updateActor", { owner: "Actor.hero", buyer: "Actor.hero" }) === null && relaySecondKey("shopBuy", {}) === null, "other requests have no second key");
+{ // two shops, one customer: the purse is read and written one trade at a time
+  const run = makeQueue(), purse = { gold: 10 }, bought = [];
+  const trade = shop => run(shop, () => run("Actor.hero", async () => { const have = purse.gold; await new Promise(r => setTimeout(r, 5)); if (have >= 10) { purse.gold = have - 10; bought.push(shop); } }));
+  await Promise.all([trade("Actor.shopA"), trade("Actor.shopB")]);
+  ok2(bought.length === 1 && purse.gold === 0, "10 gold buys one 10 gold thing, even at two shops at once");
+}
 
 console.log(fails ? `${fails} FAILED` : "all relay guard tests passed");
 process.exit(fails ? 1 : 0);

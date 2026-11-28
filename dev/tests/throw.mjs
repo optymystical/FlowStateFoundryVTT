@@ -1,3 +1,5 @@
+import { capture } from "./support/expect-output.mjs";
+const printed = capture();
 class Field { constructor(o={}){ Object.assign(this,o); } }
 const log = (...a) => console.log(" ", ...a);
 globalThis.CONST = { DOCUMENT_OWNERSHIP_LEVELS: { OWNER: 3 }, TOKEN_DISPOSITIONS: { NEUTRAL: 0 }, TOKEN_DISPLAY_MODES: { HOVER: 30 } };
@@ -44,3 +46,16 @@ log("hero got:", heroActor.created.map(i => `${i.name} (equipped ${i.system.equi
 
 console.log("== Throw with no target: lands beside the thrower");
 await actions.dropItem(heroActor, mkItem({ name: "Knife", type: "weapon", img: "k", system: {} }, "w2"), null);
+// What the run above must have printed (in this order).
+printed.expect([
+  "== Throw at an Orc",
+  "createPile at 3 2 (grid) item equipped: false 2H: false",
+  "spear removed from hero: true | token placed: {\"name\":\"Spear\",\"x\":300,\"y\":200}",
+  "== Pick up from too far away",
+  "WARN Hero needs to be within 5 ft to pick that up.",
+  "== Walk next to it and pick up",
+  "Hero picks up Spear.",
+  "hero got: Spear (equipped false) | pile items left: 0",
+  "== Throw with no target",
+  "createPile at",
+], "throw");

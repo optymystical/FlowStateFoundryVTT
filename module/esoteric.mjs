@@ -281,10 +281,10 @@ export async function manifested(actor, wonderId) {
   }
 }
 
-/** An attack hit an Omen fighting at your side: harmed by you or an ally, it turns hostile. */
-export async function anyHit({ attacker, target, result }) {
+/** An attack hit an Omen fighting at your side: harmed by you or an ally, it turns hostile. A Dream Manifest landing on it is help, not harm. */
+export async function anyHit({ attacker, target, result, o = null }) {
   const d = omenData(target);
-  if (!result?.hit || !d || d.hostile || d.bound || !d.battle || !attacker) return;
+  if (!result?.hit || !d || d.hostile || d.bound || !d.battle || !attacker || o?.mental?.kind === "dream") return;
   const user = fromU(d.owner);
   if (!user || attacker.uuid === target.uuid || !onSide(attacker, user)) return;
   await requestGM("omenState", { omen: target.uuid, op: "hostile" });

@@ -190,7 +190,7 @@ ok2(actions.moveLedger(hero).bank === 0, "Standing up (a movement itself) does n
 await actions.spendAP(hero, 2, "Careful Steps");
 ok2(actions.moveLedger(hero).bank === 0, "Nor does Careful Steps' 2 AP upkeep");
 hero.system.ap.value = 6;
-const forcedCases = [{ flowstateThrow: true }, { flowstateDrag: true }, { flowstateNoCost: true }, { teleport: true }];
+const forcedCases = [{ flowstateThrow: true }, { flowstateNoCost: true }, { teleport: true }];
 for (const opts of forcedCases) {
   const ap0 = hero.system.ap.value, ledger0 = JSON.stringify(actions.moveLedger(hero));
   const res = await doMove(400, { options: opts });

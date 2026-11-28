@@ -39,6 +39,13 @@ export function answeringUser(actor) {
   return users.activeGM ?? [...users].find(u => u.isGM && u.active) ?? null;
 }
 
+/** Every actor there is, each once: the world's actors, then each token's own actor on the scene (an unlinked token is a creature of its own). */
+export function allActors() {
+  const seen = new Set(), out = [];
+  for (const a of globalThis.game?.actors ?? []) if (!seen.has(a.uuid)) { seen.add(a.uuid); out.push(a); }
+  for (const t of globalThis.canvas?.tokens?.placeables ?? []) { const a = t.actor; if (a && !seen.has(a.uuid)) { seen.add(a.uuid); out.push(a); } }
+  return out;
+}
 /**
  * Every creature in play, once each: the actors of the tokens on the scene, plus world actors that have no token there. (An unlinked token is a copy of
  * its world actor, so listing both used to ask the same question twice, the second time of a copy nobody owns.)

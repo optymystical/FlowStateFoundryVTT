@@ -1,3 +1,5 @@
+import { capture } from "./support/expect-output.mjs";
+const printed = capture();
 class Field { constructor(o={}){ Object.assign(this,o); } }
 const log = (...a) => console.log(" ", ...a);
 let dialogAnswer = null, confirmAnswer = true, lastDialog = "";
@@ -57,3 +59,23 @@ t = setup(3); game.combat.combatant = { actor: { uuid: "someone-else" } }; await
 console.log("== Out of combat: free");
 t = setup(3); game.combat = null; dialogAnswer = { equip: "no" };
 await actions.pickUp(t.pile, t.pileItem); log("AP untouched:", t.hero.system.ap.value);
+// What the run above must have printed (in this order).
+printed.expect([
+  "== In combat, hands full",
+  "Hero picks up Spear and equips it.",
+  "AP left: 2 | Sword held: false | Spear held: true",
+  "== Equip, lowering the fist instead",
+  "fist up: false | Sword held: true | Spear held: true",
+  "== Keep it stowed",
+  "Hero picks up Spear.",
+  "AP left: 2 | Spear held: false",
+  "== Cancel the dialog",
+  "AP left: 3 | still in pile: true",
+  "== No AP left",
+  "WARN Hero needs 1 AP to pick up Spear.",
+  "== Not your turn",
+  "WARN Hero can only pick things up on their own turn (1 AP).",
+  "== Out of combat: free",
+  "Hero picks up Spear.",
+  "AP untouched: 3",
+], "pickup");

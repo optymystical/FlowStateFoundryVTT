@@ -168,7 +168,7 @@ export function sheetStops(c) {
     { id: "actions", tab: "actions", target: "[data-section=act-combat]", open: "act-combat", title: "The Action List", html: [
       p("The <strong>Action List</strong> is everything you can do, as buttons. Click one to do it: the system rolls the dice, pays the cost and posts the result in the chat. Hover a row to read more."),
       combat?.rows.length ? `${p("Your <strong>Combat</strong> group (the cost of each is on the right; ⚡ is Energy):")}${ul(combat.rows.map(rowLine))}`
-        : p("The <strong>Combat</strong> group has the basics: an <strong>Attack</strong> row for each weapon you hold, <strong>Move</strong>, crouching and going prone, and <strong>Recover Energy</strong>. The cost of each is on the right (⚡ is Energy)."),
+        : p("The <strong>Combat</strong> group has the basics: an <strong>Attack</strong> row for each weapon you hold, crouching and going prone, and <strong>Recover Energy</strong> (you move by dragging your token: the AP is paid as you go). The cost of each is on the right (⚡ is Energy)."),
       extraGroups.length ? p(`Below it are your other groups: ${list(extraGroups.map(g => `<strong>${esc(g.name)}</strong>`))}. The next stops go through them.`) : p("More groups appear as you unlock abilities: each tree's active abilities get their own rows.")
     ].join("") });
   if (has.magic) {

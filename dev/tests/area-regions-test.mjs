@@ -30,3 +30,24 @@ const scene = { regions: [{ id: "a", flags: { flowstate: { areaOf: "x" } } }, { 
 assert.deepEqual(A.areaRegions(scene).map(r => r.id), ["a", "d"]);
 assert.equal(A.areaRegion(scene, "d").id, "d");
 console.log("area regions tests passed");
+// Foundry v13 has no cone or line Region shapes: they are drawn as polygons, and the shape comes back from the flags and the points (even after a drag).
+for (const shape of ["cone", "line"]) {
+  const t13 = A.areaTemplate(shape, { x: 300, y: 400, direction: 30 });
+  const d13 = A.areaRegionData(t13, { grid, polygons: true, flags: { areaOf: "Actor.a" } });
+  assert.equal(d13.shapes[0].type, "polygon", `${shape}: a polygon on v13`);
+  assert.equal(d13.flags.flowstate.areaOf, "Actor.a", "the area's own flags are kept beside the shape");
+  const b13 = A.regionTpl(d13, grid);
+  assert.equal(b13.t, t13.t);
+  assert.ok(Math.abs(b13.x - 300) <= 1 && Math.abs(b13.y - 400) <= 1, `${shape}: its origin comes back from the points`);
+  assert.equal(b13.direction, 30);
+  assert.equal(b13.distance, t13.distance);
+  // Every point of the outline lies inside (or on the edge of) the area it stands for.
+  const pts = d13.shapes[0].points;
+  const cx = pts.filter((v, i) => i % 2 === 0).reduce((a, b) => a + b, 0) / (pts.length / 2), cy = pts.filter((v, i) => i % 2).reduce((a, b) => a + b, 0) / (pts.length / 2);          // nudged toward the middle (rounding)
+  for (let i = 0; i < pts.length; i += 2) assert.ok(A.pointInArea(t13, pts[i] + (cx - pts[i]) * 0.02, pts[i + 1] + (cy - pts[i + 1]) * 0.02, grid), `${shape}: outline point ${i / 2} is on the area`);
+  // Dragged 100 px right: the area moved with it.
+  const moved = { ...d13, shapes: [{ ...d13.shapes[0], points: pts.map((v, i) => (i % 2 ? v : v + 100)) }] };
+  assert.ok(Math.abs(A.regionTpl(moved, grid).x - 400) <= 1, `${shape}: a dragged polygon moves the area`);
+}
+assert.equal(A.areaRegionData(A.areaTemplate("radius", {}), { grid, polygons: true }).shapes[0].type, "circle", "a circle is a circle on every version");
+console.log("area regions: ok");

@@ -16,3 +16,18 @@ for (const g of buildActionList(actor, weapons)) {
   console.log(`[${g.name}]`);
   for (const a of g.actions) console.log(`  ${(a.action ? "▶" : "·")} ${a.label.padEnd(22)} ${String(a.detail).padEnd(30)} ${a.cost}${a.disabled ? "  (greyed out)" : ""}`);
 }
+// What the list must hold (the printout above is for reading; these fail the run).
+import assert from "node:assert/strict";
+const groups = buildActionList(actor, weapons);
+const rowsOf = name => groups.find(g => g.name === name)?.actions ?? [];
+const row = (group, label) => rowsOf(group).find(a => a.label === label);
+assert.deepEqual(groups.map(g => g.name).slice(0, 3), ["Combat", "Generic", "Checks"], "the groups, in order");
+assert.equal(row("Combat", "Attack: Unarmed")?.cost, "2 / 3 AP", "Unarmed attacks: Light 2 AP, Heavy 3 AP");
+assert.equal(row("Combat", "Reload Crossbow")?.cost, "2 RP", "an unloaded crossbow offers its reload, not an attack");
+assert.ok(!rowsOf("Combat").some(a => a.label.includes("Crossbow") && a.label.startsWith("Attack")), "no Attack row for a weapon that must be reloaded first");
+assert.ok(!rowsOf("Combat").some(a => a.label.includes("Sword")), "a stowed weapon has no row");
+assert.equal(row("Combat", "Recover Energy")?.disabled, true, "Recover Energy is greyed out at full Energy");
+assert.ok(row("Combat", "Crouch") && row("Combat", "Go Prone"), "the postures you aren't in are offered");
+assert.equal(row("Checks", "Dodge roll")?.cost, "2d15", "the dodge roll shows the dodge dice");
+assert.ok(groups.every(g => g.actions.every(a => a.action)), "every row is a button");
+console.log("actionlist: ok");

@@ -35,20 +35,50 @@ const TPL_SHAPE = { circle: "circle", cone: "cone", line: "ray" };
  * Region data for an area shape (feet) on a grid: one circle, cone or line shape in pixels, not grid-based (a true circle, cone or line), plus the
  * Region's look and who owns it (`userId`, so a player can drag and delete their own). Pure.
  */
-export function areaRegionData(tpl, { grid = { size: 100, distance: 5 }, name = "Area", color = "#a050ff", flags = {}, userId = null, visibility = 2, elevation = 0 } = {}) {
+export function areaRegionData(tpl, { grid = { size: 100, distance: 5 }, name = "Area", color = "#a050ff", flags = {}, userId = null, visibility = 2, elevation = 0, polygons = false } = {}) {
   const ppf = grid.size / grid.distance;
   const x = Math.round(tpl.x || 0), y = Math.round(tpl.y || 0), rotation = ((Number(tpl.direction) || 0) % 360 + 360) % 360;
   const kind = REGION_SHAPE[tpl.t] ?? "circle";
-  const shape = kind === "circle" ? { type: "circle", x, y, radius: tpl.distance * ppf, gridBased: false }
-    : kind === "cone" ? { type: "cone", x, y, radius: tpl.distance * ppf, angle: tpl.angle || 90, rotation, curvature: "round", gridBased: false }
-      : { type: "line", x, y, length: tpl.distance * ppf, width: (tpl.width || 5) * ppf, rotation, gridBased: false };
   const ownership = { default: 0, ...(userId ? { [userId]: 3 } : {}) };
-  return { name, color, shapes: [shape], elevation: { bottom: elevation, top: null }, visibility, displayMeasurements: true, highlightMode: "coverage", ownership, flags: { flowstate: flags } };
+  const data = shape => ({ name, color, shapes: [shape], elevation: { bottom: elevation, top: null }, visibility, displayMeasurements: true, highlightMode: "coverage", ownership, flags: { flowstate: flags } });
+  if (kind === "circle") return data({ type: "circle", x, y, radius: tpl.distance * ppf, gridBased: false });
+  // Foundry v13 has no cone or line shapes: the same outline as a polygon, with the shape it stands for kept in the flags (`regionTpl` reads it back).
+  if (polygons) return { ...data({ type: "polygon", points: outlinePoints(kind, { x, y, rotation, tpl, ppf }), hole: false }),
+    flags: { flowstate: { ...flags, shape: { t: tpl.t, direction: rotation, distance: tpl.distance, angle: tpl.angle || 90, width: tpl.width || 5 } } } };
+  return data(kind === "cone" ? { type: "cone", x, y, radius: tpl.distance * ppf, angle: tpl.angle || 90, rotation, curvature: "round", gridBased: false }
+    : { type: "line", x, y, length: tpl.distance * ppf, width: (tpl.width || 5) * ppf, rotation, gridBased: false });
 }
+/**
+ * The outline of a cone or a line as polygon points [x0, y0, x1, y1, ...] in pixels. A cone starts at its tip; a line's first two points are the corners
+ * of the end it starts from (the origin lies midway between them).
+ */
+function outlinePoints(kind, { x, y, rotation, tpl, ppf }) {
+  const rad = d => (d * Math.PI) / 180, pts = [];
+  const put = (px, py) => pts.push(Math.round(px), Math.round(py));
+  if (kind === "cone") {
+    const r = tpl.distance * ppf, half = (tpl.angle || 90) / 2, steps = Math.max(2, Math.ceil((tpl.angle || 90) / 7.5));
+    put(x, y);
+    for (let i = 0; i <= steps; i++) { const a = rad(rotation - half + (i * 2 * half) / steps); put(x + r * Math.cos(a), y + r * Math.sin(a)); }
+    return pts;
+  }
+  const len = tpl.distance * ppf, w = ((tpl.width || 5) * ppf) / 2, a = rad(rotation);
+  const ux = Math.cos(a), uy = Math.sin(a), nx = -uy, ny = ux;
+  put(x + nx * w, y + ny * w); put(x - nx * w, y - ny * w); put(x - nx * w + ux * len, y - ny * w + uy * len); put(x + nx * w + ux * len, y + ny * w + uy * len);
+  return pts;
+}
+/** Does this Foundry lack cone and line Region shapes (v13: circles, rectangles, ellipses and polygons only)? */
+export const needsPolygons = () => (Number(globalThis.game?.release?.generation) || 14) < 14;
 
 /** The area shape (feet) of one of our Regions, from its first shape (pixels). Null if it has none we understand. Pure. */
 export function regionTpl(region, grid = { size: 100, distance: 5 }) {
   const s = region?.shapes?.[0] ?? region?.shapes?.contents?.[0] ?? null;
+  // A cone or a line drawn as a polygon (Foundry v13): what it stands for is in the flags; where it is now comes from its points (it may have been dragged).
+  const kept = region?.flags?.flowstate?.shape;
+  if (s?.type === "polygon" && kept && (s.points?.length ?? 0) >= 4) {
+    const [x0, y0, x1, y1] = s.points;
+    const at = kept.t === "cone" ? { x: x0, y: y0 } : { x: (x0 + x1) / 2, y: (y0 + y1) / 2 };
+    return { t: kept.t, x: at.x, y: at.y, direction: kept.direction ?? 0, distance: kept.distance, angle: kept.t === "cone" ? kept.angle ?? 90 : 0, width: kept.t === "cone" ? 0 : kept.width ?? 5 };
+  }
   const t = s && TPL_SHAPE[s.type];
   if (!t) return null;
   const ppf = grid.size / grid.distance;
@@ -137,7 +167,7 @@ export async function placeArea(actor, { title = "Area", scale = 1, aim = null, 
   const direction = aim && src && !origin ? (Math.atan2(aimC.y - y, aimC.x - x) * 180) / Math.PI : src && origin ? (Math.atan2(originC.y - srcC.y, originC.x - srcC.x) * 180) / Math.PI : 0;
   const g = { size: grid.size, distance: grid.distance };
   const data = areaRegionData(areaTemplate(pick, { x, y, direction, scale }), { grid: g, name: `${title} (${actor.name})`, color: game.user.color?.css ?? "#a050ff",
-    userId: game.user.id, visibility: globalThis.CONST?.REGION_VISIBILITY?.ALWAYS ?? 2, flags: { areaOf: actor.uuid, casterX: x, casterY: y, ...flags } });
+    userId: game.user.id, visibility: globalThis.CONST?.REGION_VISIBILITY?.ALWAYS ?? 2, flags: { areaOf: actor.uuid, casterX: x, casterY: y, ...flags }, polygons: needsPolygons() });
   let placed = null;
   if (placement === "interactive" && typeof globalThis.canvas.regions?.placeRegion === "function") {
     // Foundry v14's own Region placement: the area follows the mouse, the wheel turns it, a left click places it, Esc cancels.

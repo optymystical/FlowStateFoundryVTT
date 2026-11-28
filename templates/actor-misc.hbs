@@ -3,7 +3,7 @@
     <h3>Body</h3>
     <div class="fs-cond"><label>Size</label>
       {{#if sizeEditable}}<select name="system.size">{{selectOptions sizeChoices selected=system.size}}</select>
-      {{else}}<span class="fs-size-fixed" data-tooltip="Set by Ancestry (not yet in the system)">Size {{system.size}}</span>{{/if}}</div>
+      {{else}}<span class="fs-size-fixed" data-tooltip="Set by your Ancestry">Size {{system.size}}</span>{{/if}}</div>
     <div class="fs-facts">
       <span><strong>Max move</strong> {{d.size.maxMove}} ft/AP</span>
       <span><strong>Melee range</strong> {{d.size.melee}} ft</span>

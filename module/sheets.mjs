@@ -480,11 +480,6 @@ function actionGroups(actor, weapons, stats) {
     if (w.canReload) combat.push({ label: `Reload ${w.name}`, detail: `Tops up to ${w.system.magazine ?? 1} (${w.system.rounds ?? 0} loaded)${actions.ammoRequired() ? ` · ${actions.ammoCount(actor, w.system.ammoType)} ${actions.ammoLabel(w.system.ammoType)} left` : ""}`,
       cost: `${w.profile.reloadRP} RP`, action: "reload", itemId: w.id, icon: "fa-solid fa-rotate" });
   }
-  // Dragging a grappled creature along costs +1 AP per move (Rules, Ch8).
-  const drag = actions.dragging(actor);
-  combat.push(
-    { label: "Move", detail: `${sys.movement.speed} ft${sys.movement.multiplier > 1 ? ` ×${sys.movement.multiplier}` : ""}${drag ? " · dragging a grappled creature (+1 AP)" : ""}`, cost: `${actions.moveParams(actor).cost} AP`, icon: "fa-solid fa-shoe-prints" }
-  );
 
   // Posture (Ch9): crouch is free on your turn, going prone or standing up from prone costs 1 AP.
   const st = actor.statuses ?? new Set();

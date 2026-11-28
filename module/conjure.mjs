@@ -12,6 +12,7 @@ import { removeEnergy } from "./elemental.mjs";
 import { applyStacks, DAMAGE_TYPES } from "./rules.mjs";
 import { notCreature, isLiving } from "./kinds.mjs";
 import { esc, DialogV2, formValuesNumeric as formValues, select, field } from "./html.mjs";
+import { allActors } from "./ask.mjs";
 import { tokenPos, tokenCentre } from "./distance.mjs";
 
 const roll = formula => new Roll(formula).evaluate();
@@ -21,12 +22,6 @@ const cap = s => s[0].toUpperCase() + s.slice(1);
 /*  Where things live                           */
 /* -------------------------------------------- */
 
-function allActors() {
-  const seen = new Set(), out = [];
-  for (const a of globalThis.game?.actors ?? []) if (!seen.has(a.uuid)) { seen.add(a.uuid); out.push(a); }
-  for (const t of globalThis.canvas?.tokens?.placeables ?? []) { const a = t.actor; if (a && !seen.has(a.uuid)) { seen.add(a.uuid); out.push(a); } }
-  return out;
-}
 const summonOf = a => a?.flags?.flowstate?.summon ?? null;
 
 /** Where a creation appears: one square beside the targeted creature (or the caster), or null with no scene. */

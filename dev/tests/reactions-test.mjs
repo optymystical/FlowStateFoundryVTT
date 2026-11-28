@@ -23,5 +23,9 @@ ok2(!R.isDeclined(actor({ autoDecline: { infuse: true } }), undefined) && !R.isD
 ok2(R.toggledTo(actor({}), "ward") === true && R.toggledTo(actor({ autoDecline: { ward: true } }), "ward") === false, "Toggling flips it (written as true or false, since flags merge)");
 ok2(R.reactionRows(actor({ autoDecline: { infuse: true } }), ctx({ tenet: "infuse" }))[0].off === true, "The row shows whether it is skipped");
 
+// Kinship: every Tenet the character can use counts (their Icon's, and an Omen's), not only their own.
+ok2(R.reactionRows(actor({}), ctx({ tenet: "infuse", tenets: ["infuse", "dampen"] })).map(r => r.key).sort().join() === "dampen,infuse", "A second Tenet (Kinship) lists its reaction too");
+ok2(R.reactionRows(actor({}), ctx({ tenet: "", tenets: [] })).length === 0, "No Tenet at all lists none");
+
 console.log(fails ? `${fails} FAILED` : "all reaction tests passed");
 process.exit(fails ? 1 : 0);

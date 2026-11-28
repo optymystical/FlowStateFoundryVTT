@@ -1,3 +1,5 @@
+import { capture } from "./support/expect-output.mjs";
+const printed = capture();
 // Mock just enough of Foundry to drive the attack exchange end to end.
 class Field { constructor(o={}){ Object.assign(this,o); } }
 let seq = [];                // queued die totals for the next rolls
@@ -84,3 +86,23 @@ await actions.defend(atk6, 0, "dodge");
 const cards = messages.slice(n6);
 console.log(" cards:", cards.map(m => text(m).slice(0, 70)).join(" || "));
 console.log(" defense card has button:", cards[0].content.includes("fs-roll-damage"), "| damage card linked:", cards[1]?.flags?.flowstate?.damage?.defenseMessage === cards[0].id);
+// What the run above must have printed (in this order).
+printed.expect([
+  "== Case 1",
+  "attack card has Dodge/Take buttons: true",
+  "result flag: {\"hit\":true,\"crit\":true,\"doubleCrit\":false,\"critStacks\":2,\"outcome\":\"Critical Hit\"}",
+  "INFO Orc has already responded.",
+  "\"action\":\"applyDamage\",\"target\":\"Actor.Orc\",\"amount\":42,\"type\":\"physical\"",
+  "Damage: 14 → 42 Physical",
+  "INFO Damage was already rolled.",
+  "== Case 2",
+  "\"outcome\":\"Hit (no dodge)\",\"noCrit\":true",
+  "== Case 3",
+  "outcome: Miss | has damage button: false",
+  "== Case 4",
+  "messages posted: 2 | outcome: Double Crit",
+  "== Case 5",
+  "Damage: 20 → 30 Physical",
+  "== Case 6",
+  "defense card has button: false | damage card linked: true",
+], "exchange");

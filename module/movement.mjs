@@ -39,7 +39,7 @@ export const forgetMoves = () => inFlight.clear();
  * or an undo. Only a player dragging the token or using the keys is a creature moving.
  */
 function isForcedMove(options, method) {
-  if (options?.flowstateThrow || options?.flowstateDrag || options?.flowstateNoCost || options?.teleport) return true;
+  if (options?.flowstateThrow || options?.flowstateNoCost || options?.teleport) return true;
   return method !== undefined && method !== "dragging" && method !== "keyboard";
 }
 

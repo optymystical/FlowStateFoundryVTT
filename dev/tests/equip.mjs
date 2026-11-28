@@ -1,3 +1,5 @@
+import { capture } from "./support/expect-output.mjs";
+const printed = capture();
 class Field { constructor(o={}){ Object.assign(this,o); } }
 const hooks = {}; const log = (...a) => console.log(" ", ...a);
 globalThis.Hooks = { on: (n, f) => (hooks[n] ??= []).push(f), once: (n, f) => (hooks[n] ??= []).push(f) };
@@ -92,3 +94,39 @@ console.log("== Out of combat: stowing is free, no dialog");
 t = setup({ weapons: [["sword", { equipped: true }]] }); game.combat = null; lastButtons = [];
 await t.items.get("sword").update({ "system.equipped": false }); await tick();
 log("dialog shown:", lastButtons.length > 0, "| held:", held(t.items) || "(nothing)");
+// What the run above must have printed (in this order).
+printed.expect([
+  "== Draw into empty hand",
+  "sword ← {\"system.equipped\":true} (paid)",
+  "Hero draws sword (1 RP).",
+  "RP 5 AP 6 | held: fists(1 fists), sword",
+  "== Hands full of weapons",
+  "dagger ← {\"system.equipped\":false} (auto)",
+  "Hero swaps to axe (1 AP).",
+  "RP 6 AP 5 | held: sword, axe",
+  "== Swap to a two-handed weapon",
+  "Hero swaps to greatsword (1 AP).",
+  "AP 5 | held: greatsword",
+  "== Swap attempted off-turn",
+  "WARN Swapping weapons costs 1 AP, so Hero can only do it on their turn.",
+  "== Draw off-turn into a free hand",
+  "Hero draws axe (1 RP).",
+  "RP 5 | held: sword, axe",
+  "== Cancel the draw dialog",
+  "RP 6 | held: (nothing)",
+  "== Out of combat: drawing is free",
+  "Hero swaps to axe.",
+  "RP 6 AP 6 | held: axe",
+  "== Putting away is free",
+  "RP 6 AP 6",
+  "== In combat, your turn: unequip sword",
+  "Hero stows sword (1 AP).",
+  "buttons: Stow (1 AP) | Drop (free) | Cancel",
+  "AP 5 | held: (nothing)",
+  "== Off-turn: only Drop is offered",
+  "buttons: Drop (free) | Cancel",
+  "== Cancel: stays held",
+  "AP 6 | held: sword",
+  "== Out of combat: stowing is free",
+  "dialog shown: false | held: (nothing)",
+], "equip");

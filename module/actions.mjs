@@ -4106,6 +4106,15 @@ async function resolveGrappleThrow(thrower, thrown, target, hit, force, { releas
   }
   // Living Weapon (Grappling T5): the target is a "wall" 0 ft away.
   const dist = distBefore;
+  // The Force doesn't carry it as far as the target (only possible when range isn't enforced): it lands short, and nothing collides.
+  if (!slam && from && to && dist > reach) {
+    let short = barrierHTML;
+    if (!short) {
+      const dx = tokenCentre(to).x - tokenCentre(from).x, dy = tokenCentre(to).y - tokenCentre(from).y, len = Math.hypot(dx, dy) || 1;
+      short = await flightHTML(thrown, await flyThrown(thrown, { x: dx / len, y: dy / len }, feet), feet);
+    }
+    return `<div class="fs-notes">${esc(thrown.name)} lands short of ${esc(target.name)}${released}: Force ${force} carries it ${Math.floor(reach)} ft of the ${dist} ft between them.</div>${short}`;
+  }
   const untraveled = Math.max(0, reach - dist);
   const raw = forceDamage(untraveled);
   const cap = await forceCap(thrown);
@@ -7231,7 +7240,7 @@ export async function retort(defenseMessage) {
 export const findRetort = defenseMessageId => game.messages.find(m => m.getFlag("flowstate", "retortOf") === defenseMessageId) ?? null;
 
 /**
- * After the Shroud takes damage from an attacker: Riposte Shroud (1 RP, ranged attack for the damage it took),
+ * After the Shroud takes damage from an attacker: Rebuke (1 RP, ranged attack for the damage it took, within 100 ft),
  * Ruby / Sapphire (free melee attack in your melee range: Ignite / Slow stacks equal to the damage it took).
  */
 /** Are two creatures within this many feet (true when either has no token to measure from)? */

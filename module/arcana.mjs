@@ -14,6 +14,7 @@ import { secret } from "./afflictions.mjs";
 import { poolFormula, applyStacks, DAMAGE_TYPES } from "./rules.mjs";
 import { notCreature, isLiving } from "./kinds.mjs";
 import { esc, DialogV2, formValuesNumeric as formValues, select, field } from "./html.mjs";
+import { allActors } from "./ask.mjs";
 import { tokenCentre } from "./distance.mjs";
 
 const roll = formula => new Roll(formula).evaluate();
@@ -352,12 +353,6 @@ export function auraTargets(actor) {
 /* -------------------------------------------- */
 
 const SPELLISH = new Set(["shield", "poison", "coat", "charm", "hex", "mirage", "dodgeDie", "attackDie", "dodgeDis", "field", "hold", "brand", "freeze", "scorch", "painless", "magicDis", "delayed", "held", "heatRad", "bleed", "gash", "muddy", "aura"]);
-const allActors = () => {
-  const seen = new Set(), out = [];
-  for (const a of globalThis.game?.actors ?? []) if (!seen.has(a.uuid)) { seen.add(a.uuid); out.push(a); }
-  for (const t of globalThis.canvas?.tokens?.placeables ?? []) { const a = t.actor; if (a && !seen.has(a.uuid)) { seen.add(a.uuid); out.push(a); } }
-  return out;
-};
 /** A caster's Scaling Stat (the lesser of Reach and Grasp): the health of a Spell that doesn't state its own, and its Power. */
 const casterScaling = c => Math.min(c?.system?.derived?.effective?.reach?.value ?? 0, c?.system?.derived?.effective?.grasp?.value ?? 0);
 const spellPowerOf = c => Math.max(1, Math.floor(casterScaling(c) / 10));

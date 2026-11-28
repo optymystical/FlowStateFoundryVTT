@@ -85,3 +85,29 @@ console.log("creation tests passed");
   assert.ok(b.full.includes("Under one half"));
   console.log("  PASS Sub-points stay a list in the wizards");
 }
+{
+  // What the GM hid in the World data isn't offered, and a choice naming it is refused (the wizard's check runs again on the GM's side).
+  const M = await import("../../module/martial.mjs"), G = await import("../../module/magic.mjs"), A = await import("../../module/abc-rules.mjs");
+  const slot = { ...c.newSlot("weapon", "uncommon"), weight: "heavy", material: "iron" };
+  assert.deepEqual(c.validate({ ...good, items: [slot] }, R), [], "an iron weapon is fine");
+  M.WEAPON_MATERIALS.iron.hidden = true;
+  try {
+    assert.ok(!Object.keys(c.allowedMaterials("weapon", "heavy", "uncommon")).includes("iron"), "a hidden material isn't offered");
+    assert.ok(c.validate({ ...good, items: [slot] }, R).some(e => e.includes("pick a material")), "and a choice naming it is refused");
+  } finally { delete M.WEAPON_MATERIALS.iron.hidden; }
+  const affix = Object.keys(c.allowedAffixes("legendary"))[0];
+  G.AFFIXES[affix].hidden = true;
+  try { assert.ok(!Object.keys(c.allowedAffixes("legendary")).includes(affix), "a hidden Affix isn't offered"); } finally { delete G.AFFIXES[affix].hidden; }
+  A.ANCESTRIES.human.hidden = true;
+  try { assert.ok(c.validate(good, R).some(e => e.includes("isn't an Ancestry this world offers")), "a hidden Ancestry is refused"); } finally { delete A.ANCESTRIES.human.hidden; }
+  assert.ok(c.validate({ ...good, items: [{ ...slot, type: "improvised" }] }, R).length > 0, "an Improvised weapon isn't a starting item");
+  console.log("  PASS Hidden entries are left out of the wizard and refused");
+}
+{
+  // A flag that lists creatures is keyed per creature: each unlinked token of one NPC is its own.
+  const { actorKey } = await import("../../module/kinds.mjs");
+  assert.equal(actorKey({ id: "npc1" }), "npc1");
+  assert.equal(actorKey({ id: "npc1", isToken: true, token: { id: "tokA" } }), "tokA");
+  assert.notEqual(actorKey({ id: "npc1", isToken: true, token: { id: "tokA" } }), actorKey({ id: "npc1", isToken: true, token: { id: "tokB" } }));
+  console.log("  PASS Two tokens of one NPC have their own keys");
+}

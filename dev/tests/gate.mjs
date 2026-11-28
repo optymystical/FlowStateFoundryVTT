@@ -1,3 +1,5 @@
+import { capture } from "./support/expect-output.mjs";
+const printed = capture();
 class Field { constructor(o={}){ Object.assign(this,o); } }
 const hooks = {}; const log = (...a) => console.log(" ", ...a);
 globalThis.Hooks = { on: (n, f) => (hooks[n] ??= []).push(f), once: (n, f) => (hooks[n] ??= []).push(f) };
@@ -65,3 +67,46 @@ game.user.isGM = true;
 check("GM changes a character's size", "preUpdateActor", mkActor(false), { "system.size": 4 }, {});
 check("GM changes an NPC's size", "preUpdateActor", Object.assign(mkActor(false), { type: "npc" }), { "system.size": 4 }, {});
 check("character form resubmits Size 3 unchanged", "preUpdateActor", mkActor(false), { system: { size: 3, hp: { value: 5 } } }, {});
+// What the run above must have printed (in this order).
+printed.expect([
+  "== Player, character FINALIZED",
+  "edit Strength directly BLOCKED",
+  "edit Skill Points BLOCKED",
+  "change size BLOCKED",
+  "spend a granted stat point (+ button path) allowed",
+  "edit HP (gameplay state) allowed",
+  "form resubmits unchanged stat values allowed",
+  "create a new item from nothing BLOCKED",
+  "pick up an item (transfer) allowed",
+  "rename a weapon allowed",
+  "raise weapon Grade BLOCKED",
+  "repair (clear wear) BLOCKED",
+  "armor wear from damage (system) allowed",
+  "toggle two-handed (state) allowed",
+  "delete an item BLOCKED",
+  "drop / throw an item (transfer) allowed",
+  "== Player, character in CREATION",
+  "edit Strength directly allowed",
+  "create a new item allowed",
+  "raise weapon Grade allowed",
+  "delete an item allowed",
+  "== GM, finalized character",
+  "edit Strength allowed",
+  "create an item allowed",
+  "delete an item allowed",
+  "== Grants",
+  "grant 3 stat → +1 SP | pool 3 stat, SP 31, carry 0",
+  "grant 2 stat → +0 SP | pool 5 stat, SP 31, carry 2",
+  "grant 2 stat → +1 SP | pool 7 stat, SP 32, carry 1",
+  "grant 5 stat + 4 skill → +4 SP | pool 12 stat, SP 36, carry 1",
+  "grant 0 stat + 2 skill → +2 SP | pool 12 stat, SP 38, carry 1",
+  "/grant stats=(dialog) skills=auto",
+  "/grant 3 stats=3 skills=auto",
+  "/grant 6 1 stats=6 skills=1",
+  "/grant three not a grant command",
+  "/grantx 3 not a grant command",
+  "== Size",
+  "GM changes a character's size allowed",
+  "GM changes an NPC's size allowed",
+  "character form resubmits Size 3 unchanged allowed",
+], "gate");

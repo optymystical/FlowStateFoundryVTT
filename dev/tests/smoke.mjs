@@ -15,3 +15,18 @@ wItem.system.prepareDerivedData(); aItem.system.prepareDerivedData(); // before 
 sys.prepareDerivedData();
 console.log("weapon", wItem.system.profile.formula, wItem.system.durability, "armor", aItem.system.profile.mult, aItem.system.durability, aItem.system.profile.limit);
 console.log("penalties", sys.penalties, "move", sys.movement, "armor is", sys.armor === aItem);
+// Checked (the printout above is for reading).
+const assert = (await import("node:assert/strict")).default;
+assert.equal(wItem.system.profile.formula, "3d12", "before the actor's stats exist a weapon previews at its Grade's cap (Grade 3: 30)");
+assert.deepEqual(wItem.system.durability, { max: 360, value: 350 }, "Durability less its wear");
+assert.deepEqual(aItem.system.durability, { max: 360, value: 360 });
+assert.equal(aItem.system.profile.limit, 72);
+assert.equal(sys.armor, aItem, "the worn armor is found");
+assert.equal(sys.penalties.stealthDis, 2, "Heavy armor: two stealth Disadvantages");
+assert.equal(sys.movement.speedLoss.armor, 60, "Heavy armor: 60% of speed");
+assert.equal(sys.movement.speed, 20, "Size 3 (50 ft) less 60%");
+// With the actor's stats in, the weapon rolls one die per full 10 of the effective Strength (24, raised to 30 by the Stat Bonus), capped by its Grade.
+assert.equal(sys.derived.effective.str.value, 30);
+wItem.system.prepareDerivedData();
+assert.equal(wItem.system.profile.formula, "3d12");
+console.log("smoke: ok");

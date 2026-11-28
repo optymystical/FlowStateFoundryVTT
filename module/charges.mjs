@@ -238,7 +238,7 @@ export async function afterResolve({ attacker, target, atk, dodge, result, attac
       const count = role === "attack" ? 1 : 2;
       const base = role === "attack" ? atkDie : dodgeDie;
       const nd = shiftDie(base, delta, count);
-      const keepNet = d.enhanced ? 0 : 0;                                       // the original's net isn't tracked here; only a plain roll is made
+      const keepNet = 0;                                       // the original's Advantage isn't tracked here: a plain roll is made
       if (role === "attack" && ans.how === "extra" && o) {
         // A real extra attack: the same attack, at the same target, with the changed die and none of the original's effects (unless Enhanced).
         const line = `Entropy: ${esc(attacker.name)} makes an <strong>extra attack</strong> at ${esc(target.name)} (d${nd}${d.enhanced ? ", keeping the original's effects" : ", no effects carried over"}). The original crit stands.`;

@@ -1832,7 +1832,12 @@ Hooks.on("deleteActiveEffect", async effect => {
   const tied = [];
   for (const a of game.actors) for (const e of a.effects) if (e.flags?.flowstate?.ritualOf === effect.uuid) tied.push(e);
   for (const t of canvas?.tokens?.placeables ?? []) if (!t.document.actorLink) for (const e of t.actor?.effects ?? []) if (e.flags?.flowstate?.ritualOf === effect.uuid) tied.push(e);
-  for (const e of tied) await e.delete();
+  for (const e of tied) {
+    // A magical Hold lets go with its Ritual.
+    const d = e.flags.flowstate.spellEffect;
+    if (d?.kind === "hold" && e.parent?.getFlag?.("flowstate", "grappledBy") === d.caster) await actions.setGrapple(e.parent, null);
+    await e.delete();
+  }
   await conjure.endRitual(effect.uuid);
   await terrain.endRitual(effect.uuid);
 });

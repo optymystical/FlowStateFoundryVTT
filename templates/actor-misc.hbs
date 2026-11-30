@@ -37,6 +37,8 @@
       {{#if armorConditions}}<p class="hint">Objects: {{armorConditions}}</p>{{/if}}
       <div class="fs-cond"><label>Slow</label><input type="number" name="system.conditions.slow" value="{{system.conditions.slow}}" {{#unless editable}}disabled{{/unless}}></div>
       <div class="fs-cond"><label>Haste</label><input type="number" name="system.conditions.haste" value="{{system.conditions.haste}}" {{#unless editable}}disabled{{/unless}}></div>
+      {{#if system.derived.ritualTempo.slow}}<p class="hint">Held by a Ritual: <strong>{{system.derived.ritualTempo.slow}} Slow</strong> more, until the Ritual ends.</p>{{/if}}
+      {{#if system.derived.ritualTempo.haste}}<p class="hint">Held by a Ritual: <strong>{{system.derived.ritualTempo.haste}} Haste</strong> more, until the Ritual ends.</p>{{/if}}
       <p class="hint">Ignite/Stain tick and Slow/Haste decay by {{system.hp.pain}}÷2 at end of turn.</p>
       <div class="fs-cond"><label>Days without rest</label><input type="number" name="system.daysWithoutRest" value="{{system.daysWithoutRest}}" {{#unless editable}}disabled{{/unless}}></div>
       {{#if system.exhausted}}<div class="fs-warn">Disadvantage on all rolls</div>{{/if}}

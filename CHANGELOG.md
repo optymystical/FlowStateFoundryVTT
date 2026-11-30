@@ -2,6 +2,8 @@
 
 Newest first. Short notes; the rules as implemented are in `dev/AUTOMATION.md`.
 
+**0.106.4:** A Ritual of Lighten, Burden, Personal Repulsion, Personal Well or Hold now works as ruled: once the Ritual is complete its effect is on the target with no attack roll, and it lingers until the Ritual ends. A Ritual's Haste or Slow stacks don't wear off and can't be removed any other way. (The Ritual only stored Force's two free casts, whose stacks wore off like any others.)
+
 **0.106.3:** Two rulings and the reviewers' cleanup notes. Benediction keeps its Energy on a miss. Adaptive Skin counts the stacks consumed for the instance, as the doc has it (a second purchase carries on; an Enhanced one starts one stack ahead). A won coin flip against an Illusion Combo's fear makes the creature immune until the caster's next turn. Animate asks which item. Ricochet's range is border to border; an unpaid Momentum isn't used up; a Multi Foci says why it can't be cast through; rarities match whatever their capitals. Card wording fixes, dead code removed, and the test mocks now merge flags the way Foundry does.
 
 **0.106.2:** Vigil, as ruled: its shielding is passive (you have it on attuning, no roll), it outlasts the end of a fight, and only a rest or attuning outside a fight makes it whole again. A used-up Vigil is no longer rebuilt at full by its next activation: the Ward recovers its 8, from nothing too.

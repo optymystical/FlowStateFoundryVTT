@@ -216,7 +216,10 @@ export class FlowStateActorData extends foundry.abstract.TypeDataModel {
     const unfettered = (noArmor && (Number(this.trees?.["martial-unarmored"]) || 0) >= 5) || !!this.parent?.getFlag?.("flowstate", "lakeSurge");
     // Zircon (Shroud): while the melded Shroud is undamaged, ignore Rough Terrain and Slow stacks.
     const zircon = !!this.shroud?.system.profile.affixes?.includes("zircon") && this.shroud.system.wear <= 0;
-    const tempo = tempoModifier(zircon || unfettered ? 0 : this.conditions.slow, this.conditions.haste, d.pain);
+    // A Ritual's Slow / Haste stacks (Burden, Lighten) are held apart from the creature's own (`tempo` spell effects): they count here like any others.
+    const held = key => effects.reduce((n, e) => n + (e.flags?.flowstate?.spellEffect?.kind === "tempo" ? Number(e.flags.flowstate.spellEffect[key]) || 0 : 0), 0);
+    d.ritualTempo = { slow: held("slow"), haste: held("haste") };
+    const tempo = tempoModifier(zircon || unfettered ? 0 : this.conditions.slow + d.ritualTempo.slow, this.conditions.haste + d.ritualTempo.haste, d.pain);
     // Speed is the Size's maximum, less percentages that add together: armor, attuned Affixes past the free ones, and Mental Alignment.
     // Trudge (Heavy T2 / Titanic T4) ignores the armor's share for the next move. A summon's speed is whatever it was made with.
     const trudge = !!this.parent?.getFlag?.("flowstate", "trudge");

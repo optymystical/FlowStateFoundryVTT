@@ -4434,6 +4434,63 @@ export function fociSizeStacks(actor, plan) {
   return Number(actor?.items?.get?.(o.fociId)?.system?.profile?.sizeStacks) || 0;
 }
 
+/**
+ * Gravity's Mods on one target: Burden, Lighten, Personal Repulsion, Personal Well and Hold (a Mod that replaced the base effect is doubled).
+ * `sp` is the spell's { power, mods, replaced, ritualOf }. With `ritualOf` the effects are a Ritual's: they last until it ends, and its Slow / Haste
+ * stacks are kept apart from the creature's own (a `tempo` effect), so nothing wears them off, cancels them or removes them ("cannot be removed otherwise").
+ */
+async function gravityMods(attacker, target, sp, stackBonus, { rolls, html }) {
+  const m = sp.mods ?? {}, rp = sp.replaced ?? {}, caster = attacker.uuid, ritualOf = sp.ritualOf ?? null;
+  const bold = n => applyStacks(n, stackBonus);
+  const conditionStacks = async (kind, label, name) => {
+    const n = applyStacks(20 * sp.power * fx.replaceFactor(rp, name), stackBonus) + await feedExtra(attacker, target, kind);
+    if (ritualOf) {
+      await putSpellEffect(target, { kind: "tempo", stack: true, caster, ritualOf, [kind]: n, name: `${label} ${n} (Ritual)`,
+        description: `${n} ${label} stacks that last until the Ritual ends. They don't wear off at the end of a turn and nothing else removes them.` });
+      html.push(`<div class="fs-result">${esc(target.name)} has <strong>${n} ${label}</strong> stacks until the Ritual ends (they don't wear off, and nothing else removes them).</div>`);
+      return;
+    }
+    const cur = target.system.conditions?.[kind] ?? 0;
+    const data = { [`system.conditions.${kind}`]: cur + n };
+    if (target.isOwner) await target.update(data); else await requestGM("updateActor", { uuid: target.uuid, data });
+    html.push(`<div class="fs-result">${esc(target.name)} gets <strong>${n} ${label}</strong> stacks.</div>`);
+  };
+  if (m.burden) await conditionStacks("slow", "Slow", "burden");
+  if (m.lighten) await conditionStacks("haste", "Haste", "lighten");
+  for (const [key, mode, label] of [["personal repulsion", "repulse", "Personal Repulsion"], ["personal well", "well", "Personal Well"]]) {
+    if (!m[key]) continue;
+    const threshold = bold(20 * sp.power * fx.replaceFactor(rp, key));
+    await putSpellEffect(target, { kind: "field", mode, caster, name: `${label} (≤ ${threshold})`, threshold, ritualOf,
+      description: `Incoming attacks with a Scaling Stat of ${threshold} or less have ${mode === "well" ? "Advantage" : "Disadvantage"} on their attack rolls, ${ritualOf ? "until the Ritual ends" : "until the start of the caster's next turn"}.` });
+    html.push(`<div class="fs-result">${esc(target.name)} has a ${label}: attacks with a Scaling Stat of <strong>${threshold}</strong> or less against them have ${mode === "well" ? "Advantage" : "Disadvantage"} ${ritualOf ? "until the Ritual ends" : "until the start of your next turn"}.</div>`);
+  }
+  if (m.hold) {
+    const mult = fx.replaceFactor(rp, "hold");
+    if (target.statuses?.has("grappled")) {
+      const roll = await evaluate(`${sp.power * mult}d12`);
+      rolls.push(roll);
+      html.push(`<div class="fs-result">Already grappled: ${esc(target.name)} takes ${sp.power * mult}d12 = ${roll.total}${stackBonus ? ` (${stackBonus > 0 ? "Strengthened" : "Weakened"} ×${Math.abs(stackBonus)})` : ""} → <strong>${applyStacks(roll.total, stackBonus)}</strong> physical instead.</div>`);
+      await requestDamage(target, applyStacks(roll.total, stackBonus), "physical", 0, null, { silent: false });
+    } else {
+      const size = target.system.size ?? 3;
+      const min = Math.max(1, Math.floor(2 * sp.power * mult * stackMultiplier(stackBonus) * Math.pow(2, 3 - size)));          // the stacks scale the bolded 2, before the size halving rounds it
+      const held = (await setGrapple(target, attacker.uuid)) !== false;          // Unfixed: it slips the hold
+      if (held) await putSpellEffect(target, { kind: "hold", caster, name: `Held by ${attacker.name} (≥ ${min})`, holdMin: min, ritualOf,
+        description: `Magically held: breaking free needs a roll of ${min} or more. ${ritualOf ? "Lasts until the Ritual ends or they are free." : "Ends at the start of the caster's next turn."}` });
+      if (held) html.push(`<div class="fs-result">${esc(target.name)} is held in a magical grapple: breaking free needs a <strong>${min}</strong> or more${ritualOf ? " (until the Ritual ends or they are free)" : ", until the start of your next turn"}.</div>`);
+    }
+  }
+}
+/**
+ * A Ritual of a spell with one of Gravity's Mods (the user's ruling): once the Ritual is complete the Mod's effect is on the target, with no attack
+ * roll, and it lingers until the Ritual ends.
+ */
+export async function ritualGravity(actor, target, sp, stacks = 0) {
+  const rolls = [], html = [];
+  await gravityMods(actor, target, sp, stacks, { rolls, html });
+  if (html.length) await post(actor, { title: `${esc(actor.name)}: the Ritual settles on ${esc(target.name)}`, rolls, body: html.join("") });
+}
+
 async function spellHit(attacker, target, o, result, entry = null, dodgeTotal = null) {
   const sp = o.spell;
   const profile = spellProfile(o);
@@ -4469,39 +4526,8 @@ async function spellHit(attacker, target, o, result, entry = null, dodgeTotal = 
     html.push(`<div class="fs-notes">${esc(target.name)}'s dodge dice suffer <strong>−${pen.dodge} die size</strong> until the start of your next turn.</div>`);
   }
   // Gravity Mods (the base effect may be replaced, which doubles the Mod): Slow/Haste stacks, personal fields, Hold.
-  const m = sp.mods ?? {}, rp = sp.replaced ?? {};
-  const conditionStacks = async (kind, label, name) => {
-    const n = applyStacks(20 * sp.power * fx.replaceFactor(rp, name), stackBonus) + await feedExtra(attacker, target, kind);
-    const cur = target.system.conditions?.[kind] ?? 0;
-    const data = { [`system.conditions.${kind}`]: cur + n };
-    if (target.isOwner) await target.update(data); else await requestGM("updateActor", { uuid: target.uuid, data });
-    html.push(`<div class="fs-result">${esc(target.name)} gets <strong>${n} ${label}</strong> stacks${sp.ritualOf ? " (they last until the ritual ends)" : ""}.</div>`);
-  };
-  if (m.burden) await conditionStacks("slow", "Slow", "burden");
-  if (m.lighten) await conditionStacks("haste", "Haste", "lighten");
-  for (const [key, mode, label] of [["personal repulsion", "repulse", "Personal Repulsion"], ["personal well", "well", "Personal Well"]]) {
-    if (!m[key]) continue;
-    const threshold = bold(20 * sp.power * fx.replaceFactor(rp, key));
-    await putSpellEffect(target, { kind: "field", mode, caster, name: `${label} (≤ ${threshold})`, threshold, ritualOf,
-      description: `Incoming attacks with a Scaling Stat of ${threshold} or less have ${mode === "well" ? "Advantage" : "Disadvantage"} on their attack rolls, until the start of the caster's next turn.` });
-    html.push(`<div class="fs-result">${esc(target.name)} has a ${label}: attacks with a Scaling Stat of <strong>${threshold}</strong> or less against them have ${mode === "well" ? "Advantage" : "Disadvantage"} until the start of your next turn.</div>`);
-  }
-  if (m.hold) {
-    const mult = fx.replaceFactor(rp, "hold");
-    if (target.statuses?.has("grappled")) {
-      const roll = await evaluate(`${sp.power * mult}d12`);
-      rolls.push(roll);
-      html.push(`<div class="fs-result">Already grappled: ${esc(target.name)} takes ${sp.power * mult}d12 = ${roll.total}${stackBonus ? ` (${stackBonus > 0 ? "Strengthened" : "Weakened"} ×${Math.abs(stackBonus)})` : ""} → <strong>${applyStacks(roll.total, stackBonus)}</strong> physical instead.</div>`);
-      await requestDamage(target, applyStacks(roll.total, stackBonus), "physical", 0, null, { silent: false });
-    } else {
-      const size = target.system.size ?? 3;
-      const min = Math.max(1, Math.floor(2 * sp.power * mult * stackMultiplier(stackBonus) * Math.pow(2, 3 - size)));          // the stacks scale the bolded 2, before the size halving rounds it
-      const held = (await setGrapple(target, attacker.uuid)) !== false;          // Unfixed: it slips the hold
-      if (held) await putSpellEffect(target, { kind: "hold", caster, name: `Held by ${attacker.name} (≥ ${min})`, holdMin: min, ritualOf,
-        description: `Magically held: breaking free needs a roll of ${min} or more. Ends at the start of the caster's next turn.` });
-      if (held) html.push(`<div class="fs-result">${esc(target.name)} is held in a magical grapple: breaking free needs a <strong>${min}</strong> or more${sp.ritualOf ? " (until the ritual ends or they are free)" : ", until the start of your next turn"}.</div>`);
-    }
-  }
+  const m = sp.mods ?? {};
+  await gravityMods(attacker, target, sp, stackBonus, { rolls, html });
   // Beatdown (Crushing T4): an extra dodge roll against the initial attack roll, or knocked prone.
   if (m.beatdown && entry) {
     const die = target.system.derived.dodgeDie, fixed = fixedDodgeOf(target);

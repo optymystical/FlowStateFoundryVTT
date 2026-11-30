@@ -4,7 +4,7 @@
  * until then the card states the effect for the GM to resolve.
  */
 import * as spells from "./spells.mjs";
-import { setActorFlag, actionSpent, aimableItems, post, inActiveCombat, helpless, spendPoints, spendEnergy, performAttack, checkRange, attackerToken, tokenDistance, setWeaveHook, requestGM, applySpellEffect, rollCheck, pickSceneTarget, afterAttackCost, castStacks, fociSizeStacks } from "./actions.mjs";
+import { setActorFlag, actionSpent, aimableItems, post, inActiveCombat, helpless, spendPoints, spendEnergy, performAttack, checkRange, attackerToken, tokenDistance, setWeaveHook, requestGM, applySpellEffect, rollCheck, pickSceneTarget, afterAttackCost, castStacks, fociSizeStacks, ritualGravity } from "./actions.mjs";
 import * as fx from "./spellfx.mjs";
 import * as areas from "./areas.mjs";
 import "./elemental.mjs";
@@ -347,13 +347,23 @@ export async function castSpell(actor, preset = null, { weave = null, fire = nul
   // Shadow Spirit (Dusken Shadow T3): while separated, Spells are cast from the spirit.
   if (!origin && !weave) origin = spiritToken(actor);
   const meleeRange = !!targets[0]?.actor && inMeleeRange(actor, targets[0].actor, origin);
+  // A Ritual with one of Gravity's Mods (Burden, Lighten, Personal Repulsion, Personal Well, Hold): once it is complete the Mod's effect lingers on the
+  // target until the Ritual ends, with no attack roll (the user's ruling). A Gravity Field Ritual is the GM's.
+  const lingerMods = plan.ritual && !fire && !weave && !mods["gravity field"] ? fx.GRAVITY_REPLACEMENTS.filter(k => mods[k]) : [];
+  let lingerOn = null;
+  if (lingerMods.length) {
+    // With nobody targeted, a helpful one goes on yourself (as a Shield does).
+    lingerOn = targets[0]?.actor ?? (lingerMods.every(k => k === "lighten" || k === "personal repulsion") ? actor : null);
+    if (!lingerOn) { ui.notifications.warn("Target the creature this Ritual's effect is for: it settles on them when the Ritual is complete."); return null; }
+    if (targets.length > 1) ui.notifications.info(`The Ritual's effect has a single target: using ${lingerOn.name}.`);
+  }
   if (weave?.melee && !meleeRange) { ui.notifications.warn("A woven spell must be the same kind of attack: the target has to be within your personal melee range for a melee attack."); return null; }
   // Snipe (Magic Theory T4) doubles the range; past the normal range the initial attack roll has Disadvantage.
   const ffx = fociFx.fociFx(actor, plan, !!values.dark);
   plan.fociFx = ffx;
   // Foci Affixes: Black Opal swaps the Targeted and Ranged ranges (+: one is 50% longer); Quartz adds 50% to Ranged spells.
   const normalRange = fx.normalRange(plan.attack, ffx ?? {});
-  if (!weave && !fire && !mods.aura && !plan.ritual && !meleeRange && (plan.attack === "Ranged" || plan.attack === "Targeted") && !checkRange(actor, normalRange * (mods.snipe ? 2 : 1), `${plan.cores.map(c => c.name).join(" + ")} (${plan.attack}${mods.snipe ? ", Snipe" : ""})`, null, origin)) return null;
+  if (!weave && !fire && !mods.aura && (!plan.ritual || (plan.instantRitual && lingerMods.length)) && !meleeRange && (plan.attack === "Ranged" || plan.attack === "Targeted") && !checkRange(actor, normalRange * (mods.snipe ? 2 : 1), `${plan.cores.map(c => c.name).join(" + ")} (${plan.attack}${mods.snipe ? ", Snipe" : ""})`, null, origin)) return null;
   // Area spells (Gravity Field) and Emplace: choose a shape and place it before anything is spent; everything it touches is targeted.
   const emplace = !!mods.emplace && !!profile?.shield;
   // Lob / Explode: a Ranged hit on the primary target, then an Area version where it lands.
@@ -417,11 +427,13 @@ export async function castSpell(actor, preset = null, { weave = null, fire = nul
   if (plan.ritual && !fire) {
     const heldRitual = !!profile?.hold && plan.cores.length === 1;
     const antiMagic = !!mods.blast && !!profile?.strike && !!placed?.templateId;
-    const stored = !profile?.shield && !!profile && !heldRitual && !antiMagic;
+    // A Gravity Mod that replaced Force leaves no Force to cast twice: the Ritual is its lingering effect. Added on, Force's two free casts stand too.
+    const lingerOnly = !!lingerOn && plan.cores.length === 1 && plan.applied.some(a => a.replace && lingerMods.includes(a.mod.name.toLowerCase()));
+    const stored = !profile?.shield && !!profile && !heldRitual && !antiMagic && !lingerOnly;
     const t3 = !!profile?.afflict || !!profile?.conjure || ["restore", "mirage"].includes(profile?.arcana?.kind);
     const made = await actor.createEmbeddedDocuments?.("ActiveEffect", [{
       name: `Ritual: ${plan.cores.map(c => c.name).join(" + ")}`, img: "icons/magic/symbols/runes-star-orange.webp", origin: actor.uuid,
-      description: `Max Energy −${plan.ritualLoss} while the ritual lasts.${stored ? (t3 ? " One free cast of this spell (AP/RP still needed): on a hit its effect lasts until the Ritual ends, and a miss leaves the free cast." : " Two free casts of this spell (AP/RP still needed); the Ritual ends after the second.") : " Ending this effect ends the ritual's spell effects."}`,
+      description: `Max Energy −${plan.ritualLoss} while the ritual lasts.${stored ? (t3 ? " One free cast of this spell (AP/RP still needed): on a hit its effect lasts until the Ritual ends, and a miss leaves the free cast." : " Two free casts of this spell (AP/RP still needed); the Ritual ends after the second.") : " Ending this effect ends the ritual's spell effects."}${stored && lingerOn ? " Its effect on the target ends with the Ritual." : ""}`,
       flags: { flowstate: { ritual: { cores: ids, mods: plan.applied.filter(a => !a.free).map(a => a.mod.id), energyLost: plan.ritualLoss, power: plan.power, ...(stored ? { freeCasts: t3 ? 1 : 2, t3 } : {}) } } }
     }]);
     ritualOf = made?.[0]?.uuid ?? null;
@@ -430,6 +442,7 @@ export async function castSpell(actor, preset = null, { weave = null, fire = nul
     // Ritual Flame/Frost/Crackle/Glob: the spell stays held until the Ritual ends.
     if (heldRitual) await areasHeld(actor, { ...plan, ap: plan.option.ap.length === 1 ? plan.option.ap[0] : 2 }, profile, ids, fx.modCounts(plan.applied), ritualOf);
     if (!antiMagic) plan.note = heldRitual ? `Ritual complete: the ${profile.name.toLowerCase()} stays held until the Ritual ends (use it from the Action List for AP only).` : stored ? (t3 ? "Ritual complete: one free cast is ready (cast it again with the Ritual selected); on a hit its effect lasts until the Ritual ends." : "Ritual complete: two free casts of this spell are ready (cast it again with the Ritual selected).") : "";
+    if (lingerOn) plan.note = `Ritual complete: ${lingerMods.map(k => fx.GRAVITY_LABELS[k]).join(" and ")} ${lingerMods.length === 1 ? "lingers" : "linger"} on ${lingerOn.name} until the Ritual ends (no attack roll).${stored ? " Two free casts of this spell are ready too (cast it again with the Ritual selected); the second ends the Ritual, and what lingers with it." : ""}`;
   } else if (plan.freeFrom && !fire) {
     const r = actor.effects.get?.(plan.freeFrom) ?? Array.from(actor.effects).find(e => e.id === plan.freeFrom);
     if (r?.flags?.flowstate?.ritual?.t3) {
@@ -455,6 +468,8 @@ export async function castSpell(actor, preset = null, { weave = null, fire = nul
     body: castCardHTML(actor, plan),
     flags: { flowstate: { spell: { caster: actor.uuid, cores: ids, mods: plan.applied.map(a => a.mod.id), power: plan.power, threshold: plan.threshold, energy: plan.energy, ritual: plan.ritual, attack: plan.attack } } }
   });
+  if (lingerOn && ritualOf) await ritualGravity(actor, lingerOn, { power: plan.power, ritualOf, mods: Object.fromEntries(lingerMods.map(k => [k, mods[k]])),
+    replaced: Object.fromEntries(plan.applied.filter(a => a.replace).map(a => [a.mod.name.toLowerCase(), true])) }, castStacks(actor, plan));
   // Delay (Restoration Arcana T4): the spell waits for a trigger you name now (until the start of your next turn if it has no duration).
   if (mods.delay && !fire && !plan.ritual) {
     const trigger = values.delayTrigger || "the trigger you named";

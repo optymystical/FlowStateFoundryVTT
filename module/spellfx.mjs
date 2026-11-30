@@ -378,7 +378,8 @@ export const AUTOMATED_MODS = new Set([
 ]);
 
 /** Gravity's Replacement Mods: when one replaces the base effect, Force (the Gravity part of the spell) is dropped. */
-const GRAVITY_REPLACEMENTS = ["burden", "lighten", "personal repulsion", "personal well", "hold"];
+export const GRAVITY_REPLACEMENTS = ["burden", "lighten", "personal repulsion", "personal well", "hold"];
+export const GRAVITY_LABELS = { burden: "Burden", lighten: "Lighten", "personal repulsion": "Personal Repulsion", "personal well": "Personal Well", hold: "Hold" };
 /** The spell's profile after Replacement Mods: a replaced Force is gone (its Combo partner's part stays). */
 export function applyReplacements(profile, replaced = {}) {
   if (!profile) return profile;

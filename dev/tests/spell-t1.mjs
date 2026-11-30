@@ -551,6 +551,67 @@ ok2(!hero.effects.some(e => e.flags.flowstate.ritual), "The second free cast end
 res = await cast("magic-gravity:force", { useRitual: "none" });
 ok2(res === null, "A free cast from a Ritual that doesn't exist is refused");
 
+console.log("== Rituals of Gravity's Mods: the effect lingers on the target, with no attack");
+{
+  const rituals = () => hero.effects.filter(e => e.flags.flowstate.ritual);
+  const endRituals = async () => { for (const r of rituals()) { for (const a of [hero, orc]) for (const e of a.effects.filter(x => x.flags.flowstate.ritualOf === r.uuid)) await e.delete(); await r.delete(); } };
+  const held = (a, kind) => a.effects.filter(e => e.flags.flowstate.spellEffect?.kind === kind);
+  combat.started = false; orc.system.conditions.haste = 0; orc.system.conditions.slow = 0; orc.statuses.delete("grappled"); await orc.unsetFlag("flowstate", "grappledBy");
+  // Lighten replacing Force: 20 × Power 3, doubled.
+  let before = messages.length;
+  target(orc); res = await cast("magic-gravity:force", { ritual: true, [M("magic-gravity:lighten")]: true, "replace:magic-gravity:lighten": true });
+  let r = rituals()[0], t = held(orc, "tempo")[0];
+  ok2(res?.ok && !messages.slice(before).some(m => m.flags?.flowstate?.attack), "A Lighten Ritual makes no attack roll");
+  ok2(t?.flags.flowstate.spellEffect.haste === 120 && t.flags.flowstate.ritualOf === r.uuid, `Its Haste is on the target, tied to the Ritual (${t?.flags.flowstate.spellEffect.haste})`);
+  ok2(orc.system.conditions.haste === 0 && orc.system.derived.ritualTempo.haste === 120, "The stacks are held apart from the creature's own Haste");
+  // The Orc's Pain Threshold is 306: 120 alone is under half of it, and with 40 Haste of its own it is over.
+  ok2(orc.system.movement.tempo === 0, "120 Haste is under half the Orc's Pain Threshold");
+  orc.system.conditions.haste = 40; orc.system.prepareDerivedData();
+  ok2(orc.system.movement.tempo === -1, `They count for movement with the creature's own (tempo ${orc.system.movement.tempo})`);
+  orc.system.conditions.haste = 0; orc.system.prepareDerivedData();
+  ok2(r.flags.flowstate.ritual.freeCasts === undefined, "A replaced Force leaves no free casts of Force");
+  ok2(/lingers on Orc until the Ritual ends/.test(text(messages.slice(before).find(m => m.flags?.flowstate?.spell) ?? last())), "The cast card says where it lingers");
+  // Nothing wears them off: the end of the target's turn, and the start of the caster's next one.
+  combat.started = true; await actions.endOfTurn(orc); await actions.clearSpellEffects(hero); combat.started = false;
+  ok2(held(orc, "tempo")[0]?.flags.flowstate.spellEffect.haste === 120 && orc.system.derived.ritualTempo.haste === 120, "They don't wear off at the end of a turn, nor at the caster's next turn");
+  await endRituals();
+  ok2(!held(orc, "tempo").length && orc.system.derived.ritualTempo.haste === 0 && orc.system.movement.tempo === 0, "They end with the Ritual");
+
+  // Nobody targeted: a helpful one goes on yourself, a harmful one is refused before anything is spent.
+  target(null); res = await cast("magic-gravity:force", { ritual: true, [M("magic-gravity:lighten")]: true });
+  ok2(res?.ok && held(hero, "tempo")[0]?.flags.flowstate.spellEffect.haste === 60, "Lighten with no target goes on the caster (20 × 3, not doubled when added on)");
+  ok2(rituals()[0]?.flags.flowstate.ritual.freeCasts === 2, "Added on, Force's two free casts are stored as well");
+  await endRituals();
+  target(null); res = await cast("magic-gravity:force", { ritual: true, [M("magic-gravity:burden")]: true, "replace:magic-gravity:burden": true });
+  ok2(res === null && !rituals().length, "Burden with no target is refused, and no Ritual is made");
+
+  // Burden: Slow that lingers; the creature's own Slow still wears off beside it.
+  target(orc); await cast("magic-gravity:force", { ritual: true, [M("magic-gravity:burden")]: true, "replace:magic-gravity:burden": true });
+  orc.system.conditions.slow = 40; orc.system.prepareDerivedData();
+  ok2(orc.system.derived.ritualTempo.slow === 120 && orc.system.movement.tempo === 1, `Burden's Slow lingers (${orc.system.derived.ritualTempo.slow}, tempo ${orc.system.movement.tempo})`);
+  combat.started = true; await actions.endOfTurn(orc); combat.started = false;
+  ok2(orc.system.conditions.slow === 0 && orc.system.derived.ritualTempo.slow === 120, "Their own Slow wears off; the Ritual's doesn't");
+  orc.system.conditions.slow = 0; await endRituals();
+
+  // Personal Repulsion and Hold last past the caster's next turn.
+  target(orc); await cast("magic-gravity:force", { ritual: true, [M("magic-gravity:personal-repulsion")]: true, "replace:magic-gravity:personal-repulsion": true });
+  await actions.clearSpellEffects(hero);
+  ok2(held(orc, "field")[0]?.flags.flowstate.spellEffect.threshold === 120 && held(orc, "field")[0].flags.flowstate.ritualOf === rituals()[0].uuid, "A Personal Repulsion Ritual's field stays until the Ritual ends");
+  await endRituals();
+  before = messages.length;
+  target(orc); await cast("magic-gravity:force", { ritual: true, [M("magic-gravity:hold")]: true, "replace:magic-gravity:hold": true });
+  await actions.clearSpellEffects(hero);
+  ok2(orc.statuses.has("grappled") && held(orc, "hold")[0]?.flags.flowstate.ritualOf === rituals()[0].uuid && !messages.slice(before).some(m => m.flags?.flowstate?.attack), "A Hold Ritual grapples with no attack and keeps hold past the caster's next turn");
+  await actions.setGrapple(orc, null); await endRituals();
+
+  // An ordinary cast is unchanged: its Haste is the creature's own and wears off.
+  combat.started = true; combat.combatant = { actor: hero };
+  target(orc); seq = [20]; await cast("magic-gravity:force", { [M("magic-gravity:lighten")]: true, "replace:magic-gravity:lighten": true });
+  seq = [12]; await actions.defend(lastAtk(), 0, "dodge");
+  ok2(orc.system.conditions.haste === 120 && !held(orc, "tempo").length, "An ordinary Lighten still gives stacks that wear off");
+  orc.system.conditions.haste = 0; await actions.clearSpellEffects(hero);
+}
+
 console.log("== Spirit Sense (Primary): immune to a Targeted spell's stealth bonus");
 await actions.clearSpellEffects(hero);
 target(orc); seq = [20]; await cast("magic-protection-arcana:shield");

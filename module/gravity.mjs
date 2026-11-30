@@ -25,6 +25,24 @@ export async function stopFalling(actor) {
   await setActorFlag(actor, "fall", null);
 }
 
+/** Why this creature can't take off ("" if it can): it needs Lift, and a Noctua's wing-hands can't be full. */
+export function cantFly(actor) {
+  if (actor?.system?.wingsGrounded) return "Wing-Hands: no flying while holding anything in two hands or wielding a Heavy weapon.";
+  if (!(lift(actor) > 0)) return "Flying needs Lift.";
+  if (isFalling(actor)) return "Falling: stabilize first (3 RP).";
+  return "";
+}
+/** Take off or land (the sheet's button and Action List row): the Flying status, which a winged creature's speed goes by. Free. */
+export async function setFlying(actor, on) {
+  if (!actor) return;
+  const no = on ? cantFly(actor) : "";
+  if (no) return ui.notifications.warn(`${actor.name} can't take off. ${no}`);
+  if (!!actor.statuses?.has?.("flying") === !!on) return;
+  await setStatus(actor, "flying", !!on);
+  const w = actor.system?.derived?.wings;
+  await post(actor, { title: `${esc(actor.name)} — ${on ? "Takes off" : "Lands"}`, body: `<div class="fs-result"><i class="fa-solid fa-dove"></i> ${esc(actor.name)} ${on ? "takes to the air" : "lands"}.${w ? ` Speed: ${actor.system.movement?.speed ?? (on ? w.fly : w.ground)} ft per AP ${on ? "flying" : "on the ground"}.` : ""}</div>` });
+}
+
 /** 3 RP to stabilize (Action List, or in answer to the prompt). */
 export async function stabilize(actor) {
   if (!isFalling(actor) && !(lift(actor) > 0)) return ui.notifications.info(`${actor.name} isn't flying or falling.`);

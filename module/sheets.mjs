@@ -6,6 +6,7 @@ import * as generic from "./generic.mjs";
 import { ANCESTRIES, BACKGROUNDS, HOMELANDS, CIRCLES, GLAND_ELEMENTS } from "./abc-rules.mjs";
 import { DETAIL_FIELDS } from "./creation.mjs";
 import { notCreature } from "./kinds.mjs";
+import { allActors } from "./ask.mjs";
 
 /** The Notes tab's Ancestry, Background and Culture, and the wizard's roleplay details (editable by the owner). */
 function abcView(actor) {
@@ -102,6 +103,26 @@ const STATUS_DETAIL = {
   dead: "HP at 0 or below (set automatically from HP)."
 };
 
+/**
+ * Who and what a Ritual is holding, as a list of phrases: the creatures its effects are on (with the effects), the Summons and Animations it keeps,
+ * and the items it made. `self` is the Ritual's caster (named "yourself").
+ */
+export function ritualHolds(ritual, self = null) {
+  const out = [];
+  for (const a of allActors()) {
+    const who = self && a.uuid === self.uuid ? "yourself" : a.name;
+    const sm = a.getFlag?.("flowstate", "summon");
+    const mine = sm?.ritualOf === ritual.uuid;
+    if (mine) out.push(`${a.name} (${sm.kind === "animation" ? "an Animation" : "a Summon"})`);
+    const fx = Array.from(a.effects ?? []).filter(e => !e.disabled && e.flags?.flowstate?.ritualOf === ritual.uuid).map(e => String(e.name ?? "").replace(/ \(Ritual\)$/, ""));
+    if (fx.length) out.push(`${who} (${fx.join(", ")})`);
+    // What a Summon is made with is part of it; anything else the Ritual made is listed with whoever holds it.
+    const made = mine ? [] : Array.from(a.items ?? []).filter(i => i.flags?.flowstate?.made?.ritualOf === ritual.uuid).map(i => i.name);
+    if (made.length) out.push(`${who} (holding ${made.join(", ")})`);
+  }
+  return out;
+}
+
 /** Everything currently affecting the actor: statuses, other Active Effects, and creatures it is grappling. */
 export function activeEffectRows(actor) {
   const rows = [];
@@ -120,6 +141,14 @@ export function activeEffectRows(actor) {
       detail = `${name ? `By ${name}. ` : ""}${STATUS_DETAIL.grappled}`;
     }
     if (!id && (effect.flags?.flowstate?.spellEffect || effect.flags?.flowstate?.ritual)) detail = String(effect.description ?? "").replace(/<[^>]+>/g, "");
+    // A Ritual says who it is affecting; an effect a Ritual holds says whose Ritual it is.
+    if (!id && effect.flags?.flowstate?.ritual) {
+      const holds = ritualHolds(effect, actor);
+      detail = `${detail} ${holds.length ? `Affecting: ${holds.join("; ")}.` : "Affecting nobody right now."}`.trim();
+    } else if (!id && effect.flags?.flowstate?.ritualOf) {
+      const by = globalThis.fromUuidSync?.(effect.flags.flowstate.spellEffect?.caster ?? "")?.name;
+      if (by && by !== actor.name) detail = `${detail} From ${by}'s Ritual.`.trim();
+    }
     rows.push({
       key: id ?? effect.id, status: id ?? "", effectId: effect.id, codex: id && findPage(codexId.status(id)) ? codexId.status(id) : null,
       name: globalThis.game?.i18n?.localize?.(cfg?.name ?? effect.name) ?? cfg?.name ?? effect.name, img: cfg?.img ?? effect.img, detail
@@ -487,6 +516,12 @@ function actionGroups(actor, weapons, stats) {
   // Only offer the postures you aren't already in.
   if (!isCrouch && !isProne) combat.push({ label: "Crouch", detail: "Half size behind cover; rough terrain", cost: "Free",
     action: "posture", op: "crouch", icon: "fa-solid fa-person-praying" });
+  // Take off / Land: the Flying status. A winged creature (Strigid) moves at full speed in the air and half on the ground.
+  if (actor.system.derived?.wings || (actor.system.lift ?? 0) > 0 || st.has("flying")) {
+    const up = st.has("flying"), w = actor.system.derived?.wings, no = up ? "" : gravityMod.cantFly(actor);
+    combat.push({ label: up ? "Land" : "Take off", detail: no || (w ? (up ? `On the ground your speed is halved (${w.ground} ft/AP at most)` : `Fly at your full speed (${w.fly} ft/AP at most)`) : up ? "Stop flying" : "Fly at your ground speed"),
+      cost: "Free", action: "toggleFlying", icon: "fa-solid fa-dove", disabled: !!no });
+  }
   if (gravityMod.isFalling(actor) || (actor.system.lift ?? 0) > 0) combat.push({ label: "Stabilize", detail: gravityMod.isFalling(actor) ? "Stop falling" : "Hold your flight steady after a hit or a push", cost: "3 RP", action: "stabilize", icon: "fa-solid fa-feather" });
   if (!isProne) combat.push({ label: "Go Prone", detail: "Quarter size behind cover; melee attackers get Advantage", cost: "1 AP",
     action: "posture", op: "prone", icon: "fa-solid fa-person-falling" });
@@ -968,6 +1003,7 @@ export class FlowStateActorSheet extends HandlebarsApplicationMixin(ActorSheetV2
       useStolenAction: function () { return chargesMod.useStolenAction(this.document); },
       finishRite: function () { return forgingMod.finishRite(this.document); },
       stabilize: function () { return gravityMod.stabilize(this.document); },
+      toggleFlying: function () { return gravityMod.setFlying(this.document, !this.document.statuses?.has?.("flying")); },
       spendCharge: async function (event, target) { const e = await fromUuid(target.closest("[data-item-id]")?.dataset.itemId); return e ? wonders.consumeCharge(this.document, e) : null; },
       useRedirect: function () { return wonders.useRedirect(this.document); },
       farSight: function () { return mental.farSight(this.document); },
@@ -1066,6 +1102,7 @@ export class FlowStateActorSheet extends HandlebarsApplicationMixin(ActorSheetV2
       : `${actions.moveParams(actor).cost} AP per move${actions.dragging(actor) ? " (dragging a grappled creature)" : ""}`;
     const lost = sys.movement.speedLoss;
     const speedNote = (lost?.total ? `Speed -${Math.min(100, lost.total)}% of ${d.move} ft (${[lost.armor && `armor ${lost.armor}%`, lost.affix && `Affixes ${lost.affix}%`, lost.alignment && `Alignment ${lost.alignment}%`].filter(Boolean).join(", ")}; 5 ft minimum)` : `Speed ${d.move} ft (your Size's maximum)`)
+      + (d.wings && !d.wings.flying ? `. On the ground your wings halve it${d.wings.grounded ? " (you can't fly with your hands this full)" : ": take off to move at full speed"}` : "")
       + (sys.movement.hasteTimes > 1 ? `. Haste: ${sys.movement.hasteTimes} times as fast, ${sys.movement.speed} ft (past your Size's maximum)` : "");
 
     const stats = { str: d.effective.str.value, dex: d.effective.dex.value };
@@ -1144,6 +1181,12 @@ export class FlowStateActorSheet extends HandlebarsApplicationMixin(ActorSheetV2
         marked: actor.getFlag?.("flowstate", "servesPole") ?? ""
       },
       moveNote, speedNote,
+      // Take off / Land in the header, for anything that can fly (wings or Lift).
+      flight: d.wings || (sys.lift ?? 0) > 0 || actor.statuses?.has("flying") ? (() => {
+        const up = !!actor.statuses?.has("flying"), no = up ? "" : gravityMod.cantFly(actor);
+        return { flying: up && !d.wings?.grounded, blocked: !!no, label: up && !d.wings?.grounded ? "Flying" : "On the ground",
+          tip: no || (up ? "Flying. Click to land" : "On the ground. Click to take off") + (d.wings ? ` (${d.wings.fly} ft/AP at most flying, ${d.wings.ground} on the ground)` : "") };
+      })() : null,
       showOptional: game.settings.get("flowstate", "showOptionalFields"),
       hpState: sys.hp.destroyed ? "Body destroyed" : sys.hp.value <= 0 ? "Dead" : sys.hp.value < sys.hp.pain ? "Unconscious" : "",
       weapons,

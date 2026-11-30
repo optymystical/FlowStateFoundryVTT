@@ -244,7 +244,11 @@ export class FlowStateActorData extends foundry.abstract.TypeDataModel {
       && i.system.weaponType !== "unarmed" && (i.system.twoHanded || i.system.weight === "heavy"));
     if (wings && !this.wingsGrounded) this.lift = Math.max(this.lift ?? 0, gravityForce({ gravity: worldGravity(), maxHp: this.hp.max, rounds: 1, size: Math.round(this.size) }));
     let walk = speedFt(d.move, speedLoss.total);
-    if (wings && !this.parent?.statuses?.has?.("flying")) walk = Math.max(5, Math.floor(walk / 10) * 5);
+    // Flying is the Flying status (the sheet's Take off / Land, or the token's status menu); a Noctua whose hands are too full isn't flying whatever it says.
+    const flying = !!this.parent?.statuses?.has?.("flying") && !this.wingsGrounded;
+    if (wings && !flying) walk = Math.max(5, Math.floor(walk / 10) * 5);
+    // The Size's maximum, split for a winged creature: full in the air, halved on the ground (5 ft steps, rounded down).
+    d.wings = wings ? { fly: d.move, ground: Math.max(5, Math.floor(d.move / 10) * 5), flying, grounded: !!this.wingsGrounded } : null;
     // Carrying (Athletics Tier 0): Load by each item's Size against yours. Natural items, Unarmed and Improvised, Icons and Affixes carry nothing.
     const tier = id => Number(this.trees?.[id]) || 0;
     let load = 0;

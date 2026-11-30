@@ -47,9 +47,28 @@ const walkOwl = owl.system.movement.speed;
 ok(owl.system.lift > 0 && owl.system.senses.hearing === "heightened" && owl.system.senses.smell === "none", `Wings (Strigid T0): Lift ${owl.system.lift}; Hearing Heightened, no Smell`);
 owl.statuses.add("flying"); owl.system.prepareDerivedData();
 ok(walkOwl === Math.max(5, Math.floor(owl.system.movement.speed / 10) * 5) && walkOwl < owl.system.movement.speed, `...on the ground its speed is halved (${walkOwl} walking, ${owl.system.movement.speed} flying)`);
+// The Size's maximum, split for the Body block: full in the air, half on the ground.
+const ow = owl.system.derived.wings;
+ok(ow?.fly === 25 && ow.ground === 10 && ow.flying === true && !ow.grounded && owl.system.movement.speed === 25, `Max move is split: ${ow?.fly} ft/AP flying, ${ow?.ground} on the ground`);
+ok(mkActor("Plain", {}, {}, { ancestry: "human" }).system.derived.wings === null, "A wingless creature has no split");
+// Take off / Land (the sheet's button and Action List row) sets the Flying status the speed goes by.
+const gravity = await import("../../module/gravity.mjs");
+let nMsgs = messages.length;
+await gravity.setFlying(owl, false); owl.system.prepareDerivedData();
+ok(!owl.statuses.has("flying") && owl.system.movement.speed === 10 && owl.system.derived.wings.flying === false && messages.length === nMsgs + 1, `Land: on the ground at half speed (${owl.system.movement.speed} ft), with a card`);
+await gravity.setFlying(owl, true); owl.system.prepareDerivedData();
+ok(owl.statuses.has("flying") && owl.system.movement.speed === 25, `Take off: flying at full speed (${owl.system.movement.speed} ft)`);
+nMsgs = messages.length; await gravity.setFlying(owl, true);
+ok(messages.length === nMsgs, "Taking off when already flying does nothing");
 owl.items.push({ type: "weapon", system: { equipped: true, weaponType: "balanced", weight: "heavy", twoHanded: false, computeProfile() {} } });
 owl.system.lift = 0; owl.system.prepareDerivedData();          // (a real prepare starts from the stored Lift)
 ok(owl.system.wingsGrounded && owl.system.lift === 0, "Wing-Hands (Noctua T0): no flying while wielding a Heavy weapon");
+ok(owl.statuses.has("flying") && owl.system.movement.speed === 10 && owl.system.derived.wings.grounded && !owl.system.derived.wings.flying, "With its hands that full it isn't flying, whatever its status says: half speed");
+owl.statuses.delete("flying");
+ok(/Wing-Hands/.test(gravity.cantFly(owl)), "And it can't take off");
+await gravity.setFlying(owl, true);
+ok(!owl.statuses.has("flying"), "Take off is refused");
+ok(/Lift/.test(gravity.cantFly(mkActor("Walker", {}, {}, { ancestry: "human" }))), "A creature with no Lift can't take off");
 const sworan = mkActor("Sworan", { "ancestry-sworan-tree": 3 }, {}, { ancestry: "sworan" });
 ok(sworan.system.senses.hearing === "heightened", "Deep-Dweller (Sworan T0): Hearing Heightened");
 const smob = mkActor("Smob", { "ancestry-smoblin-tree": 2 }, { size: 2 }, { ancestry: "smoblin" });

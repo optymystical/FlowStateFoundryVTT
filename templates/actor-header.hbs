@@ -5,6 +5,7 @@
       <input class="fs-name" type="text" name="name" value="{{actor.name}}" placeholder="Name" {{#unless editable}}disabled{{/unless}}>
       <div class="fs-header-row">
         <span class="fs-pill fs-move" data-tooltip="{{speedNote}}. AP per move includes armor, posture, terrain and Slow/Haste"><i class="fa-solid fa-shoe-prints"></i> {{system.movement.speed}} ft · {{moveNote}}</span>
+        {{#if flight}}<a class="fs-pill fs-flight{{#if flight.flying}} active{{/if}}{{#if flight.blocked}} blocked{{/if}}" data-action="toggleFlying" data-tooltip="{{flight.tip}}"><i class="fa-solid fa-dove"></i> {{flight.label}}</a>{{/if}}
       </div>
     </div>
   </header>

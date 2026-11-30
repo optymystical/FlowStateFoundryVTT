@@ -2,6 +2,8 @@
 
 Newest first. Short notes; the rules as implemented are in `dev/AUTOMATION.md`.
 
+**0.106.6:** Flying can be set from the sheet: a Take off / Land button beside the speed and a free Action List row, for anything with wings or Lift (a Strigid or Noctua was stuck at its halved ground speed without the token's status menu). Max move in the Body block shows a winged creature's flying and ground speeds. A Ritual in the Active Effects list says who it is affecting.
+
 **0.106.5:** Haste shows as speed: a creature moving twice or three times as fast shows that many feet for 1 AP, past its Size's maximum, instead of its usual speed with a "2× distance" note (Slow is still extra AP per move). Bulwark and Lattice keep their Durability whatever their Size.
 
 **0.106.4:** A Ritual of Lighten, Burden, Personal Repulsion, Personal Well or Hold now works as ruled: once the Ritual is complete its effect is on the target with no attack roll, and it lingers until the Ritual ends. A Ritual's Haste or Slow stacks don't wear off and can't be removed any other way. (The Ritual only stored Force's two free casts, whose stacks wore off like any others.)

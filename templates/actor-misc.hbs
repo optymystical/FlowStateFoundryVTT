@@ -5,7 +5,8 @@
       {{#if sizeEditable}}<select name="system.size">{{selectOptions sizeChoices selected=system.size}}</select>
       {{else}}<span class="fs-size-fixed" data-tooltip="Set by your Ancestry">Size {{system.size}}</span>{{/if}}</div>
     <div class="fs-facts">
-      <span><strong>Max move</strong> {{d.size.maxMove}} ft/AP</span>
+      {{#if d.wings}}<span data-tooltip="Wings: your full movement speed in the air, half on the ground"><strong>Max move</strong> {{d.wings.fly}} ft/AP flying · {{d.wings.ground}} ft/AP on the ground</span>
+      {{else}}<span><strong>Max move</strong> {{d.move}} ft/AP</span>{{/if}}
       <span><strong>Melee range</strong> {{d.size.melee}} ft</span>
     </div>
     {{#if showOptional}}

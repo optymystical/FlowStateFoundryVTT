@@ -155,6 +155,9 @@
 .flowstate details.fs-collapse > summary button { margin-left: 4px; }
 .flowstate details.fs-collapse > summary .fs-hands { margin-left: 2px; }
 .flowstate .fs-pill.fs-move { background: rgba(224, 165, 38, .22); font-weight: 600; }
+.flowstate .fs-pill.fs-flight { cursor: pointer; margin-left: 4px; }
+.flowstate .fs-pill.fs-flight.active { background: rgba(90, 160, 230, .3); font-weight: 600; }
+.flowstate .fs-pill.fs-flight.blocked { opacity: .6; }
 .flowstate .fs-body .fs-cond { max-width: 260px; }
 
 /* ---- Progression & locks ---- */

@@ -165,6 +165,23 @@ out = await actions.damageOutcome(hero, 5, "physical", {});
 ok2(out.toHp === 0 && out.shrouds[0].update["system.wear"] === 1, "Aegis negates damage up to its Limit for 1 Durability");
 out = await actions.damageOutcome(hero, 500, "physical", {});
 ok2(out.toHp === 500 && !out.shrouds.length, "Aegis: over the Limit isn't blocked");
+// Bulwark and Lattice: nothing scales the Durability, the Shroud's own Size included (its Limit still follows the Size).
+{
+  const lim0 = sh.system.profile.baseLimit;
+  for (const type of ["bulwark", "lattice"]) {
+    const base = M.SHROUD_TYPES[type].dur;
+    await sh.update({ "system.shroudType": type, "system.size": 4, "system.wear": 0 });
+    ok2(sh.system.profile.sizeStacks === 2 && sh.system.profile.durability === base && sh.system.durability.max === base, `${type}: a bigger Size leaves its Durability at ${base} (${sh.system.profile.durability})`);
+    if (type === "bulwark") ok2(sh.system.profile.baseLimit > lim0, `Its Limit still grows with its Size (${lim0} to ${sh.system.profile.baseLimit})`);
+    await sh.update({ "system.size": 1 });
+    ok2(sh.system.profile.sizeStacks === -1 && sh.system.profile.durability === base, `${type}: a smaller Size leaves it at ${base} too`);
+  }
+  await sh.update({ "system.shroudType": "bastion", "system.size": 4 });
+  const big = sh.system.profile.durability;
+  await sh.update({ "system.size": null });
+  ok2(big > sh.system.profile.durability, "Other Shrouds' Durability still follows their Size");
+  await sh.update({ "system.shroudType": "bulwark", "system.wear": 0 });
+}
 await sh.update({ "system.shroudType": "cinder" });
 const L0 = sh.system.profile.limit;
 await hero.setFlag("flowstate", "takenTypes", ["heat"]);

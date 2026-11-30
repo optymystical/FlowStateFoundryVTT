@@ -1063,11 +1063,10 @@ export class FlowStateActorSheet extends HandlebarsApplicationMixin(ActorSheetV2
     const hold = actor.statuses?.has("grappled") ? actions.grappleHold(actor) : null;
     const moveNote = hold?.static ? `Grappled — ${hold.why}, can't move`
       : hold ? `Grappled — only within ${hold.leash} ft of ${hold.holder.name}`
-      : sys.movement.multiplier > 1
-      ? `${sys.movement.multiplier}× distance for 1 AP`
       : `${actions.moveParams(actor).cost} AP per move${actions.dragging(actor) ? " (dragging a grappled creature)" : ""}`;
     const lost = sys.movement.speedLoss;
-    const speedNote = lost?.total ? `Speed -${Math.min(100, lost.total)}% of ${d.move} ft (${[lost.armor && `armor ${lost.armor}%`, lost.affix && `Affixes ${lost.affix}%`, lost.alignment && `Alignment ${lost.alignment}%`].filter(Boolean).join(", ")}; 5 ft minimum)` : `Speed ${d.move} ft (your Size's maximum)`;
+    const speedNote = (lost?.total ? `Speed -${Math.min(100, lost.total)}% of ${d.move} ft (${[lost.armor && `armor ${lost.armor}%`, lost.affix && `Affixes ${lost.affix}%`, lost.alignment && `Alignment ${lost.alignment}%`].filter(Boolean).join(", ")}; 5 ft minimum)` : `Speed ${d.move} ft (your Size's maximum)`)
+      + (sys.movement.hasteTimes > 1 ? `. Haste: ${sys.movement.hasteTimes} times as fast, ${sys.movement.speed} ft (past your Size's maximum)` : "");
 
     const stats = { str: d.effective.str.value, dex: d.effective.dex.value };
     const weapons = weaponRows(actor);

@@ -294,13 +294,19 @@ export class FlowStateActorData extends foundry.abstract.TypeDataModel {
         // Encumbered +1 AP a move (Overburdened +2).
         + enc.moveAP
     };
+    // Where the creature stands now (the GM keeps its `terrainLevel` flag in step with the regions).
+    const here = movementCost({ ...costArgs, terrain: ground(Number(this.parent?.getFlag?.("flowstate", "terrainLevel")) || 0) });
+    // Quicken (Unarmored T4): double speed. Carrying more than you can move with: none.
+    const ownSpeed = enc.state === "immobile" ? 0 : statuses.has("quickened") ? walk * 2 : walk;
     this.movement = {
-      // Quicken (Unarmored T4): double speed. Carrying more than you can move with: none.
-      speed: enc.state === "immobile" ? 0 : statuses.has("quickened") ? walk * 2 : walk,
+      // Haste that would take a move under 1 AP makes the creature faster instead (Rules doc: "they move twice as fast"): `speed` is the real feet
+      // per AP, which can pass the Size's maximum (the user's ruling). `baseSpeed` is the speed without it, `hasteTimes` how many times faster.
+      speed: ownSpeed * here.multiplier,
+      baseSpeed: ownSpeed,
+      hasteTimes: here.multiplier,
       speedLoss,
       tempo,
-      // Where the creature stands now (the GM keeps its `terrainLevel` flag in step with the regions).
-      ...movementCost({ ...costArgs, terrain: ground(Number(this.parent?.getFlag?.("flowstate", "terrainLevel")) || 0) }),
+      ap: here.ap,
       // What a step costs in terrain of this level (movement.mjs prices a move by the terrain along its path).
       costAt: lvl => movementCost({ ...costArgs, terrain: ground(Number(lvl) || 0) }).ap
     };
@@ -683,7 +689,8 @@ export class FlowStateShroudData extends foundry.abstract.TypeDataModel {
     this.sizeValue = sz.size;
     const p = shroudProfile(this, build);
     if (p.valid && sz.stacks) {
-      p.durability = applyStacks(p.durability ?? 0, sz.stacks);
+      // Bulwark and Lattice: "the Durability of this Shroud does not scale", by anything, its Size included (the user's ruling). Their Limit still does.
+      if (!p.fixedDur) p.durability = applyStacks(p.durability ?? 0, sz.stacks);
       p.baseLimit = applyStacks(p.baseLimit ?? 0, sz.stacks);
     }
     if (p.valid) p.sizeStacks = sz.stacks;

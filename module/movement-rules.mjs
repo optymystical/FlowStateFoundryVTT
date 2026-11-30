@@ -44,7 +44,7 @@ export function stepCostAlong(samples, a, b, fallback = 1) {
 
 /**
  * Move `distance` feet. Returns { ledger, apCost (real AP to pay now), ok (false if the move can't be made with `ap` AP) }.
- * `speedFt` is the distance one step carries you (speed, times the multiplier when Haste makes a step cost less than 1 AP), `cost` the AP a step costs
+ * `speedFt` is the distance one step carries you (the speed, which already has Haste's extra distance when Haste makes a step cost less than 1 AP), `cost` the AP a step costs
  * where you stand. `between(a, b)` (optional) is the cost of a step covering feet a..b of this move, from the terrain along the path (stepCostAlong).
  */
 export function planMove(ledger, distance, { speedFt, cost, ap = Infinity, between = null }) {

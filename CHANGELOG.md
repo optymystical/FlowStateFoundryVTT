@@ -2,6 +2,8 @@
 
 Newest first. Short notes; the rules as implemented are in `dev/AUTOMATION.md`.
 
+**0.106.5:** Haste shows as speed: a creature moving twice or three times as fast shows that many feet for 1 AP, past its Size's maximum, instead of its usual speed with a "2× distance" note (Slow is still extra AP per move). Bulwark and Lattice keep their Durability whatever their Size.
+
 **0.106.4:** A Ritual of Lighten, Burden, Personal Repulsion, Personal Well or Hold now works as ruled: once the Ritual is complete its effect is on the target with no attack roll, and it lingers until the Ritual ends. A Ritual's Haste or Slow stacks don't wear off and can't be removed any other way. (The Ritual only stored Force's two free casts, whose stacks wore off like any others.)
 
 **0.106.3:** Two rulings and the reviewers' cleanup notes. Benediction keeps its Energy on a miss. Adaptive Skin counts the stacks consumed for the instance, as the doc has it (a second purchase carries on; an Enhanced one starts one stack ahead). A won coin flip against an Illusion Combo's fear makes the creature immune until the caster's next turn. Animate asks which item. Ricochet's range is border to border; an unpaid Momentum isn't used up; a Multi Foci says why it can't be cast through; rarities match whatever their capitals. Card wording fixes, dead code removed, and the test mocks now merge flags the way Foundry does.

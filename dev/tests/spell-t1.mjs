@@ -568,6 +568,13 @@ console.log("== Rituals of Gravity's Mods: the effect lingers on the target, wit
   ok2(orc.system.movement.tempo === 0, "120 Haste is under half the Orc's Pain Threshold");
   orc.system.conditions.haste = 40; orc.system.prepareDerivedData();
   ok2(orc.system.movement.tempo === -1, `They count for movement with the creature's own (tempo ${orc.system.movement.tempo})`);
+  // Haste shows as feet per AP: twice the creature's own speed for 1 AP, past its Size's maximum, with no multiplier left over.
+  const mv = orc.system.movement;
+  ok2(mv.baseSpeed > 0 && mv.speed === 2 * mv.baseSpeed && mv.speed > orc.system.derived.move && mv.ap === 1 && mv.hasteTimes === 2 && mv.multiplier === undefined,
+    `Haste doubles the speed shown (${mv.baseSpeed} ft to ${mv.speed} ft for ${mv.ap} AP, Size maximum ${orc.system.derived.move} ft)`);
+  ok2(actions.moveParams(orc).speedFt === mv.speed && actions.moveParams(orc).cost === 1, "A step is that many feet for 1 AP");
+  orc.system.conditions.haste = 306 - 120; orc.system.prepareDerivedData();
+  ok2(orc.system.movement.speed === 3 * mv.baseSpeed && orc.system.movement.ap === 1, `At the full Pain Threshold it is three times as fast (${orc.system.movement.speed} ft)`);
   orc.system.conditions.haste = 0; orc.system.prepareDerivedData();
   ok2(r.flags.flowstate.ritual.freeCasts === undefined, "A replaced Force leaves no free casts of Force");
   ok2(/lingers on Orc until the Ritual ends/.test(text(messages.slice(before).find(m => m.flags?.flowstate?.spell) ?? last())), "The cast card says where it lingers");
@@ -588,6 +595,7 @@ console.log("== Rituals of Gravity's Mods: the effect lingers on the target, wit
   // Burden: Slow that lingers; the creature's own Slow still wears off beside it.
   target(orc); await cast("magic-gravity:force", { ritual: true, [M("magic-gravity:burden")]: true, "replace:magic-gravity:burden": true });
   orc.system.conditions.slow = 40; orc.system.prepareDerivedData();
+  ok2(orc.system.movement.speed === orc.system.movement.baseSpeed && orc.system.movement.ap === 2, `Slow leaves the speed alone and costs more AP (${orc.system.movement.speed} ft for ${orc.system.movement.ap} AP)`);
   ok2(orc.system.derived.ritualTempo.slow === 120 && orc.system.movement.tempo === 1, `Burden's Slow lingers (${orc.system.derived.ritualTempo.slow}, tempo ${orc.system.movement.tempo})`);
   combat.started = true; await actions.endOfTurn(orc); combat.started = false;
   ok2(orc.system.conditions.slow === 0 && orc.system.derived.ritualTempo.slow === 120, "Their own Slow wears off; the Ritual's doesn't");

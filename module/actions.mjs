@@ -67,7 +67,7 @@ export function movementMode() {
 /** What one step of movement is for this creature: the distance it carries you and the AP it costs (+1 while dragging a grappled creature, Rules Ch8). */
 export function moveParams(actor) {
   const mv = actor.system?.movement ?? {};
-  return { speedFt: (mv.speed ?? 0) * Math.max(1, mv.multiplier ?? 1), cost: (mv.ap ?? 1) + (dragging(actor) ? 1 : 0) };
+  return { speedFt: mv.speed ?? 0, cost: (mv.ap ?? 1) + (dragging(actor) ? 1 : 0) };          // Haste's extra distance is already in the speed
 }
 /** Is this creature dragging a grappled creature along when it moves? One held in place by an effect (a magical Hold, a thrown weapon) isn't dragged. */
 export const dragging = actor => grappledBy(actor).some(v => { const h = grappleHold(v); return !!h && !h.static; });

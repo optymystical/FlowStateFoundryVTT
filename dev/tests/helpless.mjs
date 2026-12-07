@@ -55,3 +55,37 @@ ok(!atk.content.includes("fs-defend") && atk.content.includes("attacked as if fr
 const r = def.flags.flowstate.defense.result;
 ok(r.hit && def.content.includes("Unconscious"), `resolved automatically: ${r.outcome}`);
 ok(/Advantage \(Orc prone/.test(text(atk)), "prone gives the melee attack Advantage");
+
+console.log("== Objects: no Pain Threshold, never Unconscious or Prone");
+{
+  const kinds = await import("../../module/kinds.mjs");
+  const arcana = await import("../../module/arcana.mjs");
+  const crate = mkActor("Crate"); crate.type = "npc";
+  ok(!kinds.isObject(crate) && kinds.isLiving(crate), "an ordinary NPC is a living creature, not an object");
+  // The world option: off, a fixed dodge alone changes nothing; on, it makes the NPC an object.
+  crate.flags.flowstate = { fixedDodge: { on: true, value: 12 } };
+  ok(!kinds.isObject(crate), "a fixed dodge alone is not an object while the world option is off");
+  kinds.objectRule.fixedDodge = true;
+  ok(kinds.isObject(crate) && kinds.noPainThreshold(crate), "with the world option on, a fixed-dodge NPC is an object");
+  crate.flags.flowstate.fixedDodge.on = false;
+  ok(!kinds.isObject(crate), "…and not once its fixed dodge is off");
+  kinds.objectRule.fixedDodge = false;
+  // The NPC's own Object tick works either way.
+  crate.flags.flowstate.object = true;
+  ok(kinds.isObject(crate) && !kinds.isLiving(crate), "the Object tick makes it an object (not a living target)");
+  await actions.setStatus(crate, "prone", true); await actions.setStatus(crate, "unconscious", true);
+  ok(!crate.statuses.has("prone") && !crate.statuses.has("unconscious"), "it can't be knocked Prone or made Unconscious");
+  await actions.setStatus(crate, "grappled", true);
+  ok(crate.statuses.has("grappled"), "other statuses still apply");
+  crate.statuses.delete("grappled");
+  crate.system.hp.value = 1;
+  ok(crate.system.hp.value < crate.system.hp.pain, `its HP (1) is under what would be its Pain Threshold (${crate.system.hp.pain})`);
+  await arcana.reevaluate(crate);
+  ok(!crate.statuses.has("unconscious"), "below it, an object stays up");
+  crate.flags.flowstate.object = false;
+  const wasGM = game.user.isGM; game.user.isGM = true;          // reevaluate asks the GM's client
+  await arcana.reevaluate(crate);
+  game.user.isGM = wasGM;
+  ok(crate.statuses.has("unconscious"), "the same NPC without the tick falls unconscious");
+  ok(!kinds.isObject({ type: "pile", flags: { flowstate: { object: true } } }), "a pile or shop is never one (they aren't creatures at all)");
+}

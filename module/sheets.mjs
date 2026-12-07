@@ -5,7 +5,8 @@ import { STATS, SIZES, SENSE_LEVELS, DAMAGE_TYPES, STAIN_VARIANTS, OBJECT_DENSIT
 import * as generic from "./generic.mjs";
 import { ANCESTRIES, BACKGROUNDS, HOMELANDS, CIRCLES, GLAND_ELEMENTS } from "./abc-rules.mjs";
 import { DETAIL_FIELDS } from "./creation.mjs";
-import { notCreature } from "./kinds.mjs";
+import { notCreature, isObject } from "./kinds.mjs";
+import { canBeBought } from "./shop-rules.mjs";
 import { allActors } from "./ask.mjs";
 
 /** The Notes tab's Ancestry, Background and Culture, and the wizard's roleplay details (editable by the owner). */
@@ -1164,6 +1165,9 @@ export class FlowStateActorSheet extends HandlebarsApplicationMixin(ActorSheetV2
       sizeEditable: this.isEditable && game.user.isGM && actor.type === "npc",
       // NPCs: a fixed dodge (on/off and its value) that attacks are compared with instead of a dodge roll; the default value is the 2d roll's average.
       fixedDodge: actor.type === "npc" ? (f => ({ on: !!f?.on, value: Number.isFinite(Number(f?.value)) && f?.value !== "" && f?.value != null ? Number(f.value) : sys.derived.dodgeDie + 1, editable: this.isEditable }))(actor.getFlag("flowstate", "fixedDodge")) : null,
+      // NPCs: an object (a projectile, a dummy, a door) has no Pain Threshold and is never Unconscious or Prone; the world option makes every fixed-dodge NPC one.
+      objectTick: actor.type === "npc" ? { on: !!actor.getFlag("flowstate", "object"), forced: isObject(actor) && !actor.getFlag("flowstate", "object"), editable: this.isEditable && game.user.isGM } : null,
+      isObject: isObject(actor),
       canSpendStats: this.isEditable && !sys.creation && sys.unspentStats > 0,
       statPointsLabel: `${sys.unspentStats} stat point${sys.unspentStats === 1 ? "" : "s"}`,
       skillView: this.#skillContext(),
@@ -1188,7 +1192,7 @@ export class FlowStateActorSheet extends HandlebarsApplicationMixin(ActorSheetV2
           tip: no || (up ? "Flying. Click to land" : "On the ground. Click to take off") + (d.wings ? ` (${d.wings.fly} ft/AP at most flying, ${d.wings.ground} on the ground)` : "") };
       })() : null,
       showOptional: game.settings.get("flowstate", "showOptionalFields"),
-      hpState: sys.hp.destroyed ? "Body destroyed" : sys.hp.value <= 0 ? "Dead" : sys.hp.value < sys.hp.pain ? "Unconscious" : "",
+      hpState: sys.hp.destroyed ? "Body destroyed" : sys.hp.value <= 0 ? (isObject(actor) ? "Destroyed" : "Dead") : sys.hp.value < sys.hp.pain && !isObject(actor) ? "Unconscious" : "",
       weapons,
       handsLabel: `${Math.max(0, 2 - totalHands)} of 2 hands free`,
       armor,
@@ -1455,7 +1459,9 @@ export class FlowStateItemSheet extends HandlebarsApplicationMixin(ItemSheetV2) 
     position: { width: 480, height: 420 },
     window: { resizable: true, controls: [{ icon: "fa-solid fa-book-open", label: "Open in the Codex", action: "openCodex" }] },
     form: { submitOnChange: true },
-    actions: { editImage: pickImage, resetToEntry: FlowStateItemSheet.onResetToEntry, openCodex: FlowStateItemSheet.onOpenCodex }
+    actions: { editImage: pickImage, resetToEntry: FlowStateItemSheet.onResetToEntry, openCodex: FlowStateItemSheet.onOpenCodex,
+      // The GM's "can be bought" flag on this one item (it wins over its catalog entry's).
+      toggleBuyable: function () { return game.user.isGM ? this.document.update({ "flags.flowstate.buyable": !canBeBought(this.document) }) : null; } }
   };
 
   static PARTS = {
@@ -1493,7 +1499,8 @@ export class FlowStateItemSheet extends HandlebarsApplicationMixin(ItemSheetV2) 
         if (!c) return null;
         const names = { description: "description", pounds: "weight", volume: "volume", price: "price" };
         const modified = (c.modified ?? []).map(p => names[p] ?? p.replace(/^system\./, "")).join(", ");
-        return { ...c, modified, codex: c.found ? codexId.item(c.key) : null, canReset: game.user.isGM && !!sys.overrides?.length, pounds: sys.pounds ?? "", volume: sys.volume ?? "", price: sys.price ?? "" };
+        return { ...c, modified, codex: c.found ? codexId.item(c.key) : null, canReset: game.user.isGM && !!sys.overrides?.length, pounds: sys.pounds ?? "", volume: sys.volume ?? "", price: sys.price ?? "",
+          gm: game.user.isGM, buyable: canBeBought(this.document), ownBuyable: typeof this.document.flags?.flowstate?.buyable === "boolean" };
       })(),
       densities: Object.fromEntries(Object.entries(OBJECT_DENSITY).map(([k, v]) => [k, v.label])),
       ammoTypes: Object.fromEntries(Object.entries(WEAPON_TYPES).filter(([, v]) => v.ranged).map(([k, v]) => [k, `${v.label} weapons`]))

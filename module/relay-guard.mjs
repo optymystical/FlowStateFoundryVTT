@@ -47,6 +47,8 @@ const CHECKS = {
   omenState: p => typeof p.omen === "string" && ["hostile", "free", "ally", "bind", "dismiss", "unbind", "rebound", "count"].includes(p.op),
   shopRegrade: p => typeof p.target === "string" && typeof p.owner === "string" && typeof p.item === "string" && Number.isInteger(p.grade) && p.grade >= 0 && p.grade <= 1000,
   shopSell: p => typeof p.target === "string" && typeof p.seller === "string" && typeof p.item === "string" && Number.isInteger(p.quantity) && p.quantity >= 1 && p.quantity <= 1000,
+  shopRepair: p => typeof p.target === "string" && typeof p.owner === "string" && typeof p.item === "string",
+  shopOrder: p => typeof p.target === "string" && typeof p.buyer === "string" && str(p.key) && Number.isInteger(p.grade) && p.grade >= 1 && p.grade <= 1000 && Number.isInteger(p.quantity) && p.quantity >= 1 && p.quantity <= 1000,
   createTerrain: p => str(p.sceneId) && terrainData(p.data),
   tplFlags: p => str(p.sceneId) && str(p.id) && isObject(p.flags) && Object.keys(p.flags).every(k => TPL_FLAGS.has(k)),
   takeControl: p => str(p.actor) && str(p.caster),
@@ -86,7 +88,7 @@ export function relayKey(payload) {
  * A second document a request reads and writes besides its own (a trade: the shop is the request's key, the customer's purse and bag are the other).
  * The GM side waits for both, the request's own first, so two trades of one customer at two shops can't both spend the same money. Pure.
  */
-const CUSTOMER = { shopBuy: "buyer", shopSell: "seller", shopRegrade: "owner" };
+const CUSTOMER = { shopBuy: "buyer", shopSell: "seller", shopRegrade: "owner", shopRepair: "owner", shopOrder: "buyer" };
 export function relaySecondKey(action, payload) {
   const raw = payload?.[CUSTOMER[action]];
   return typeof raw === "string" && raw ? raw.replace(/\.(Item|ActiveEffect)\..*$/, "") : null;

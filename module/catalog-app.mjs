@@ -94,6 +94,7 @@ async function editEntry(key, { type = null, from = null } = {}) {
     ${field("Weight (lb)", numIn("pounds", e.pounds))}
     ${field("Volume (ft³)", numIn("volume", e.volume))}
     ${field("Price", numIn("price", e.price), "In the currency prices are counted in (Shop prices; the smallest one unless you chose another).")}
+    ${field("Can be bought", `<input type="checkbox" name="buyable" ${e.buyable === false ? "" : "checked"}>`, "Off: shops never order it or pick it for random stock, and a copy on a shop's shelf is only on show.")}
     ${field("Description", `<textarea name="description" rows="5">${esc(e.description)}</textarea>`)}
   </div>`;
   const values = await DialogV2().wait({
@@ -107,7 +108,7 @@ async function editEntry(key, { type = null, from = null } = {}) {
       });
     },
     buttons: [{ action: "save", label: "Save", icon: "fa-solid fa-floppy-disk", default: true,
-      callback: (ev, button) => Object.fromEntries([...button.form.elements].filter(el => el.name && !el.disabled).map(el => [el.name, el.value])) },
+      callback: (ev, button) => Object.fromEntries([...button.form.elements].filter(el => el.name && !el.disabled).map(el => [el.name, el.type === "checkbox" ? el.checked : el.value])) },
     { action: "cancel", label: "Cancel", icon: "fa-solid fa-xmark" }]
   });
   if (!values || typeof values !== "object") return null;
@@ -116,7 +117,7 @@ async function editEntry(key, { type = null, from = null } = {}) {
   if (generated) {
     const sys = systemEntry("items", key) ?? {};
     const patch = {};
-    for (const [f, v] of [["img", values.img || sys.img], ["description", values.description ?? ""], ["pounds", num(values.pounds)], ["volume", num(values.volume)], ["price", num(values.price)]]) patch[f] = v;
+    for (const [f, v] of [["img", values.img || sys.img], ["description", values.description ?? ""], ["pounds", num(values.pounds)], ["volume", num(values.volume)], ["price", num(values.price)], ["buyable", values.buyable !== false]]) patch[f] = v;
     data = withEntry(data, "items", key, patch);
   } else {
     const name = String(values.name ?? "").trim();
@@ -126,7 +127,7 @@ async function editEntry(key, { type = null, from = null } = {}) {
     const problem = identityProblem(t, system);
     if (problem) { ui.notifications.warn(problem); return null; }
     const entry = { type: t, name, img: values.img || ITEM_TYPES[t].img, description: values.description ?? "", rarity: values.rarity || "common",
-      pounds: num(values.pounds), volume: num(values.volume), price: num(values.price), system };
+      pounds: num(values.pounds), volume: num(values.volume), price: num(values.price), ...(values.buyable === false ? { buyable: false } : {}), system };
     key ??= namedKey(name);
     const wasHidden = !!data?.collections?.items?.hidden?.includes(key);
     data = withEntry(withoutEntry(data, "items", key), "items", key, entry);
@@ -158,7 +159,7 @@ function catalogClass() {
       position: { width: 860, height: 720 },
       actions: {
         tab: Catalog.onTab, give: Catalog.onGive, newEntry: Catalog.onNew, editEntry: Catalog.onEdit, copyEntry: Catalog.onCopy,
-        hideEntry: Catalog.onHide, deleteEntry: Catalog.onDelete, clearTarget: Catalog.onClearTarget
+        hideEntry: Catalog.onHide, deleteEntry: Catalog.onDelete, clearTarget: Catalog.onClearTarget, order: Catalog.onOrder
       }
     };
     static PARTS = { body: { template: "systems/flowstate/templates/catalog.hbs", scrollable: [".fs-cat-list"] } };
@@ -166,28 +167,39 @@ function catalogClass() {
     filters = { type: "weapon", search: "", rarity: "", weaponType: "", weight: "", material: "", named: false, hidden: false };
     targetUuid = null;
     grade = 1;
+    /**
+     * Ordering from a shop (shop.mjs opens the Forge this way; null otherwise): { shop, buyer, funds (names and the purse, as functions), types,
+     * maxGrade, allows(entry), price(entry, grade) → text, lot(entry), buy(key, grade, quantity) }. The list shows only what the shop can order,
+     * at its prices, with an Order button on each row.
+     */
+    order = null;
 
     get target() { return this.targetUuid ? fromUuidSync(this.targetUuid) : null; }
 
     async _prepareContext() {
-      const f = this.filters, gm = game.user.isGM, target = this.target;
-      let rows = listEntries({ type: f.type, search: f.search, rarity: f.rarity, named: f.named, hidden: gm && f.hidden });
+      const f = this.filters, gm = game.user.isGM, target = this.target, order = this.order;
+      if (order && !order.types.includes(f.type)) f.type = order.types[0] ?? f.type;
+      if (order) this.grade = Math.min(this.grade, order.maxGrade);
+      let rows = listEntries({ type: f.type, search: f.search, rarity: f.rarity, named: f.named, hidden: gm && f.hidden && !order });
+      if (order) rows = rows.filter(r => order.allows(r));
       if (f.type === "weapon") rows = rows.filter(r => (!f.weaponType || r.system.weaponType === f.weaponType) && (!f.weight || r.system.weight === f.weight) && (!f.material || r.system.material === f.material));
       if (f.type === "armor") rows = rows.filter(r => (!f.weight || r.system.weight === f.weight) && (!f.material || r.system.material === f.material));
       rows.sort((a, b) => (b.named - a.named) || a.name.localeCompare(b.name));
       const total = rows.length;
-      const giveable = canGiveTo(target);
+      const giveable = !order && canGiveTo(target);
       const fmt = v => (v == null ? "" : String(Math.round(v * 100) / 100));
       return {
-        gm, giveable, target: target ? { name: target.name } : null, grade: this.grade, total, more: total > LIMIT ? total - LIMIT : 0,
-        tabs: Object.entries(ITEM_TYPES).map(([k, t]) => ({ key: k, label: t.label, active: k === f.type })),
+        gm: gm && !order, giveable, target: target && !order ? { name: target.name } : null, grade: this.grade, total, more: total > LIMIT ? total - LIMIT : 0,
+        order: order ? { shop: order.shop(), buyer: order.buyer(), funds: order.funds(), maxGrade: order.maxGrade } : null,
+        tabs: Object.entries(ITEM_TYPES).filter(([k]) => !order || order.types.includes(k)).map(([k, t]) => ({ key: k, label: t.label, active: k === f.type })),
         filters: f, isWeapon: f.type === "weapon", isArmor: f.type === "armor",
         rarities: Object.entries(RARITIES).map(([k, l]) => ({ key: k, label: l, selected: k === f.rarity })),
         weaponTypes: labels(WEAPON_TYPES).map(([k, l]) => ({ key: k, label: l, selected: k === f.weaponType })),
         weights: labels(f.type === "armor" ? ARMOR_WEIGHTS : WEIGHTS).map(([k, l]) => ({ key: k, label: l, selected: k === f.weight })),
         materials: labels(f.type === "armor" ? ARMOR_MATERIALS : WEAPON_MATERIALS).map(([k, l]) => ({ key: k, label: l, selected: k === f.material })),
-        rows: rows.slice(0, LIMIT).map(r => ({ key: r.key, name: r.name, img: r.img, rarity: r.rarityLabel, named: r.named, hidden: !!r.hidden,
-          summary: entrySummary(r, tables), pounds: fmt(r.pounds), volume: fmt(r.volume), price: fmt(r.price),
+        rows: rows.slice(0, LIMIT).map(r => ({ key: r.key, name: r.name, img: r.img, rarity: r.rarityLabel, named: r.named, hidden: !!r.hidden, notSold: r.buyable === false,
+          summary: entrySummary(r, tables), pounds: fmt(r.pounds), volume: fmt(r.volume), price: order ? order.price(r, this.grade) : fmt(r.price),
+          lot: order ? order.lot(r) : 0, stacks: r.type === "gear",
           description: String(r.description ?? "").replace(/<[^>]+>/g, " ").slice(0, 300) }))
       };
     }
@@ -201,7 +213,10 @@ function catalogClass() {
         if (rerender) this.#rerender(name === "search");
       });
       set("search", "search"); set("rarity", "rarity"); set("weaponType", "weaponType"); set("weight", "weight"); set("material", "material"); set("named", "named"); set("hidden", "hidden");
-      root.querySelector("[name=grade]")?.addEventListener("change", ev => { this.grade = Math.max(1, Math.floor(Number(ev.currentTarget.value) || 1)); });
+      root.querySelector("[name=grade]")?.addEventListener("change", ev => {
+        this.grade = Math.max(1, Math.floor(Number(ev.currentTarget.value) || 1));
+        if (this.order) this.render();          // an order's prices follow the Grade
+      });
       for (const row of root.querySelectorAll("[data-entry-key]")) {
         row.addEventListener("dragstart", ev => ev.dataTransfer.setData("text/plain", JSON.stringify({ type: DRAG_TYPE, key: row.dataset.entryKey, grade: this.grade })));
       }
@@ -229,7 +244,14 @@ function catalogClass() {
       if (!canGiveTo(actor)) return ui.notifications.warn("Only the GM can add items to a character.");
       await giveEntry(actor, key, { grade: this.grade });
     }
-    static onClearTarget() { this.targetUuid = null; this.render(); }
+    static onClearTarget() { this.targetUuid = null; this.order = null; this.render(); }
+    /** Order one from the shop the Forge was opened for (the GM's client carries the trade out and checks it again). */
+    static async onOrder(event, target) {
+      const row = target.closest("[data-entry-key]"), order = this.order;
+      if (!row || !order) return;
+      const quantity = Math.max(1, Math.floor(Number(row.querySelector("[data-qty]")?.value) || 1));
+      await order.buy(row.dataset.entryKey, this.grade, quantity);
+    }
 
     static async onNew() {
       if (!game.user.isGM) return;
@@ -268,13 +290,20 @@ function catalogClass() {
 
 /** The Forge's window. `open()` shows it, optionally for one actor (its sheet's + buttons) and on one item type. */
 export const CatalogApp = {
-  open({ actor = null, type = null } = {}) {
+  open({ actor = null, type = null, order = null } = {}) {
     const Cls = catalogClass();
     const app = foundry.applications.instances.get("flowstate-catalog") ?? new Cls();
+    app.order = order;                                   // ordering from a shop, or (null) the Forge as usual
+    if (order) { app.targetUuid = null; app.filters.named = false; app.filters.hidden = false; }
     if (actor) app.targetUuid = actor.uuid;
     if (type) app.filters.type = type;
     app.render({ force: true });
     return app;
+  },
+  /** Redraw the Forge if it is open on a shop's orders (the buyer's purse changed). */
+  refreshOrder() {
+    const app = foundry.applications.instances.get("flowstate-catalog");
+    if (app?.order && app.rendered) app.render();
   }
 };
 

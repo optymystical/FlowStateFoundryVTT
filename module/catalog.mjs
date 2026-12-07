@@ -1,7 +1,8 @@
 /**
  * The item catalog (pure, no Foundry globals): every item a sheet can be given, and how an item links to its entry.
  *
- * An *entry* says what an item is: { type, name, img, description, rarity, pounds, volume, price, system: { identity fields } }.
+ * An *entry* says what an item is: { type, name, img, description, rarity, pounds, volume, price, system: { identity fields } }, and may say
+ * `buyable: false` (the GM's flag: shops don't order or randomly stock it, and a copy on a shelf is only on show).
  *  - **Generated entries** exist for every valid combination the tables allow (each weapon type × weight × material, each armor weight × material,
  *    every Foci, Shroud, Icon Form and Affix, ammunition for each ranged type, the potions, the Festival Token, a plain Misc item), built from the tables, so a new material in the
  *    world data has its weapons at once. Their keys spell them out: `weapon.bladed.light.iron`, `armor.heavy.iron`, `foci.rod`, `ammo.rapid`.
@@ -180,7 +181,7 @@ export function identityFor(type, base, overrides) {
   if (!e || e.type !== type) return null;
   const r = resolve(e, overrides);
   return { system: Object.fromEntries(identityFields(type, e).filter(f => r.system[f] !== undefined).map(f => [f, r.system[f]])),
-    description: r.description ?? "", rarity: r.rarity ?? "common", pounds: num(r.pounds), volume: num(r.volume), price: num(r.price),
+    description: r.description ?? "", rarity: r.rarity ?? "common", pounds: num(r.pounds), volume: num(r.volume), price: num(r.price), buyable: r.buyable !== false,
     name: e.name, modified: (overrides ?? []).map(o => o?.path).filter(Boolean) };
 }
 const num = v => (v === null || v === undefined || v === "" || !Number.isFinite(Number(v)) ? null : Number(v));

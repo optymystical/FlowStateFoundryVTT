@@ -3,7 +3,7 @@
     <div class="fs-res fs-hp">
       <span class="fs-res-label">HP</span>
       <div class="fs-res-values"><input type="number" name="system.hp.value" value="{{system.hp.value}}" {{#unless editable}}disabled{{/unless}}> / {{system.hp.max}}</div>
-      <div class="fs-res-sub">Pain Threshold {{system.hp.pain}}{{#if system.hp.overkill}} · Overkill {{system.hp.overkill}}{{/if}}</div>
+      <div class="fs-res-sub">{{#if isObject}}<span data-tooltip="An object: it never falls unconscious or prone">No Pain Threshold (object)</span>{{else}}Pain Threshold {{system.hp.pain}}{{/if}}{{#if system.hp.overkill}} · Overkill {{system.hp.overkill}}{{/if}}</div>
       {{#if hpState}}<div class="fs-warn">{{hpState}}</div>{{/if}}
     </div>
     <div class="fs-res">
@@ -43,6 +43,11 @@
       <span class="fs-fixed-dodge" data-tooltip="On: attacks against this NPC don't roll a dodge; they're compared with this number (a hit when the attack is at least it, a crit at double)">
         <label><input type="checkbox" name="flags.flowstate.fixedDodge.on" {{checked fixedDodge.on}} {{#unless fixedDodge.editable}}disabled{{/unless}}> <strong>Fixed dodge</strong></label>
         <input type="number" name="flags.flowstate.fixedDodge.value" value="{{fixedDodge.value}}" min="0" step="1" {{#unless fixedDodge.editable}}disabled{{/unless}}>
+      </span>
+      {{/if}}
+      {{#if objectTick}}
+      <span class="fs-fixed-dodge fs-object-tick" data-tooltip="An object (a projectile, a training dummy, a door): no Pain Threshold, never Unconscious or Prone, not a living target.{{#if objectTick.forced}} On for this NPC because the world option 'Fixed-dodge NPCs are objects' is on.{{/if}}">
+        <label><input type="checkbox" name="flags.flowstate.object" {{#if objectTick.forced}}checked disabled{{else}}{{checked objectTick.on}}{{#unless objectTick.editable}} disabled{{/unless}}{{/if}}> <strong>Object</strong></label>
       </span>
       {{/if}}
     </div>

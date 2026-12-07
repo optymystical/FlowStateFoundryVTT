@@ -487,6 +487,11 @@ a.fs-codex-link.content-link.broken { opacity: 0.6; text-decoration: line-throug
 .fs-shop-sheet .fs-shop-settings, .fs-shop-sheet .fs-shop-random > div { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; margin: 4px 0; }
 .fs-shop-sheet .fs-shop-settings button, .fs-shop-sheet .fs-shop-random button { width: auto; }
 .fs-shop-sheet textarea { width: 100%; }
+.fs-shop-sheet .fs-shop-order { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; margin: 6px 0; }
+.fs-shop-sheet .fs-shop-order button { width: auto; }
+.fs-catalog .fs-cat-order { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; }
+.fs-catalog .fs-cat-order input[name="grade"] { width: 4.5em; }
+.fs-catalog .fs-row-actions .fs-num { width: 4.5em; }
 
 /* ---- The system's dialogs (DialogV2 with the fs-dialog class, html.mjs): sections with headings, each option a card of its own,
    a field's label (with any description under it) beside its control, a checkbox option's description under its name. ---- */

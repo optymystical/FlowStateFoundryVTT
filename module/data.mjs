@@ -48,6 +48,7 @@ function applyCatalog(sys, type) {
   sys.catalog = id ? { key: sys.base, name: id.name, found: true, named: !isGenerated(sys.base), modified: id.modified }
     : { key: sys.base ?? "", name: "", found: false, named: false, modified: [] };
   sys.rarity = id?.rarity ?? null;
+  sys.buyable = id ? id.buyable : true;          // the entry's "can be bought" flag (shop-rules.mjs canBeBought; an item's own flag wins)
   if (!id) return;
   for (const [k, v] of Object.entries(id.system)) sys[k] = Array.isArray(v) ? [...v] : v;
   sys.description = id.description;
@@ -733,7 +734,7 @@ export class FlowStatePileData extends foundry.abstract.TypeDataModel {
 
 /**
  * A shop (shop.mjs): its stock is its items (each a catalog copy at a Grade; `flags.flowstate.shop` holds a stock row's count, an own price, or
- * `infinite`). It sells at `markup` % of an item's price and, if it `buys`, buys at `sellRate` %. `random` holds the GM's random stock rules,
+ * `infinite`; `flags.flowstate.buyable: false` puts a row on show only). It sells at `markup` % of an item's price and, if it `buys`, buys at `sellRate` %. `random` holds the GM's random stock rules,
  * `regrade` which kinds and rarities of item it can regrade (none by default), its surcharge and its highest Grade.
  */
 export class FlowStateShopData extends foundry.abstract.TypeDataModel {
@@ -745,7 +746,11 @@ export class FlowStateShopData extends foundry.abstract.TypeDataModel {
       buys: new f.BooleanField({ initial: true }),
       sellRate: int(50, { min: 0 }),
       random: new f.ObjectField({ initial: {} }),
-      regrade: new f.ObjectField({ initial: {} })            // what it can regrade (shop-rules.mjs sanitizeRegrade): nothing by default
+      regrade: new f.ObjectField({ initial: {} }),           // what it can regrade (shop-rules.mjs sanitizeRegrade): nothing by default
+      repair: new f.ObjectField({ initial: {} }),            // what it can repair (sanitizeRepair): nothing by default
+      orders: new f.ObjectField({ initial: {} }),            // what it can order from the catalog without stocking it (sanitizeOrders): nothing by default
+      table: new f.StringField({ initial: "" }),             // a linked RollTable's uuid: its Restock rolls it
+      tableRolls: int(8, { min: 1 })                         // how many times
     };
   }
 }

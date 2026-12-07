@@ -76,8 +76,10 @@ They share one data model. The differences are in how they're made and run:
 ### `pile` and `shop`
 
 - `pile`: `system.description`. It holds dropped items; a pile whose first gear item has `body > 0` is a Non-Archetypal object.
-- `shop`: `system.description`, `open`, `markup` (%), `buys`, `sellRate` (%), `random` (restock rules), `regrade`. Items in its inventory are
-  its stock. Prices come from the catalog, else from the world's price for the item's rarity (the Shop prices setting).
+- `shop`: `system.description`, `open`, `markup` (%), `buys`, `sellRate` (%), `random` (restock rules), `regrade`, `repair`, `orders`, `table`
+  (a linked RollTable's uuid), `tableRolls`. Items in its inventory are its stock; a stock row keeps `flags.flowstate.shop` = `{ count, price,
+  infinite }` (Misc items use `system.quantity` instead of `count`) and may have `flags.flowstate.buyable: false` (on show only). Prices come
+  from the Shop prices setting (by rarity, or the Market formula). See **Shops for modules** below.
 
 Neither is a creature: they have no stats, HP or turn.
 
@@ -140,6 +142,62 @@ are `named.<slug>`. The GM's Forge window (the item catalog) lists them all.
 - **Festival Token:** each use arms Advantage on the holder's next roll of its kind (`flags.flowstate.edge`, a list). At 0 uses it stays as a
   keepsake.
 
+## Shops for modules
+
+`game.flowstate.shops` (a GM's client for everything that changes a shop):
+
+| Call | What it does |
+| --- | --- |
+| `await shops.create({ name, img, folder, ownership, stock, ...config })` | Makes a Shop actor and returns it. |
+| `await shops.configure(shop, { name, img, ...config })` | Changes a shop. `shop` is the actor, its uuid, id or name. Only what you give changes; a rules object is replaced whole. |
+| `await shops.stock(shop, rows, { replace })` | Puts rows on its shelves; returns how many. A row is `{ key, grade, quantity, price, infinite, buyable }` (a catalog key) or `{ uuid, quantity, price, infinite, buyable }` (an Item to copy). |
+| `await shops.restock(shop, { replace, source })` | `source: "table"` rolls the linked table (the default when one is linked), `"random"` uses the random rules. |
+| `shops.price(itemOrKey, { grade, shop })` | The price in the price currency, at a shop's markup when `shop` is given. |
+| `shops.rules` | The pure pricing functions (`module/shop-rules.mjs`). |
+
+`config` fields, all optional:
+
+| Field | Value |
+| --- | --- |
+| `description`, `open`, `markup`, `buys`, `sellRate` | As on the sheet (`markup` and `sellRate` are percentages). |
+| `random` | Random stock rules: `{ count, types, rarities, named, search, gradeMin, gradeMax, quantity }`. `types` are item types (`weapon`, `armor`, `foci`, `shroud`, `icon`, `affix`, `gear`), `rarities` are `common`, `uncommon`, `rare`, `veryRare`. |
+| `regrade` | `{ types, rarities, surcharge, maxGrade }`. Empty lists: no regrading. |
+| `repair` | `{ types, rarities, rate }` (`types` from `weapon`, `armor`, `foci`, `shroud`; `rate` is the % of the price a full repair costs, 25 by default). Empty lists: no repairs. |
+| `orders` | `{ types, rarities, maxGrade }`: what the shop sells from the catalog without stocking it. "Order any Common item" is `{ types: ["weapon", "armor", "foci", "shroud", "icon", "affix", "gear"], rarities: ["common"], maxGrade: 1 }`. |
+| `table`, `tableRolls` | A RollTable (the document, its uuid, id or name) and how many times Restock rolls it. |
+
+**Roll table results** a shop understands: a result that is an Item is copied as a stock row; a text result names a catalog entry by key or
+name, with optional `Grade 2` or `Grade 1-3`, `x20` and `price 150` ("Sword (Iron) Grade 1-3 x2"); a result's
+`flags.flowstate.shop = { key, grade, gradeMin, gradeMax, quantity, price, infinite }` says the same and wins. Inner tables are rolled too.
+
+**Can be bought:** a catalog entry with `buyable: false` (world data, collection `items`) is never ordered or randomly stocked; an item's
+`flags.flowstate.buyable` (true or false) wins over its entry.
+
+```js
+const shop = await game.flowstate.shops.create({
+  name: "Round 1 Market", markup: 100, buys: true, sellRate: 50,
+  orders: { types: ["weapon", "armor", "gear"], rarities: ["common"], maxGrade: 3 },
+  repair: { types: ["weapon", "armor"], rarities: ["common", "uncommon"], rate: 25 },
+  table: "Compendium.my-module.tables.RollTable.abc123", tableRolls: 10,
+  stock: [{ key: "ammo.rapid", quantity: 20, infinite: true }]
+});
+await game.flowstate.shops.restock(shop, { replace: false });
+```
+
+## Objects (projectiles, dummies, doors)
+
+An NPC with `flags.flowstate.object: true` is an **object**: no Pain Threshold, never Unconscious or Prone, not a living target. It is still
+targeted, damaged and moved like a creature, and is destroyed (the `dead` status) at 0 HP. On an unlinked token set it on the token's actor
+(`delta.flags.flowstate.object`). With the world setting `flowstate.objectFixedDodge` on, every NPC with a fixed dodge
+(`flags.flowstate.fixedDodge = { on: true, value }`) is one without the flag.
+
+**Moving a token by script** (`token.update({ x, y })` from a module): the system reads it as a forced or free move, not a walk. It costs no
+AP, isn't cut short, isn't stopped by a hostile creature's space, and doesn't need to be the mover's turn (on a GM's client). It still
+triggers what a move triggers: Mark (Rapid T3), Palisade (Reach T1), Gash, Hex and Sea effects on the mover, and entering an area. Pass
+`{ flowstateThrow: true }` in the update's options to move something with none of those. Notes: Palisade only fires for a mover that is a
+combatant in the running combat, and on a hit it moves the token back just outside the wielder's reach; ranges are measured flat (a token's
+elevation doesn't put it out of reach); nothing falls on its own (falling starts only when the system says so).
+
 ## Statuses the content can use
 
 Set them with `actor.toggleStatusEffect(id, { active: true })`. The ids: `dead`, `unconscious`, `prone`, `falling`, `crouch`, `stealth`,
@@ -156,7 +214,8 @@ Set them with `actor.toggleStatusEffect(id, { active: true })`. The ids: `dead`,
 | Currencies | World setting `flowstate.currencies`: a list of `{ id: "c0", name, img, mergeInto, mergeAmount, start }`. Ids are positional (`c0`, `c1`...). `start` is what a character made in the New Character wizard starts with. Example, a one-currency world of Shards with a 100 starting purse: `game.settings.set("flowstate", "currencies", [{ id: "c0", name: "Shards", img: "icons/commodities/gems/gem-shattered-violet.webp", mergeInto: "", mergeAmount: 0, start: 100 }])`. Actors written by hand set `system.currency.c0` themselves. |
 | Starting equipment | `flowstate.startingStatPoints` (45, plus the Background's 15 free points), `startingItems` (4 picks), `startingGrade` (10), `startingMaxRarity` (`uncommon`), `startingMultiType`. For a Common Grade 3 start: `startingGrade` 3, `startingMaxRarity` `"common"`. |
 | Tense scene | `flowstate.tenseScene` (boolean): Energy is spent and regained outside combat as in combat. |
-| Shop prices | The Shop prices setting (GM menu): price per rarity and per Grade above 1. |
+| Shop prices | World setting `flowstate.shopPricing` (the Shop prices menu): `{ mode: "rarity" \| "market", rarity: { common, uncommon, rare, veryRare }, perGrade, currency, market: { base, perGrade, type: { light, heavy, mediumArmor, heavyArmor, titanicArmor }, rarity: {...}, affix, affixRarity: {...}, ammo, ammoLot } }`. For the Market formula: `game.settings.set("flowstate", "shopPricing", { ...game.settings.get("flowstate", "shopPricing"), mode: "market" })`. |
+| Objects | `flowstate.objectFixedDodge` (boolean): every fixed-dodge NPC is an object (see Objects). |
 | World data | World setting `flowstate.worldData`: the GM's changes to the system's tables (materials, Foci, potions...). It's easiest to leave alone, or to import it through the World data window. |
 | Actor flags | `flags.flowstate.alignment` (see Mental); `flags.flowstate.biomes` (Acclimated: biome names, Wusonian), `flags.flowstate.territory` (Territorial: a scene uuid), `flags.flowstate.gland2` (Elemental Diversity's second element). The system writes the rest itself; don't preset them. |
 | Environments | Scene flag `flags.flowstate.environment` = `{ type: "lush" \| "fertile" \| "extreme" \| "", biome: "desert", hazard: true, hazardName: "a sandstorm" }` (optional, GM-managed). Regions with `flags.flowstate.shelter: true` are Shelter. |

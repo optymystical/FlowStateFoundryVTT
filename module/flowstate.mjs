@@ -13,7 +13,7 @@ import { registerWorldData } from "./world-data.mjs";
 import { register as registerItems, registerItemSettings } from "./items.mjs";
 import { CatalogApp } from "./catalog-app.mjs";
 import { registerCodex } from "./codex-app.mjs";
-import { registerShops, registerShopSettings } from "./shop.mjs";
+import { registerShops, registerShopSettings, shopApi } from "./shop.mjs";
 import "./elemental.mjs";
 import "./afflictions.mjs";
 import "./arcana.mjs";
@@ -28,6 +28,7 @@ import * as pictures from "./pictures.mjs";
 import { vigilAttuned, vigilEnded } from "./mental.mjs";
 import * as gravity from "./gravity.mjs";
 import * as charges from "./charges.mjs";
+import { allActors } from "./ask.mjs";
 import { registerCheckHooks, prepareInitiative, initiativeRoll, breakTies, tieOrder } from "./checks.mjs";
 import * as generic from "./generic.mjs";
 import * as surprise from "./surprise.mjs";
@@ -37,7 +38,7 @@ import * as bestiary from "./bestiary.mjs";
 import * as environment from "./environment.mjs";
 import * as tutorial from "./tutorial.mjs";
 import { FlowStateActorSheet, FlowStateItemSheet, FlowStateWeaponSheet, FlowStateArmorSheet, FlowStateFociSheet, FlowStateShroudSheet, FlowStateIconSheet, FlowStateAffixSheet, FlowStatePileSheet } from "./sheets.mjs";
-import { notCreature, sworanHoldRefusal } from "./kinds.mjs";
+import { notCreature, sworanHoldRefusal, isObject, objectRule, noPainThreshold } from "./kinds.mjs";
 import { esc, DialogV2 } from "./html.mjs";
 
 const relayQueue = makeQueue();                 // GM relay: one request at a time per creature
@@ -158,21 +159,23 @@ class FlowStateActor extends Actor {
 
     // Ch8: 0 HP or below = dead; below Pain Threshold = unconscious. Bestiary: Deathless keeps an Infected creature from dying (it stays down,
     // budding), and Unwaking / Unrelenting keep a Wonderborn up through its next turn.
-    if (foundry.utils.hasProperty(changed, "system")) {
+    if (foundry.utils.hasProperty(changed, "system") || foundry.utils.hasProperty(changed, "flags.flowstate.object") || foundry.utils.hasProperty(changed, "flags.flowstate.fixedDodge")) {
+      const thing = isObject(this);          // an object: no Pain Threshold, never Unconscious or Prone
       const budding = sys.hp.value <= 0 ? bestiary.deathless(this) : null;
       const dead = sys.hp.value <= 0 && !budding;
       if (budding && !this.getFlag("flowstate", "budding")) {
         await this.setFlag("flowstate", "budding", budding.uuid);
         await actions.post(this, { title: `${esc(this.name)} — Deathless`, body: `<div class="fs-result">Infected near ${esc(budding.name)}, ${esc(this.name)} doesn't die: it stays down, budding, and rises as its thrall within a day unless its body is burned.</div>` });
       }
-      if (sys.hp.value < sys.hp.pain && sys.hp.value > 0) await bestiary.droppedBelow(this);
+      if (sys.hp.value < sys.hp.pain && sys.hp.value > 0 && !thing) await bestiary.droppedBelow(this);
       else if (sys.hp.value >= sys.hp.pain && this.getFlag("flowstate", "unwaking")) await this.unsetFlag("flowstate", "unwaking");
-      const unconscious = !dead && sys.hp.value < sys.hp.pain && !bestiary.holdingOn(this) && !this.flags?.flowstate?.summon;          // a Summon or Animation has no Pain Threshold (Magic doc)
+      const unconscious = !dead && sys.hp.value < sys.hp.pain && !bestiary.holdingOn(this) && !noPainThreshold(this);          // a Summon or Animation has no Pain Threshold (Magic doc); nor has an object
       if (dead && !this.statuses.has("dead")) { await this.setFlag("flowstate", "diedAt", Date.now()); await bestiary.died(this); }   // Resuscitate only reaches the recently dead; Carrion Feast, Quarry
       if (dead !== this.statuses.has("dead")) await this.toggleStatusEffect("dead", { active: dead, overlay: true });
       if (unconscious !== this.statuses.has("unconscious")) await this.toggleStatusEffect("unconscious", { active: unconscious });
       // Falling unconscious (or dying) knocks you prone. Waking up leaves you prone until you stand.
-      if ((dead || unconscious) && !this.statuses.has("prone")) await this.toggleStatusEffect("prone", { active: true });
+      if ((dead || unconscious) && !thing && !this.statuses.has("prone")) await this.toggleStatusEffect("prone", { active: true });
+      if (thing && this.statuses.has("prone")) await this.toggleStatusEffect("prone", { active: false });
     }
   }
 }
@@ -335,7 +338,7 @@ Hooks.once("init", () => {
   tutorial.register();
   surprise.registerSurpriseHooks();
   registerShopSettings();
-  game.flowstate = { rules, martial, actions, catalog: CatalogApp };
+  game.flowstate = { rules, martial, actions, catalog: CatalogApp, shops: shopApi };
   // Partials the sheets share (the catalog line on every item sheet).
   (foundry.applications.handlebars?.loadTemplates ?? globalThis.loadTemplates)?.({ fsItemCatalog: "systems/flowstate/templates/item-catalog.hbs", fsSkillNavRow: "systems/flowstate/templates/skill-nav-row.hbs" });
 
@@ -490,6 +493,14 @@ Hooks.once("init", () => {
     hint: "Let the New Character wizard make starting weapons with more than one weapon type (usable as such with Weapon Master, Martial Theory Tier 5).",
     scope: "world", config: true, type: Boolean, default: false
   });
+    // Objects: with this on, every NPC with a fixed dodge is an object (kinds.isObject); an NPC's own Object tick works either way.
+    game.settings.register("flowstate", "objectFixedDodge", {
+      name: "Fixed-dodge NPCs are objects",
+      hint: "On: any NPC with a fixed dodge (a set number instead of a dodge roll) is treated as an object: no Pain Threshold, never Unconscious or Prone, not a living target. Off: only NPCs with Object ticked on their sheet.",
+      scope: "world", config: true, type: Boolean, default: false,
+      onChange: v => { objectRule.fixedDodge = !!v; settleObjects(); }
+    });
+    objectRule.fixedDodge = !!game.settings.get("flowstate", "objectFixedDodge");
     // Pain Threshold divisor (hidden; the rule is 2 = half of max HP). For testing other values in the combat sim.
     game.settings.register("flowstate", "painDivisor", { scope: "world", config: false, type: Number, default: 2,
       onChange: () => { for (const a of game.actors) a.reset?.(); } });
@@ -777,6 +788,28 @@ Hooks.on("renderTokenHUD", (hud, html) => {
   const root = html instanceof HTMLElement ? html : html?.[0];
   for (const id of actions.GM_ONLY_STATUSES) root?.querySelectorAll?.(`[data-status-id="${id}"]`).forEach(el => el.remove());
 });
+
+/* -------------------------------------------- */
+/*  Objects: never Unconscious or Prone         */
+/* -------------------------------------------- */
+
+/** Whatever tries to make an object (kinds.isObject) Unconscious or Prone (an ability, the token HUD) is turned down. */
+Hooks.on("preCreateActiveEffect", effect => {
+  const a = effect.parent;
+  if (!(a instanceof Actor) || !isObject(a)) return;
+  if (effect.statuses?.has("unconscious") || effect.statuses?.has("prone")) return false;
+});
+/** The world option changed: wake and stand up what is now an object, and put down again what no longer is one and is below its Pain Threshold (the GM's client). */
+async function settleObjects() {
+  if (game.user !== game.users.activeGM) return;
+  for (const a of allActors()) {
+    if (notCreature(a) || a.type !== "npc" || !a.flags?.flowstate?.fixedDodge?.on) continue;
+    const hp = a.system.hp?.value ?? 0, out = hp > 0 && hp < (a.system.hp?.pain ?? 0) && !noPainThreshold(a);
+    if (out !== a.statuses.has("unconscious")) await a.toggleStatusEffect("unconscious", { active: out });
+    if (isObject(a) && a.statuses.has("prone")) await a.toggleStatusEffect("prone", { active: false });
+    a.sheet?.rendered && a.sheet.render();
+  }
+}
 
 /* -------------------------------------------- */
 /*  Movement: only on your own turn in combat   */

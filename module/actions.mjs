@@ -12,7 +12,7 @@ import { isDeclined } from "./reactions.mjs";
 import * as auto from "./automation-rules.mjs";
 import { borderDistance, gridFor, tokenPos, tokenCentre } from "./distance.mjs";
 import { pickSpot, candidateSpots } from "./placement.mjs";
-import { notCreature, isLiving, fusedFociOf, actorKey } from "./kinds.mjs";
+import { notCreature, isLiving, fusedFociOf, actorKey, isObject, noPainThreshold } from "./kinds.mjs";
 import { esc, DialogV2, dialogHead } from "./html.mjs";
 import { takeEdge } from "./edge.mjs";
 import { envFor, lushAt } from "./environment-rules.mjs";
@@ -1631,7 +1631,7 @@ export const GM_ACTIONS = {
     await applySpellEffect(actor, effect);
     // Painless, Adamant and the like move the Pain Threshold: the asking client can't see that yet, so being awake is settled here.
     if (effect?.painDown || effect?.painUp) {
-      const hp = actor.system.hp?.value ?? 0, out = hp > 0 && hp < (actor.system.hp?.pain ?? 0) && !actor.flags?.flowstate?.summon;
+      const hp = actor.system.hp?.value ?? 0, out = hp > 0 && hp < (actor.system.hp?.pain ?? 0) && !noPainThreshold(actor);
       if (out !== !!actor.statuses?.has?.("unconscious")) await setStatus(actor, "unconscious", out);
     }
   },
@@ -3858,6 +3858,7 @@ export async function riposte(message, { perfect = false, itemUuid = null } = {}
 export async function setStatus(actor, status, active) {
   if (!actor) return;
   if (active && mentalHook?.blocked?.(actor, status)) return;
+  if (active && (status === "prone" || status === "unconscious") && isObject(actor)) return;          // an object is never Prone or Unconscious
   if (!actor.isOwner) return requestGM("setStatus", { target: actor.uuid, status, active });
   // Immovable (Dwarf T4): 1 RP to ignore being knocked Prone.
   if (status === "prone" && active && !actor.statuses.has("prone") && ancestryHook && await ancestryHook.immovable(actor, "You're about to be knocked Prone")) return;

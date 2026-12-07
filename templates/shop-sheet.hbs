@@ -24,14 +24,14 @@
     {{#each stock}}
     <tr data-item-id="{{id}}">
       <td><img src="{{img}}" alt="" width="28" height="28"></td>
-      <td>{{name}}{{#if codex}} <a class="fs-codex-link fs-codex-icon" data-codex="{{codex}}" data-tooltip="Open in the Codex"><i class="fa-solid fa-book-open"></i></a>{{/if}}</td>
+      <td>{{name}}{{#if codex}} <a class="fs-codex-link fs-codex-icon" data-codex="{{codex}}" data-tooltip="Open in the Codex"><i class="fa-solid fa-book-open"></i></a>{{/if}}{{#unless forSale}} <span class="fs-tag" data-tooltip="On show only: it can't be bought">Not for sale</span>{{/unless}}</td>
       <td>{{grade}}</td><td>{{rarity}}</td>
       <td>{{#if ../gm}}{{#if infinite}}∞{{else}}<input type="number" data-stock-field="count" value="{{count}}" min="0" step="1" class="fs-num">{{/if}}
         <a data-action="toggleInfinite" data-tooltip="{{#if infinite}}Limited stock{{else}}Never runs out{{/if}}"><i class="fa-solid fa-infinity {{#unless infinite}}fs-dimmed{{/unless}}"></i></a>{{else}}{{stock}}{{/if}}</td>
-      <td class="{{#unless affordable}}fs-warn{{/unless}}">{{price}}{{#if ../gm}}<br><input type="number" data-stock-field="price" value="{{ownPrice}}" min="0" step="1" placeholder="own price" class="fs-num" data-tooltip="This row's own price (blank: the usual price at the shop's markup)">{{/if}}</td>
+      <td class="{{#unless affordable}}fs-warn{{/unless}}">{{price}}{{#if lot}} <span class="fs-sub">for {{lot}}</span>{{/if}}{{#if ../gm}}<br><input type="number" data-stock-field="price" value="{{ownPrice}}" min="0" step="1" placeholder="own price" class="fs-num" data-tooltip="This row's own price (blank: the usual price at the shop's markup)">{{/if}}</td>
       <td class="fs-row-actions">
-        {{#if canBuy}}{{#if gear}}<input type="number" data-qty value="1" min="1" step="1" class="fs-num">{{/if}}<button type="button" data-action="buy" data-tooltip="Buy"><i class="fa-solid fa-cart-shopping"></i></button>{{/if}}
-        {{#if ../gm}}<button type="button" data-action="editStock" data-tooltip="Edit"><i class="fa-solid fa-pen"></i></button><button type="button" data-action="removeStock" data-tooltip="Remove from stock"><i class="fa-solid fa-trash"></i></button>{{/if}}
+        {{#if canBuy}}{{#if gear}}<input type="number" data-qty value="{{qty}}" min="{{qty}}" step="{{qty}}" class="fs-num" data-tooltip="How many{{#if lot}} (sold {{lot}} at a time){{/if}}">{{/if}}<button type="button" data-action="buy" data-tooltip="Buy"><i class="fa-solid fa-cart-shopping"></i></button>{{/if}}
+        {{#if ../gm}}<button type="button" data-action="toggleBuyable" data-tooltip="{{#if forSale}}For sale. Click to put it on show only (can't be bought){{else}}On show only. Click to put it up for sale{{/if}}"><i class="fa-solid {{#if forSale}}fa-tag{{else}}fa-ban{{/if}}"></i></button><button type="button" data-action="editStock" data-tooltip="Edit"><i class="fa-solid fa-pen"></i></button><button type="button" data-action="removeStock" data-tooltip="Remove from stock"><i class="fa-solid fa-trash"></i></button>{{/if}}
       </td>
     </tr>
     {{else}}
@@ -39,6 +39,12 @@
     {{/each}}
     </tbody>
   </table>
+  {{#if ordersOn}}
+  <div class="fs-shop-order">
+    <button type="button" data-action="order" {{#unless buyer}}disabled{{/unless}}><i class="fa-solid fa-clipboard-list"></i> Order from the catalog</button>
+    <span class="fs-sub">{{shop.name}} can order: {{orderText}}.</span>
+  </div>
+  {{/if}}
 
   {{#if sys.buys}}{{#if buyer}}
   <h3>Sell to {{shop.name}}</h3>
@@ -80,6 +86,26 @@
   </table>
   {{/if}}{{/if}}
 
+  {{#if repairOn}}{{#if buyer}}
+  <h3>Repairs at {{shop.name}} <span class="fs-sub">{{rp.rate}}% of the price × the Durability lost</span></h3>
+  <table class="fs-table fs-shop-repair">
+    <thead><tr><th></th><th>{{buyer.name}}'s damaged items</th><th>Durability</th><th>Cost</th><th></th></tr></thead>
+    <tbody>
+    {{#each repair}}
+    <tr data-item-id="{{id}}" class="{{#if why}}fs-dim{{/if}}">
+      <td><img src="{{img}}" alt="" width="28" height="28"></td>
+      <td>{{name}}{{#if why}}<div class="fs-sub">Can't: {{why}}</div>{{/if}}</td>
+      <td>{{durability}}</td>
+      <td class="{{#unless affordable}}fs-warn{{/unless}}">{{cost}}</td>
+      <td class="fs-row-actions">{{#unless why}}<button type="button" data-action="repair" data-tooltip="Repair (all of its lost Durability)"><i class="fa-solid fa-screwdriver-wrench"></i></button>{{/unless}}</td>
+    </tr>
+    {{else}}
+    <tr><td colspan="5" class="hint">Nothing {{buyer.name}} carries needs a repair this shop does.</td></tr>
+    {{/each}}
+    </tbody>
+  </table>
+  {{/if}}{{/if}}
+
   {{#if gm}}
   <details class="fs-collapse fs-shop-gm" open>
     <summary class="fs-block-title"><i class="fa-solid fa-chevron-down fs-caret"></i> GM: running the shop</summary>
@@ -88,7 +114,7 @@
       <label>Markup <input type="number" name="system.markup" value="{{sys.markup}}" min="0" step="5" class="fs-num">%</label>
       <label><input type="checkbox" name="system.buys" {{checked sys.buys}}> Buys items</label>
       <label>at <input type="number" name="system.sellRate" value="{{sys.sellRate}}" min="0" step="5" class="fs-num">% of their price</label>
-      <button type="button" data-action="pricing"><i class="fa-solid fa-scale-balanced"></i> World prices</button>
+      <button type="button" data-action="pricing" data-tooltip="How the world prices items: by rarity, or by the Market formula"><i class="fa-solid fa-scale-balanced"></i> World prices{{#if market}} (Market formula){{/if}}</button>
     </div>
     <h4>Regrading</h4>
     <div class="fs-shop-random">
@@ -99,6 +125,38 @@
         <label>Up to Grade <input type="number" name="system.regrade.maxGrade" value="{{rg.maxGrade}}" min="1" step="1" class="fs-num"></label>
       </div>
       <p class="hint">Players can regrade the items they own of the ticked kinds and rarities. With none ticked, this shop doesn't regrade.</p>
+    </div>
+    <h4>Repairs</h4>
+    <div class="fs-shop-random">
+      <div><strong>Kinds</strong> {{#each repairKinds}}<label><input type="checkbox" data-rule-list="repair.types" value="{{key}}" {{checked on}}> {{label}}</label>{{/each}}</div>
+      <div><strong>Rarities</strong> {{#each repairRarities}}<label><input type="checkbox" data-rule-list="repair.rarities" value="{{key}}" {{checked on}}> {{label}}</label>{{/each}}</div>
+      <div><label>A full repair costs <input type="number" name="system.repair.rate" value="{{rp.rate}}" min="0" step="5" class="fs-num">% of the item's price</label></div>
+      <p class="hint">Players can have their damaged items of the ticked kinds and rarities repaired, paying that share of the price for the fraction of Durability lost. With none ticked, this shop doesn't repair.</p>
+    </div>
+    <h4>Orders</h4>
+    <div class="fs-shop-random">
+      <div><strong>Kinds</strong> {{#each orderKinds}}<label><input type="checkbox" data-rule-list="orders.types" value="{{key}}" {{checked on}}> {{label}}</label>{{/each}}</div>
+      <div><strong>Rarities</strong> {{#each orderRarities}}<label><input type="checkbox" data-rule-list="orders.rarities" value="{{key}}" {{checked on}}> {{label}}</label>{{/each}}</div>
+      <div><label>Up to Grade <input type="number" name="system.orders.maxGrade" value="{{od.maxGrade}}" min="1" step="1" class="fs-num"></label></div>
+      <p class="hint">Players can buy any catalog item of the ticked kinds and rarities without it being in stock, at this shop's prices (not hidden entries, nor ones marked as not buyable). With none ticked, this shop takes no orders.</p>
+    </div>
+    <h4>Stock from a roll table</h4>
+    <div class="fs-shop-random">
+      <div>
+        {{#if table}}
+        <span>{{#if table.missing}}<span class="fs-warn">The linked table is gone.</span>{{else}}<a data-action="openTable" data-tooltip="Open the table"><i class="fa-solid fa-table-list"></i> <strong>{{table.name}}</strong></a>{{/if}}
+          <a data-action="clearTable" data-tooltip="Unlink the table"><i class="fa-solid fa-xmark"></i></a></span>
+        <label>Rolls <input type="number" name="system.tableRolls" value="{{sys.tableRolls}}" min="1" step="1" class="fs-num"></label>
+        {{else}}
+        <span class="hint">Drag a roll table onto this sheet to link it. Its results can be Items, or text naming a catalog item: “Sword (Iron) Grade 1-3 x2”.</span>
+        {{/if}}
+      </div>
+      {{#if table}}{{#unless table.missing}}
+      <div class="fs-shop-random-buttons">
+        <button type="button" data-action="restockTable"><i class="fa-solid fa-dice-d20"></i> Restock from the table (replace)</button>
+        <button type="button" data-action="addTable"><i class="fa-solid fa-plus"></i> Add from the table</button>
+      </div>
+      {{/unless}}{{/if}}
     </div>
     <h4>Random stock</h4>
     <div class="fs-shop-random">

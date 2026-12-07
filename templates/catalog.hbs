@@ -13,6 +13,13 @@
     <label><input type="checkbox" name="named" {{checked filters.named}}> Named only</label>
     {{#if gm}}<label><input type="checkbox" name="hidden" {{checked filters.hidden}}> Show hidden</label>{{/if}}
   </div>
+  {{#if order}}
+  <div class="fs-cat-give fs-cat-order">
+    <span><i class="fa-solid fa-cart-shopping"></i> Ordering from <strong>{{order.shop}}</strong> for <strong>{{order.buyer}}</strong> · <i class="fa-solid fa-coins"></i> {{order.funds}}</span>
+    <label data-tooltip="This shop orders up to Grade {{order.maxGrade}}">Grade <input type="number" name="grade" value="{{grade}}" min="1" max="{{order.maxGrade}}" step="1"></label>
+    <a data-action="clearTarget" data-tooltip="Stop ordering (back to the Forge)"><i class="fa-solid fa-xmark"></i></a>
+  </div>
+  {{else}}
   <div class="fs-cat-give">
     <label>Grade <input type="number" name="grade" value="{{grade}}" min="1" step="1"></label>
     {{#if target}}
@@ -22,17 +29,19 @@
     {{/if}}
     {{#if gm}}<button type="button" data-action="newEntry"><i class="fa-solid fa-plus"></i> New named entry</button>{{/if}}
   </div>
+  {{/if}}
   <div class="fs-cat-list">
     <table class="fs-table">
       <thead><tr><th></th><th>Item</th><th>Rarity</th><th data-tooltip="Weight (lb)">lb</th><th data-tooltip="Volume (ft³)">ft³</th><th>Price</th><th></th></tr></thead>
       <tbody>
       {{#each rows}}
-      <tr data-entry-key="{{key}}" draggable="true" class="{{#if hidden}}fs-dim{{/if}}">
+      <tr data-entry-key="{{key}}" draggable="{{#if ../order}}false{{else}}true{{/if}}" class="{{#if hidden}}fs-dim{{/if}}">
         <td><img src="{{img}}" alt="" width="32" height="32"></td>
-        <td><strong>{{name}}</strong>{{#if named}} <span class="fs-tag" data-tooltip="A named entry (this world's own)">Named</span>{{/if}}{{#if hidden}} <span class="fs-tag">Hidden</span>{{/if}}
+        <td><strong>{{name}}</strong>{{#if named}} <span class="fs-tag" data-tooltip="A named entry (this world's own)">Named</span>{{/if}}{{#if hidden}} <span class="fs-tag">Hidden</span>{{/if}}{{#if notSold}} <span class="fs-tag" data-tooltip="Can't be bought: shops don't order or randomly stock it">Not sold</span>{{/if}}
           <div class="fs-sub">{{summary}}</div>{{#if description}}<div class="fs-sub fs-cat-desc">{{description}}</div>{{/if}}</td>
         <td>{{rarity}}</td><td>{{pounds}}</td><td>{{volume}}</td><td>{{price}}</td>
         <td class="fs-row-actions">
+          {{#if ../order}}{{#if stacks}}<input type="number" data-qty value="{{#if lot}}{{lot}}{{else}}1{{/if}}" min="{{#if lot}}{{lot}}{{else}}1{{/if}}" step="{{#if lot}}{{lot}}{{else}}1{{/if}}" class="fs-num" data-tooltip="How many">{{/if}}<button type="button" data-action="order" data-tooltip="Order from {{../order.shop}}"><i class="fa-solid fa-cart-shopping"></i></button>{{/if}}
           {{#if ../giveable}}<button type="button" data-action="give" data-tooltip="Give to {{../target.name}}"><i class="fa-solid fa-hand-holding"></i></button>{{/if}}
           {{#if ../gm}}
           <button type="button" data-action="editEntry" data-tooltip="Edit"><i class="fa-solid fa-pen"></i></button>

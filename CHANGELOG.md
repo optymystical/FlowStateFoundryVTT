@@ -2,6 +2,21 @@
 
 Newest first. Short notes; the rules as implemented are in `dev/AUTOMATION.md`.
 
+**0.107.0:** Objects, and shop work.
+- **Objects:** an NPC can be ticked **Object** (a projectile, a dummy, a door): no Pain Threshold, never Unconscious or Prone, not a living target. A new world setting, *Fixed-dodge NPCs are objects* (off by default), makes every NPC with a fixed dodge one.
+- **Shops:** a second way to price, the **Market formula** ((40 + 40 × Grade) × item type × material work × rarity; Affixes 40 × 5/10/20/40; ammunition 1 a round, sold in 20s). **Repairs** (a quarter of the price × the Durability lost). **Orders** from the catalog without stocking. A **Can be bought** flag on catalog entries and items. **Restock from a linked roll table**. `game.flowstate.shops` for modules (create, configure, stock, restock, price).
+- **New or changed UI** (for the designer):
+  - *NPC sheet, Main tab:* an **Object** tick beside Fixed dodge (GM). For an object the HP block reads "No Pain Threshold (object)" and "Destroyed" at 0 HP.
+  - *System settings:* a new tick, **Fixed-dodge NPCs are objects**.
+  - *Shop prices dialog:* wider (520 px). New **Prices are worked out** select (By rarity / By the Market formula) at the top, with the currency select under it; then two headed blocks, **By rarity** (the old fields) and **The Market formula** (18 number fields: base, per Grade, five item types, four rarities, the Affix base and its four rarities, ammunition a round, lot size).
+  - *Shop sheet, For sale table:* a **Not for sale** tag on rows that are only on show; ammunition prices read "20 Shards for 20" and the quantity box steps by the lot; the GM gets a new tag / ban button on each row (for sale or on show only).
+  - *Shop sheet, under the For sale table:* an **Order from the catalog** button with a line saying what the shop can order (only when it takes orders).
+  - *Shop sheet, new section:* **Repairs at (shop)**: a table of the buyer's damaged items (picture, name, Durability, cost, a Repair button), only when the shop repairs.
+  - *Shop sheet, GM block:* the World prices button says "(Market formula)" when that is on; three new blocks: **Repairs** (kinds, rarities, rate %), **Orders** (kinds, rarities, up to Grade) and **Stock from a roll table** (a drop hint; once linked, the table's name as a link, an unlink ×, a Rolls field and two buttons).
+  - *Forge window:* opened from a shop's Order button it becomes an order list: a banner (shop, buyer, purse, Grade up to the shop's limit, a close ×), only the tabs and entries the shop can order, the shop's price in the Price column, and a cart button (with a quantity box for Misc items) on each row; the GM tools and dragging are off. Everywhere, entries that can't be bought get a **Not sold** tag; the entry editor has a new **Can be bought** tick.
+  - *Item sheet, catalog block:* a **Can be bought** tick (GM).
+  - *Chat:* whispered receipts for repairs and orders, and a line when something is on show only.
+
 **0.106.6:** Flying can be set from the sheet: a Take off / Land button beside the speed and a free Action List row, for anything with wings or Lift (a Strigid or Noctua was stuck at its halved ground speed without the token's status menu). Max move in the Body block shows a winged creature's flying and ground speeds. A Ritual in the Active Effects list says who it is affecting.
 
 **0.106.5:** Haste shows as speed: a creature moving twice or three times as fast shows that many feet for 1 AP, past its Size's maximum, instead of its usual speed with a "2× distance" note (Slow is still extra AP per move). Bulwark and Lattice keep their Durability whatever their Size.

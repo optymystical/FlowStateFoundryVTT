@@ -152,6 +152,16 @@ export function limitFactor(damageType, focus = null, magic = false) {
 /* -------------------------------------------- */
 
 const wm = (label, rarity, weights, effect, mods = {}) => ({ label, rarity, weights, effect, mods });
+/**
+ * How much work a material takes to make and repair, as a multiplier (Equipment doc: "half as much", "twice as much", "four times as much
+ * work/resources"): the material's own `work` if a world sets one, else what its text says, else 1. Shops price by it (the Market formula).
+ */
+export function materialWork(material) {
+  const own = Number(material?.work);
+  if (Number.isFinite(own) && own > 0) return own;
+  const text = String(material?.effect ?? "");
+  return /half as much work/i.test(text) ? 0.5 : /four times as much work/i.test(text) ? 4 : /twice as much work/i.test(text) ? 2 : 1;
+}
 const L = (dur, limit) => ({ light: { dur, limit } });
 const H = (dur, limit) => ({ heavy: { dur, limit } });
 const LH = (ld, ll, hd, hl) => ({ light: { dur: ld, limit: ll }, heavy: { dur: hd, limit: hl } });

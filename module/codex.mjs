@@ -9,7 +9,11 @@
  *   { kind: "fields", rows: [[label, value, linkId?]] }
  *   { kind: "links", label, items: [{ id, label, note }] }
  *   { kind: "entries", label, items: [{ id, name, text, sub }] }   a tier's entries
- *   { kind: "table", head: [...], rows: [[...]] }
+ *   { kind: "table", head: [...], rows: [[...]] }      a cell may be { id, label }: a link
+ *   { kind: "steps", items: [{ title, md, links }] }    numbered steps (the Quick Reference, making a character)
+ *   { kind: "toc", label, groups: [{ label, items }] }  a chapter's pages
+ * The pages are laid out as a book (codex-book.mjs): Quick Reference, Parts and chapters, Appendices. A block with `toc: true` is replaced by the
+ * chapter's own list of pages when its page opens a chapter.
  * Sections are registered with `registerSection` (the A.B.C.s and anything new add their own).
  */
 import { dataVersion } from "./store.mjs";
@@ -27,6 +31,7 @@ import { COMBO_PAIRS, COMBO_GENERIC, COMBO_BONUS, COMBO_ILLUSION } from "./combo
 import { ITEM_CATALOG, ITEM_TYPES, isGenerated, entrySummary } from "./catalog.mjs";
 import { parseEnergyCost, stripEnergyCost } from "./energy.mjs";
 import { BOLD } from "./mental-bold.mjs";
+import { buildBook } from "./codex-book.mjs";
 
 export const slug = s => String(s ?? "").replace(/^#\s*/, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
 
@@ -60,6 +65,8 @@ export const RULE_ENTRIES = {
   senses: ["generic-perception", "Senses"], spot: ["generic-perception", "Spot"], initiative: ["generic-initiative", "Initiative"], surprise: ["generic-initiative", "Surprise"]
 };
 const ruleId = key => (RULE[key] ? codexId.doc("rules", ...RULE[key]) : RULE_ENTRIES[key] ? codexId.entry(...RULE_ENTRIES[key]) : null);
+/** A Rules doc chapter's title as the doc has it ("Ch6 - Stats"), for a link's label. */
+const docTitle = chId => RULE_DOCS.find(d => d.id === "rules")?.chapters.find(c => c.id === chId)?.title ?? "Rules";
 
 /** Statuses (token conditions): what each one is, as a rule or the tree ability that gives it. */
 export const STATUS_SOURCES = {
@@ -75,6 +82,8 @@ export const STATUS_SOURCES = {
 /** The stacking conditions on a character (not token statuses). */
 const CONDITIONS = { ignite: { name: "Ignite", rule: "ignite" }, stain: { name: "Stain", rule: "stain" }, slow: { name: "Slow", rule: "slow" }, haste: { name: "Haste", rule: "haste" } };
 
+/** The book's first page: its table of contents. */
+export const HOME = "book:contents";
 const SECTIONS = [];
 let cache = null;
 let statusList = [];
@@ -137,7 +146,7 @@ registerSection({ id: "rules", label: "Rules", icon: "fa-solid fa-book", order: 
       const group = doc.id === "rules" ? ch.title : `Equipment: ${ch.title}`;
       const chId = codexId.doc(doc.id, ch.id);
       pages.push({ id: chId, title: ch.title, section: "rules", group, chapter: true, blocks: [md(ch.intro),
-        ch.sections.length ? linksBlock("Sections", ch.sections.map(s => ({ id: codexId.doc(doc.id, ch.id, s.id), label: s.title }))) : null,
+        ch.sections.length ? { ...linksBlock("Sections", ch.sections.map(s => ({ id: codexId.doc(doc.id, ch.id, s.id), label: s.title }))), toc: true } : null,
         // Ch2 (Ancestry) and Ch5 (Background and Culture) point at the Ancestries section, where each Ancestry, Background and Culture has its page.
         ["ch2-ancestry", "ch5-background-and-culture"].includes(ch.id) ? linksBlock("In the Codex", [{ id: "abc:rules", label: "Ancestry, Background and Culture: every one of them" }]) : null].filter(Boolean) });
       for (const s of ch.sections) pages.push({ id: codexId.doc(doc.id, ch.id, s.id), title: s.title, section: "rules", group, parent: chId, subtitle: ch.title, blocks: [md(s.md)].filter(Boolean) });
@@ -156,7 +165,7 @@ registerSection({ id: "basics", label: "Basics", icon: "fa-solid fa-dice-d20", o
     ];
     pages.push({ id: codexId.stat(k), title: s.label, section: "basics", group: "Stats", subtitle: `${s.group} · ${s.abbr}`,
       blocks: [fieldsBlock([["Abbreviation", s.abbr], ["Group", s.group]]), scaling.length ? linksBlock("Scales", scaling) : null,
-        linksBlock("Rules", [{ id: ruleId("stats"), label: "Ch3: Stats" }, { id: ruleId("statMinimums"), label: "Stat Minimums" }])].filter(Boolean) });
+        linksBlock("Rules", [{ id: ruleId("stats"), label: docTitle("ch6-stats") }, { id: ruleId("statMinimums"), label: "Stat Minimums" }])].filter(Boolean) });
   }
   for (const [n, z] of Object.entries(SIZES)) pages.push({ id: codexId.size(n), title: `Size ${n}`, section: "basics", group: "Sizes",
     blocks: [fieldsBlock([["Space", z.space], ["Height", z.height ? `${z.height} ft` : ""], ["Max move", `${z.maxMove} ft per AP`], ["Melee range", `${z.melee} ft`], ["Rations a day", z.rations],
@@ -177,8 +186,8 @@ registerSection({ id: "trees", label: "Skill trees", icon: "fa-solid fa-sitemap"
   for (const a of ARCHETYPES) {
     const trees = TREES.filter(t => t.archetype === a.id);
     pages.push({ id: codexId.archetype(a.id), title: a.id === "generic" ? "Generic Groups" : a.label, section: "trees", group: a.label, archetypePage: true,
-      blocks: [a.placeholder ? md(a.placeholder) : null, linksBlock("Skill trees", trees.map(t => ({ id: codexId.tree(t.id), label: t.name, note: needs(t) }))),
-        linksBlock("Rules", [{ id: ruleId("archetypes"), label: "Ch2: Archetypes" }])].filter(Boolean) });
+      blocks: [a.placeholder ? md(a.placeholder) : null, { ...linksBlock("Skill trees", trees.map(t => ({ id: codexId.tree(t.id), label: t.name, note: needs(t) }))), toc: a.id !== "ancestry" },
+        linksBlock("Rules", [{ id: ruleId("archetypes"), label: docTitle("ch3-archetypes") }])].filter(Boolean) });
     for (const t of trees) {
       const tierBlocks = t.tiers.map(tier => ({ kind: "entries", label: `Tier ${tier.tier}${tier.free ? " (free)" : ""}`, summary: tier.summary ?? "",
         items: tier.entries.map(e => ({ id: codexId.entry(t.id, e.name), name: e.name ?? "", text: e.text ?? "", sub: e.sub ?? [], cost: costOf(e.text), bold: t.archetype === "mental" })) }));
@@ -201,12 +210,12 @@ registerSection({ id: "abcs", label: "Ancestries", icon: "fa-solid fa-people-gro
   const rules = ABC_RULES?.tiers?.[0]?.entries ?? [];
   pages.push({ id: "abc:rules", title: "Ancestry, Background and Culture", section: "abcs", group: "Rules", badge: "Rules",
     blocks: [{ kind: "entries", label: "Tier 0 (free)", items: rules.map(e => ({ id: codexId.entry("ancestry-abc-rules", e.name), name: e.name, text: e.text, sub: e.sub ?? [] })) },
-      linksBlock("Ancestries", Object.values(ANCESTRIES).filter(x => !x.hidden && !x.bestiary).map(x => ({ id: `abc:ancestry:${x.id}`, label: x.name })))] });
+      { ...linksBlock("Ancestries", Object.values(ANCESTRIES).filter(x => !x.hidden && !x.bestiary).map(x => ({ id: `abc:ancestry:${x.id}`, label: x.name }))), toc: true }] });
   // Flow State - Bestiary: the world's creatures (Omens and Heralds of a Wonder...), for the GM's NPCs.
   const brules = BESTIARY_RULES?.tiers?.[0]?.entries ?? [];
   if (brules.length) pages.push({ id: "abc:bestiary", title: "Bestiary", section: "abcs", group: "Bestiary", badge: "Rules",
     blocks: [{ kind: "entries", label: "Tier 0 (free)", items: brules.map(e => ({ id: codexId.entry("ancestry-bestiary-rules", e.name), name: e.name, text: e.text, sub: e.sub ?? [] })) },
-      linksBlock("Creatures", Object.values(ANCESTRIES).filter(x => !x.hidden && x.bestiary).map(x => ({ id: `abc:ancestry:${x.id}`, label: `${x.name}${x.coreName ? ` (${x.coreName})` : ""}` })))] });
+      { ...linksBlock("Creatures", Object.values(ANCESTRIES).filter(x => !x.hidden && x.bestiary).map(x => ({ id: `abc:ancestry:${x.id}`, label: `${x.name}${x.coreName ? ` (${x.coreName})` : ""}` }))), toc: true }] });
   for (const a of Object.values(ANCESTRIES)) {
     const wonder = a.bestiary ? TREES.find(t => t.archetype === "mental" && t.name.replace(/\s*\((dream|nightmare)\)$/i, "") === (a.wonderName ?? a.name)) : null;
     pages.push({ id: `abc:ancestry:${a.id}`, title: a.bestiary && a.coreName ? `${a.name} (${a.coreName})` : a.name, section: "abcs", group: a.bestiary ? "Bestiary" : "Ancestries",
@@ -391,7 +400,8 @@ registerSection({ id: "statuses", label: "Statuses", icon: "fa-solid fa-person-f
 export function setStatuses(list) { statusList = (list ?? []).map(s => ({ id: s.id, name: s.name ?? s.label ?? s.id, img: s.img ?? s.icon })); cache = null; }
 
 /**
- * Build (or reuse) the index: every page by id, a name lookup, and the navigation tree. It's rebuilt when the world data changes.
+ * Build (or reuse) the index: every page by id, a name lookup, the book (its Parts, chapters and reading order) and the navigation tree made from
+ * it: nav = [{ id, label, icon, page, flat, groups: [{ key, label, page, ids, items: [{ id } | { head }] }] }]. It's rebuilt when the world data changes.
  */
 export function codexIndex() {
   if (cache && cache.version === dataVersion) return cache;
@@ -404,32 +414,28 @@ export function codexIndex() {
     for (const p of sec.build(ctx) ?? []) add(p);
   }
   for (const sec of later) for (const p of sec.build(ctx) ?? []) add(p);
-  function add(p) {
+  function add(p, { named = true } = {}) {
     if (!p?.id || pages.has(p.id)) return;
     p.badge ??= p.id.startsWith("doc:") ? (p.chapter ? "Chapter" : "Rule") : p.id.startsWith("item:") ? "Item" : BADGES[p.group] ?? null;
     pages.set(p.id, p);
+    if (!named) return;                                                    // the book's own pages are found by search, not by name
     const n = String(p.title ?? "").toLowerCase();
     // Names point at the most useful page: a skill tree entry over an item of the same name, a tree over a rules section.
     for (const key of [n, n.replace(/\s*\([^)]*\)\s*$/, "")]) {               // "Whirlwind (Light)" is also "Whirlwind"
       if (key && (!names.has(key) || rank(p) < rank(pages.get(names.get(key))))) names.set(key, p.id);
     }
   }
-  const nav = sections.map(sec => {
-    const groups = new Map();
-    for (const p of pages.values()) {
-      if (p.section !== sec.id || !p.group || p.listed === false) continue;
-      if (!groups.has(p.group)) groups.set(p.group, []);
-      groups.get(p.group).push(p.id);
-    }
-    return { id: sec.id, label: sec.label, icon: sec.icon, groups: [...groups].map(([label, ids]) => ({ label, ids })) };
-  }).filter(s => s.groups.length);
-  cache = { version: dataVersion, pages, names, nav };
+  const book = buildBook({ pages, add: p => add(p, { named: false }), sections });
+  const nav = book.parts.map(part => ({ id: part.id, label: part.label, icon: part.icon, page: part.page, flat: !!part.flat,
+    groups: part.chapters.map(ch => ({ key: `${part.id}/${ch.key}`, label: ch.label, page: ch.page, ids: ch.items.filter(i => i.id).map(i => i.id), items: ch.items })) }))
+    .filter(s => s.groups.length);
+  cache = { version: dataVersion, pages, names, nav, book };
   return cache;
 }
 const BADGES = { "Weapon types": "Weapon type", "Weapon tags": "Tag", "Weapon materials": "Weapon material", Armor: "Armor", "Armor materials": "Armor material",
   Foci: "Foci", Shrouds: "Shroud", Affixes: "Affix", "Icon Forms": "Icon Form", "Object densities": "Density", Stats: "Stat", Sizes: "Size", "Damage types": "Damage type",
   Conditions: "Condition", Statuses: "Status", "Combo spells": "Combo", Wonders: "Wonders" };
-const RANK = { trees: 0, equipment: 1, basics: 2, magic: 3, mental: 4, statuses: 5, rules: 6 };
+const RANK = { trees: 0, equipment: 1, basics: 2, magic: 3, mental: 4, statuses: 5, rules: 6, book: 7 };
 const rank = p => (p.id.startsWith("item:") ? 9 : RANK[p.section] ?? 8);
 
 /** A page by id, or by name (case-insensitive), or null. */
@@ -453,7 +459,7 @@ export function searchCodex(query, { gm = false, limit = 60 } = {}) {
   const words = q.split(/\s+/);
   const out = [];
   for (const p of codexIndex().pages.values()) {
-    if (p.hidden && !gm) continue;
+    if ((p.hidden && !gm) || p.cut || p.id === HOME) continue;
     const t = String(p.title).toLowerCase();
     let score = t === q ? 100 : t.startsWith(q) ? 60 : t.includes(q) ? 40 : 0;
     if (!score && words.every(w => t.includes(w))) score = 30;
@@ -470,7 +476,8 @@ function pageText(p) {
   if (textCache.has(p)) return textCache.get(p);
   const t = (p.blocks ?? []).map(b => b.kind === "md" || b.kind === "callout" ? plainText(b.md) : b.kind === "fields" ? b.rows.map(r => r.slice(0, 2).join(" ")).join(" ")
     : b.kind === "entries" ? b.items.map(i => `${i.name} ${i.text}`).join(" ") : b.kind === "links" ? b.items.map(i => i.label).join(" ")
-      : b.kind === "table" ? b.rows.flat().join(" ") : "").join(" ");
+      : b.kind === "table" ? b.rows.flat().map(c => (c && typeof c === "object" ? c.label : c)).join(" ")
+        : b.kind === "steps" ? b.items.map(i => `${i.title} ${plainText(i.md)}`).join(" ") : "").join(" ");
   textCache.set(p, t);
   return t;
 }
@@ -489,7 +496,8 @@ function entryCard(i) {
 export function renderPage(page, { gm = false } = {}) {
   if (!page) return `<p class="hint">That page doesn't exist (yet).</p>`;
   const { pages } = codexIndex();
-  const known = id => pages.has(id) && (gm || !pages.get(id).hidden);
+  const known = id => pages.has(id) && !pages.get(id).cut && (gm || !pages.get(id).hidden);
+  const chips = items => `<div class="fs-codex-chips">${items.map(i => `<span class="fs-codex-chip">${link(i.id, i.label)}</span>`).join("")}</div>`;
   const parts = [];
   for (const b of page.blocks ?? []) {
     if (b.kind === "md") parts.push(`<div class="fs-codex-text">${renderMarkdown(b.md)}</div>`);
@@ -505,12 +513,51 @@ export function renderPage(page, { gm = false } = {}) {
       parts.push(`<div class="fs-codex-links">${b.label ? `<h4>${escapeHtml(b.label)}</h4>` : ""}${body}</div>`);
     }
     else if (b.kind === "entries") parts.push(`<section class="fs-codex-tier"><header><span class="fs-codex-tier-num">${escapeHtml(b.label)}</span>${b.summary ? `<span class="fs-codex-tier-summary">${inline(b.summary)}</span>` : ""}</header>${b.items.map(i => entryCard(i)).join("")}</section>`);
-    else if (b.kind === "table") parts.push(`<table class="fs-codex-table">${b.label ? `<caption>${escapeHtml(b.label)}</caption>` : ""}<thead><tr>${b.head.map(h => `<th>${escapeHtml(h)}</th>`).join("")}</tr></thead><tbody>${b.rows.map(r => `<tr>${r.map(c => `<td>${inline(c)}</td>`).join("")}</tr>`).join("")}</tbody></table>`);
+    else if (b.kind === "table") parts.push(`<table class="fs-codex-table">${b.label ? `<caption>${escapeHtml(b.label)}</caption>` : ""}<thead><tr>${b.head.map(h => `<th>${escapeHtml(h)}</th>`).join("")}</tr></thead><tbody>${b.rows.map(r => `<tr>${r.map(c => `<td>${c && typeof c === "object" ? (known(c.id) ? link(c.id, c.label) : escapeHtml(c.label)) : inline(c)}</td>`).join("")}</tr>`).join("")}</tbody></table>`);
+    else if (b.kind === "steps") {
+      parts.push(`${b.label ? `<h4 class="fs-codex-steps-label">${escapeHtml(b.label)}</h4>` : ""}<ol class="fs-codex-steps">${b.items.map(i => { const ls = (i.links ?? []).filter(l => known(l.id) && l.id !== page.id);
+        return `<li><span class="fs-codex-step-title">${escapeHtml(i.title)}</span>${renderMarkdown(i.md)}${ls.length ? chips(ls) : ""}</li>`; }).join("")}</ol>`);
+    }
+    else if (b.kind === "toc") {
+      const groups = b.groups.map(g => ({ ...g, items: g.items.filter(i => known(i.id) && i.id !== page.id) })).filter(g => g.items.length);
+      if (!groups.length) continue;
+      parts.push(`<nav class="fs-codex-toc">${b.label ? `<h4>${escapeHtml(b.label)}</h4>` : ""}${groups.map(g => `<section>${g.label ? `<h5>${g.id && known(g.id) ? link(g.id, g.label) : escapeHtml(g.label)}</h5>` : ""}<ul>${g.items.map(i => `<li>${link(i.id, i.label)}</li>`).join("")}</ul></section>`).join("")}</nav>`);
+    }
   }
+  if (page.cut) parts.unshift(`<p class="hint">This page is not part of the book: it is left out of the contents and the search.</p>`);
   if (page.embed && pages.has(page.embed)) {
     const e = pages.get(page.embed);
     parts.push(`<div class="fs-codex-embed"><h3>${link(e.id, e.title)}${e.badge ? ` <span class="fs-codex-badge">${escapeHtml(e.badge)}</span>` : ""}</h3>${e.subtitle ? `<div class="fs-sub">${escapeHtml(e.subtitle)}</div>` : ""}${renderPage(e, { gm })}</div>`);
   }
-  if (page.parent && known(page.parent)) parts.unshift(`<p class="fs-codex-up"><i class="fa-solid fa-arrow-turn-up"></i> ${link(page.parent, pages.get(page.parent).title)}</p>`);
   return parts.join("");
+}
+
+/* ---------------- The book: where a page sits ---------------- */
+
+/** The chapter a page belongs to: its own place in the book, or its parent's (an ability's tree, a tree's chapter). { part, chapter } or null. */
+export function bookPlace(id) {
+  const { pages, book } = codexIndex();
+  for (let p = pages.get(id), n = 0; p && n < 6; p = pages.get(p.parent), n++) if (book.where.has(p.id)) return book.where.get(p.id);
+  return null;
+}
+/**
+ * What frames a page: the trail down to it (Contents, its Part, its chapter, the pages above it) and the pages before and after it in the book's
+ * reading order. `visible(id)` leaves out what this reader can't see.
+ */
+export function bookFrame(id, { visible = () => true } = {}) {
+  const { pages, book } = codexIndex();
+  const page = pages.get(id);
+  if (!page || id === HOME) return { crumbs: [], prev: null, next: null };
+  const crumbs = [{ id: HOME, label: "Contents" }];
+  const place = bookPlace(id);
+  if (place) {
+    if (place.part.page !== id) crumbs.push({ id: place.part.page, label: place.part.label });
+    if (place.chapter && place.chapter.page !== id && !place.part.flat) crumbs.push({ id: place.chapter.page, label: place.chapter.label });
+  }
+  const above = [];
+  for (let p = pages.get(page.parent), n = 0; p && n < 6; p = pages.get(p.parent), n++) { if (p.id !== place?.chapter?.page) above.unshift({ id: p.id, label: p.title }); if (book.where.has(p.id)) break; }
+  crumbs.push(...above);
+  const i = book.order.indexOf(id);
+  const step = d => { for (let k = i + d; i >= 0 && k >= 0 && k < book.order.length; k += d) if (visible(book.order[k])) return { id: book.order[k], title: pages.get(book.order[k]).chapterLabel ?? pages.get(book.order[k]).title }; return null; };
+  return { crumbs: crumbs.filter(c => !c.id || visible(c.id)), prev: step(-1), next: step(1) };
 }

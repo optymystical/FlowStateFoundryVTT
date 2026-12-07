@@ -1,4 +1,7 @@
-// The Codex: every element of the game as a page, built from the live tables; links between pages, names, search, hiding, and the Markdown renderer.
+// The Codex: every element of the game as a page, built from the live tables; links between pages, names, search, hiding, the Markdown renderer,
+// and the book (Quick Reference, Parts and chapters, Appendices, what is cut, the window's contents and trail).
+import { createRequire } from "node:module"; const require = createRequire(import.meta.url);
+const H = require("handlebars"), fs = require("fs");
 await import("../../module/store-catalog.mjs");
 const S = await import("../../module/store.mjs");
 const C = await import("../../module/codex.mjs");
@@ -39,8 +42,100 @@ for (const s of STATUSES) {
   if (!p.embed) dead.push(s.id);
 }
 ok(!dead.length, `Every status leads to its rule or the ability that gives it${dead.length ? ` (none for: ${dead.join(", ")})` : ""}`);
-const nav = ix.nav.flatMap(s => s.groups.flatMap(g => g.ids));
+const nav = ix.nav.flatMap(s => s.groups.flatMap(g => [g.page, ...g.ids].filter(Boolean)));
 ok(nav.every(id => ix.pages.has(id)) && nav.length > 300 && !nav.some(id => id.startsWith("item:weapon.")), `The contents list ${nav.length} pages (generated items are found by search, not listed)`);
+
+console.log("== The book");
+{ const B = await import("../../module/codex-book.mjs");
+  const parts = ix.nav.map(s => s.label);
+  ok(parts.join(" | ") === "Quick Reference | Introduction | Part One - Making Your Character | Part Two - Rules Reference | Part Three - Ancestry, Background and Culture | Part Four - Skill Trees | Part Five - Equipment | Part Six - Bestiary | Appendices",
+    `The contents are a book: ${parts.join(", ")}`);
+  const chapters = ix.nav.flatMap(s => s.groups.map(g => g.label)).filter(l => /^Ch\d+/.test(l));
+  ok(chapters.every((l, i) => l.startsWith(`Ch${i + 1} `)) && chapters.length >= 28, `Chapters are numbered in order, the Rules doc's own numbers first (${chapters.length}: ${chapters[0]} ... ${chapters.at(-1)})`);
+  const rulesCh = RULE_DOCS[0].chapters.filter(c => /^Ch\d+/.test(c.title)).map(c => c.title);
+  ok(rulesCh.every((t, i) => chapters[i] === t), "A Rules doc chapter keeps the number the doc gives it");
+  const app = ix.nav.at(-1).groups.map(g => g.label);
+  ok(app.every((l, i) => l.startsWith(`Appendix ${"ABCDEFGHIJKLMNOP"[i]} - `)) && app.some(l => / - Weapon Tags$/.test(l)) && app.at(-1).endsWith("Licence"), `Appendices are lettered (${app.map(l => l.slice(9)).join("; ")})`);
+  // Every page that used to be listed is still in the book, or cut on purpose.
+  const listed = [...ix.pages.values()].filter(p => p.group && p.listed !== false && p.section !== "book");
+  const homeless = listed.filter(p => !p.cut && !ix.book.where.has(p.id)).map(p => p.id);
+  ok(!homeless.length && !ix.nav.some(s => s.id === "more"), `Every listed page has a place in the book${homeless.length ? ` (none for: ${homeless.slice(0, 6).join(", ")})` : ""}`);
+  ok(B.CUT.every(id => ix.pages.get(id)?.cut) && B.CUT.length === 6 && !nav.some(id => B.CUT.includes(id)), `${B.CUT.length} pages are cut from the book (${B.CUT.map(id => ix.pages.get(id).title).join("; ")}): not in the contents`);
+  ok(!C.searchCodex("SUDOOE", { gm: true }).some(p => p.cut) && C.findPage("doc:rules/ch1-what-is-flow-state/sudooe")?.cut && C.renderPage(C.findPage("doc:rules/ch1-what-is-flow-state/sudooe")).includes("not part of the book"),
+    "...nor in the search, and a direct link still opens one, with a note");
+  ok(!C.renderPage(ix.pages.get("doc:rules/ch1-what-is-flow-state"), { gm: true }).includes("sudooe") && !C.renderPage(ix.pages.get("doc:rules/ch12-conditions"), { gm: true }).includes("other-conditions"), "A chapter doesn't list its cut sections");
+  // Every id the book's own pages point at exists (a renamed rule would otherwise just vanish from a step).
+  const ids = [];
+  for (const p of ix.pages.values()) for (const b of p.blocks ?? []) {
+    if (b.kind === "steps") for (const i of b.items) for (const l of i.links ?? []) ids.push([p.id, l.id]);
+    if (b.kind === "toc") for (const g of b.groups) { if (g.id) ids.push([p.id, g.id]); for (const i of g.items) ids.push([p.id, i.id]); }
+    if (b.kind === "table") for (const c of b.rows.flat()) if (c && typeof c === "object") ids.push([p.id, c.id]);
+    if (b.kind === "links" && p.section === "book") for (const i of b.items) ids.push([p.id, i.id]);
+  }
+  const gone = ids.filter(([, id]) => !ix.pages.has(id) || ix.pages.get(id).cut).map(([from, id]) => `${from} → ${id}`);
+  ok(!gone.length && ids.length > 500, `Every step, table link and chapter list points at a page that exists (${ids.length})${gone.length ? ` (missing: ${gone.slice(0, 6).join("; ")})` : ""}`);
+  const quick = ix.nav[0].groups[0].ids;
+  ok(quick.length === 10 && quick.every(id => id.startsWith("quick:")) && ix.nav[0].flat, `The Quick Reference comes first, its ${quick.length} pages always in view`);
+  const attack = C.renderPage(ix.pages.get("quick:attack"));
+  ok((attack.match(/<li><span class="fs-codex-step-title">/g) ?? []).length === 7 && attack.includes("fs-codex-steps") && attack.includes('data-codex="doc:rules/ch11-combat-rules/critical-hits"') && attack.includes("<table"),
+    "A Quick Reference page is numbered steps, each linked to its rule, and a table");
+  const checks = C.renderPage(ix.pages.get("quick:checks"));
+  ok(checks.includes("<td>Legendary</td><td>60</td>") && C.renderPage(ix.pages.get("quick:moving")).includes("<td>3</td><td>3–5 ft³</td><td>50 ft per AP</td><td>5 ft</td><td>Normal</td>"), "Its tables read the live numbers (check difficulties, Sizes)");
+  const one = C.renderPage(ix.pages.get("doc:rules/part-one-making-your-character"));
+  ok((one.match(/fs-codex-step-title/g) ?? []).length === 7 && /Ancestry<\/span>[\s\S]*Background<\/span>[\s\S]*Skill Trees<\/span>[\s\S]*Stats<\/span>[\s\S]*Equipment<\/span>[\s\S]*Culture<\/span>[\s\S]*Finish<\/span>/.test(one) && one.includes("fs-codex-toc"),
+    "Part One opens with the seven steps of making a character (the wizard's order) and its chapters");
+  const combat = C.renderPage(ix.pages.get("doc:rules/ch11-combat-rules"));
+  ok(combat.includes("In this chapter") && combat.includes('data-codex="entry:generic-initiative:surprise"') && combat.includes('data-codex="entry:generic-endurance:pain-threshold"') && !combat.includes(">Sections<"),
+    "A chapter lists its pages, with the rules that moved to the Generic Groups beside the sections that sum them up");
+  const home = C.renderPage(ix.pages.get(C.HOME));
+  ok(home.includes('data-codex="quick:turn"') && home.includes('data-codex="doc:rules/ch11-combat-rules"') && home.includes('data-codex="appendix:weapon-tags"') && home.includes(">Part Four - Skill Trees<"), "The Contents page lists every Part, chapter and Appendix");
+  ok(C.idForName("Contents") === null && C.idForName("Checks") !== "quick:checks" && C.searchCodex("cheat sheet").some(p => p.id === "quick:index") && C.searchCodex("your turn")[0]?.id === "quick:turn", "The book's own pages are found by search, never by a card's name");
+  // The trail and the pages before and after.
+  const f = C.bookFrame("doc:rules/ch11-combat-rules/grappling");
+  ok(f.crumbs.map(c => c.label).join(" > ") === "Contents > Part Two - Rules Reference > Ch11 - Combat Rules" && f.prev.id.endsWith("temp-hp-and-shielding") && f.next.id.endsWith("pushing"), `A page shows where it is (${f.crumbs.map(c => c.label).join(" > ")}) and what comes before and after`);
+  const e = C.bookFrame("entry:martial-bladed-weapons:whirlwind-light");
+  ok(e.crumbs.map(c => c.label).join(" > ") === "Contents > Part Four - Skill Trees > Ch17 - Martial > Bladed Weapons" && !e.prev && !e.next, "An ability's trail runs through its tree to its chapter");
+  const last = C.bookFrame(ix.book.order.at(-1)), first = C.bookFrame(ix.book.order[0]);
+  ok(!last.next && last.prev && !first.prev && first.next && new Set(ix.book.order).size === ix.book.order.length, "The reading order has a first and a last page, and no page twice");
+  const skip = C.bookFrame("doc:rules/ch11-combat-rules/grappling", { visible: id => !id.endsWith("pushing") });
+  ok(skip.next.id.endsWith("cover"), "Previous and next step over a page the reader can't see");
+}
+
+console.log("== The window");
+{ globalThis.foundry = { applications: { api: { HandlebarsApplicationMixin: K => K, ApplicationV2: class { render() {} } }, instances: new Map() } };
+  globalThis.game = { user: { isGM: false } };
+  globalThis.ui = { notifications: { info() {} } };
+  const A = await import("../../module/codex-app.mjs");
+  H.registerHelper("eq", (a, b) => a === b);
+  const tpl = H.compile(fs.readFileSync(new URL("../../templates/codex.hbs", import.meta.url), "utf8"));
+  const app = A.openCodex(); foundry.applications.instances.set("flowstate-codex", app);
+  let ctx = await app._prepareContext(), html = tpl(ctx);
+  ok(ctx.home && ctx.page.id === C.HOME && !ctx.pager && html.includes("The Codex") && html.includes('data-action="contents"') && (html.match(/class="fs-codex-part/g) ?? []).length === 9, "It opens on the Contents, with the nine Parts down the side");
+  ok(html.includes('<ul class="fs-codex-flat">') && html.includes('data-codex="quick:damage"') && !html.includes('data-codex="doc:rules/ch11-combat-rules/grappling"'), "The Quick Reference is open; chapters start closed");
+  A.openCodex("doc:rules/ch11-combat-rules/grappling");
+  ctx = await app._prepareContext(); html = tpl(ctx);
+  const ch11 = ctx.nav.flatMap(s => s.groups).find(g => g.key.endsWith("/ch11-combat-rules"));
+  ok(ch11.open && ch11.items.some(i => i.head === "Initiative") && ch11.items.find(i => i.id?.endsWith("/grappling")).current && html.includes('<li class="fs-codex-nav-head">Initiative</li>'), "Opening a page opens its chapter, with headings between its groups of pages");
+  ok(html.includes('class="fs-codex-crumbs"') && html.includes('class="fs-codex-prev" data-codex="doc:rules/ch11-combat-rules/temp-hp-and-shielding"') && html.includes('class="fs-codex-next" data-codex="doc:rules/ch11-combat-rules/pushing"'), "The page has its trail above and previous / next below");
+  A.openCodex("archetype:martial");
+  ctx = await app._prepareContext();
+  ok(ctx.page.title === "Ch17 - Martial" && ctx.page.badge === "Chapter" && ctx.nav.flatMap(s => s.groups).find(g => g.key === "trees/martial").current, "A chapter's first page carries the chapter's number");
+  A.openCodex("abc:rules");
+  ctx = await app._prepareContext();
+  ok(ctx.page.title === "Ch14 - Ancestries" && ctx.page.subtitle === "Ancestry, Background and Culture", "...and keeps its own name under it when that differs");
+  app.query = "grapple"; ctx = await app._prepareContext();
+  ok(ctx.results.length > 3 && ctx.results.every(r => r.subtitle), "Search results say where each page is");
+  app.query = "";
+  S.applyWorldData(S.withHidden({}, "weaponTags", "pepper"));
+  A.openCodex("appendix:weapon-tags"); ctx = await app._prepareContext();
+  const tags = ctx.nav.flatMap(s => s.groups).find(g => g.key === "appendices/appendix-weapon-tags");
+  ok(ctx.page.badge === "Appendix" && ctx.page.title === "Appendix B - Weapon Tags" && ctx.page.html.includes("In this appendix") && C.findPage("doc:rules/ch1-what-is-flow-state/cc-by").badge === "Appendix", "An Appendix's first page says so (the licence is the last one)");
+  ok(!tags.items.some(i => i.id === "tag:pepper") && tags.count === tags.items.length && !tpl(ctx).includes('data-codex="tag:pepper"'), "What the world hides is left out of the contents for a player");
+  game.user.isGM = true; app.showHidden = true; ctx = await app._prepareContext();
+  ok(ctx.nav.flatMap(s => s.groups).find(g => g.key === "appendices/appendix-weapon-tags").items.some(i => i.id === "tag:pepper" && i.hidden), "...and shown, marked, to the GM who asks for it");
+  S.applyWorldData({});
+  ix = C.codexIndex();
+}
 
 console.log("== Names and search");
 ok(C.idForName("Whirlwind") === "entry:martial-bladed-weapons:whirlwind-light" && C.idForName("Fast") === "tag:fast" && C.idForName("Iron") === "weaponMaterial:iron", "Names find their page (Whirlwind, Fast, Iron)");
@@ -60,7 +155,7 @@ S.applyWorldData(S.withEntry({}, "items", "named.longsword", { type: "weapon", n
   system: { weaponType: "bladed", weight: "light", material: "steel", magazine: 1, extraTypes: [] } }));
 ix = C.codexIndex();
 const ls = C.renderPage(ix.pages.get("item:named.longsword"));
-ok(ix.nav.some(s => s.groups.some(g => g.label === "Items" && g.ids.includes("item:named.longsword"))) && ls.includes("A long sword.") && !ls.includes("<script") && ls.includes('data-codex="weaponMaterial:steel"'), "A named item is listed, links to what it's made of, and its text can't run markup");
+ok(ix.nav.some(s => s.groups.some(g => / - Items$/.test(g.label) && g.ids.includes("item:named.longsword"))) && ls.includes("A long sword.") && !ls.includes("<script") && ls.includes('data-codex="weaponMaterial:steel"'), "A named item is listed, links to what it's made of, and its text can't run markup");
 S.applyWorldData({});
 
 console.log("== Entry text, laid out for reading");

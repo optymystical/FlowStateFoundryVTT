@@ -1,9 +1,10 @@
 /**
- * The Codex window (Foundry side; codex.mjs builds the pages). Every player and the GM can open it: from the Journal sidebar's Codex button, the
+ * The Codex window (Foundry side; codex.mjs builds the pages and codex-book.mjs lays them out as a book: the contents on the left are its Parts,
+ * chapters and Appendices; a page shows the trail down to it and the pages before and after). Every player and the GM can open it: from the Journal sidebar's Codex button, the
  * `/codex [search]` chat command, a sheet's header menu, or any link with `data-codex` (sheets, chat cards, the wizard, journal text written as
  * `@Codex[<page id or name>]{label}`). Pages the world hides are shown to the GM only.
  */
-import { codexIndex, findPage, searchCodex, renderPage, setStatuses, idForName, codexId } from "./codex.mjs";
+import { codexIndex, findPage, searchCodex, renderPage, setStatuses, idForName, codexId, bookPlace, bookFrame, HOME } from "./codex.mjs";
 import { escapeHtml } from "./codex-md.mjs";
 
 let CodexClass = null;
@@ -16,7 +17,7 @@ function codexClass() {
       classes: ["flowstate", "fs-codex"],
       window: { title: "Codex", icon: "fa-solid fa-book-open", resizable: true },
       position: { width: 960, height: 760 },
-      actions: { back: Codex.onBack, forward: Codex.onForward, copyLink: Codex.onCopyLink, toggleHidden: Codex.onToggleHidden, toggleGroup: Codex.onToggleGroup, home: Codex.onHome }
+      actions: { back: Codex.onBack, forward: Codex.onForward, copyLink: Codex.onCopyLink, toggleHidden: Codex.onToggleHidden, toggleGroup: Codex.onToggleGroup, home: Codex.onHome, contents: Codex.onContents }
     };
     static PARTS = { body: { template: "systems/flowstate/templates/codex.hbs", scrollable: [".fs-codex-nav", ".fs-codex-page"] } };
 
@@ -33,29 +34,49 @@ function codexClass() {
       const p = findPage(idOrName);
       if (!p) { ui.notifications.info(`The Codex has no page for "${idOrName}".`); return; }
       if (this.pageId !== p.id) { this.history = [...this.history.slice(0, this.pos + 1), p.id].slice(-100); this.pos = this.history.length - 1; }
-      const sec = codexIndex().nav.find(s => s.groups.some(g => g.ids.includes(p.id) || g.ids.includes(p.parent)));
-      const grp = sec?.groups.find(g => g.ids.includes(p.id) || g.ids.includes(p.parent));
-      if (grp) this.open.add(`${sec.id}/${grp.label}`);
+      const place = bookPlace(p.id);
+      if (place?.chapter) this.open.add(`${place.part.id}/${place.chapter.key}`);
       this.render({ force: true });
     }
 
     async _prepareContext() {
       const gm = game.user.isGM, ix = codexIndex(), seeHidden = gm && this.showHidden;
-      const page = this.pageId ? ix.pages.get(this.pageId) : null;
-      const visible = id => { const p = ix.pages.get(id); return p && (seeHidden || !p.hidden); };
-      const results = this.query.length >= 2 ? searchCodex(this.query, { gm: seeHidden }).map(p => ({ id: p.id, title: p.title, subtitle: p.subtitle ?? p.group ?? "", current: p.id === this.pageId })) : null;
+      const pageId = this.pageId ?? HOME;                                  // nothing open yet: the Contents
+      const page = ix.pages.get(pageId) ?? null;
+      const visible = id => { const p = ix.pages.get(id); return !!p && !p.cut && (seeHidden || !p.hidden); };
+      const whereOf = p => { const w = bookPlace(p.id); return w ? (w.chapter && !w.part.flat ? w.chapter.label : w.part.label) : ""; };
+      const results = this.query.length >= 2 ? searchCodex(this.query, { gm: seeHidden }).map(p => ({ id: p.id, title: p.title, subtitle: p.subtitle || whereOf(p) || p.group || "", current: p.id === pageId })) : null;
+      const shown = page && (seeHidden || !page.hidden) ? page : null;
+      const frame = shown ? bookFrame(shown.id, { visible }) : { crumbs: [], prev: null, next: null };
+      /** A chapter's pages as the contents list them: its headings kept only where a page under them shows. */
+      const rows = items => {
+        const out = [];
+        let head = null;
+        for (const i of items) {
+          if (i.head !== undefined) { head = i.head; continue; }
+          if (!visible(i.id)) continue;
+          if (head !== null) { out.push({ head }); head = null; }
+          out.push({ id: i.id, title: ix.pages.get(i.id).title, current: i.id === pageId, hidden: ix.pages.get(i.id).hidden });
+        }
+        return out;
+      };
       return {
         gm, showHidden: this.showHidden, query: this.query, results, noResults: results && !results.length,
         canBack: this.pos > 0, canForward: this.pos < this.history.length - 1,
-        nav: ix.nav.map(s => ({ id: s.id, label: s.label, icon: s.icon,
-          groups: s.groups.map(g => ({ key: `${s.id}/${g.label}`, label: g.label, open: this.open.has(`${s.id}/${g.label}`),
-            pages: g.ids.filter(visible).map(id => ({ id, title: ix.pages.get(id).title, current: id === this.pageId, hidden: ix.pages.get(id).hidden })) })).filter(g => g.pages.length) })),
-        page: page && (seeHidden || !page.hidden) ? { id: page.id, title: page.title, subtitle: page.subtitle ?? "", badge: page.badge ?? "", img: page.img ?? "", hidden: page.hidden, html: renderPage(page, { gm: seeHidden }) } : null
+        nav: ix.nav.map(s => ({ id: s.id, label: s.label, icon: s.icon, page: s.page && visible(s.page) ? s.page : null, current: s.page === pageId, flat: s.flat,
+          groups: s.groups.map(g => { const items = rows(g.items); return { key: g.key, label: g.label, page: g.page && visible(g.page) ? g.page : null, current: g.page === pageId,
+            open: this.open.has(g.key), count: items.filter(i => i.id).length, items }; }).filter(g => g.items.length || g.page) })).filter(s => s.groups.length),
+        home: pageId === HOME, crumbs: frame.crumbs, prev: frame.prev, next: frame.next, pager: !!(frame.prev || frame.next),
+        page: shown ? { id: shown.id, title: shown.chapterLabel ?? shown.title, subtitle: shown.subtitle ?? (shown.chapterLabel && !shown.chapterLabel.endsWith(shown.title) ? shown.title : ""), badge: shown.badge ?? "", img: shown.img ?? "",
+          hidden: shown.hidden, html: renderPage(shown, { gm: seeHidden }) } : null
       };
     }
 
     _onRender(context, options) {
       super._onRender?.(context, options);
+      // A new page starts at its top (the window keeps its scroll through a re-render of the same page).
+      const shownId = context.page?.id ?? null;
+      if (shownId !== this._shown) { this._shown = shownId; const el = this.element.querySelector(".fs-codex-page"); if (el) el.scrollTop = 0; }
       const search = this.element.querySelector("[name=codexSearch]");
       search?.addEventListener("input", ev => {
         this.query = ev.currentTarget.value;
@@ -73,6 +94,7 @@ function codexClass() {
     static onBack() { if (this.pos > 0) { this.pos--; this.render(); } }
     static onForward() { if (this.pos < this.history.length - 1) { this.pos++; this.render(); } }
     static onHome() { this.query = ""; this.render(); }
+    static onContents() { this.query = ""; this.go(HOME); }
     static onToggleHidden() { this.showHidden = !this.showHidden; this.render(); }
     static onToggleGroup(event, target) {
       const k = target.dataset.group;

@@ -1,6 +1,7 @@
 <section class="fs-codex-body">
   <aside class="fs-codex-side">
     <div class="fs-codex-tools">
+      <button type="button" data-action="contents" data-tooltip="Contents"><i class="fa-solid fa-house"></i></button>
       <button type="button" data-action="back" {{#unless canBack}}disabled{{/unless}} data-tooltip="Back"><i class="fa-solid fa-arrow-left"></i></button>
       <button type="button" data-action="forward" {{#unless canForward}}disabled{{/unless}} data-tooltip="Forward"><i class="fa-solid fa-arrow-right"></i></button>
       <input type="search" name="codexSearch" value="{{query}}" placeholder="Search the Codex…" autocomplete="off">
@@ -16,12 +17,20 @@
       <p class="hint">Nothing matches. <a data-action="home">Back to the contents</a></p>
       {{else}}
       {{#each nav}}
-      <h3><i class="{{icon}}"></i> {{label}}</h3>
+      <h3 class="fs-codex-part {{#if current}}current{{/if}}"><i class="{{icon}}"></i> {{#if page}}<a data-codex="{{page}}">{{label}}</a>{{else}}{{label}}{{/if}}</h3>
       {{#each groups}}
-      <div class="fs-codex-group {{#if open}}open{{/if}}">
-        <a class="fs-codex-group-head" data-action="toggleGroup" data-group="{{key}}"><i class="fa-solid fa-chevron-{{#if open}}down{{else}}right{{/if}}"></i> {{label}} <span class="fs-sub">{{pages.length}}</span></a>
-        {{#if open}}<ul>{{#each pages}}<li class="{{#if current}}current{{/if}} {{#if hidden}}fs-dim{{/if}}"><a data-codex="{{id}}">{{title}}</a></li>{{/each}}</ul>{{/if}}
+      {{#if ../flat}}
+      <ul class="fs-codex-flat">{{#each items}}{{#if id}}<li class="{{#if current}}current{{/if}} {{#if hidden}}fs-dim{{/if}}"><a data-codex="{{id}}">{{title}}</a></li>{{else}}<li class="fs-codex-nav-head">{{head}}</li>{{/if}}{{/each}}</ul>
+      {{else}}
+      <div class="fs-codex-group {{#if open}}open{{/if}} {{#if current}}current{{/if}}">
+        <div class="fs-codex-group-head">
+          <a class="fs-codex-chevron" data-action="toggleGroup" data-group="{{key}}" data-tooltip="{{#if open}}Close{{else}}Open{{/if}} this chapter"><i class="fa-solid fa-chevron-{{#if open}}down{{else}}right{{/if}}"></i></a>
+          {{#if page}}<a class="fs-codex-chapter" data-codex="{{page}}">{{label}}</a>{{else}}<a class="fs-codex-chapter" data-action="toggleGroup" data-group="{{key}}">{{label}}</a>{{/if}}
+          {{#if count}}<span class="fs-sub">{{count}}</span>{{/if}}
+        </div>
+        {{#if open}}{{#if items.length}}<ul>{{#each items}}{{#if id}}<li class="{{#if current}}current{{/if}} {{#if hidden}}fs-dim{{/if}}"><a data-codex="{{id}}">{{title}}</a></li>{{else}}<li class="fs-codex-nav-head">{{head}}</li>{{/if}}{{/each}}</ul>{{/if}}{{/if}}
       </div>
+      {{/if}}
       {{/each}}
       {{/each}}
       {{/if}}
@@ -29,21 +38,27 @@
   </aside>
   <article class="fs-codex-page">
     {{#if page}}
+    {{#if crumbs.length}}<nav class="fs-codex-crumbs">{{#each crumbs}}{{#if id}}<a data-codex="{{id}}">{{label}}</a>{{else}}<span>{{label}}</span>{{/if}}{{#unless @last}} <i class="fa-solid fa-angle-right"></i> {{/unless}}{{/each}}</nav>{{/if}}
     <header>
       {{#if page.img}}<img src="{{page.img}}" alt="" width="48" height="48">{{/if}}
       <div>
-        <h2>{{page.title}}{{#if page.badge}} <span class="fs-codex-badge">{{page.badge}}</span>{{/if}}{{#if page.hidden}} <span class="fs-tag">Hidden</span>{{/if}}</h2>
+        <h2>{{#if home}}<i class="fa-solid fa-book-open"></i> The Codex{{else}}{{page.title}}{{/if}}{{#if page.badge}} <span class="fs-codex-badge">{{page.badge}}</span>{{/if}}{{#if page.hidden}} <span class="fs-tag">Hidden</span>{{/if}}</h2>
         {{#if page.subtitle}}<div class="fs-sub">{{page.subtitle}}</div>{{/if}}
       </div>
-      <button type="button" data-action="copyLink" data-tooltip="Copy a link to this page for a journal or a description"><i class="fa-solid fa-link"></i></button>
+      {{#unless home}}<button type="button" data-action="copyLink" data-tooltip="Copy a link to this page for a journal or a description"><i class="fa-solid fa-link"></i></button>{{/unless}}
     </header>
     <div class="fs-codex-content">{{{page.html}}}</div>
+    {{#if home}}
+    <p class="fs-codex-welcome hint">Search above, or open a chapter on the left. Book icons <i class="fa-solid fa-book-open"></i> on sheets and chat cards open their page here, and so do <code>@Codex[…]</code> links in journals (use <i class="fa-solid fa-link"></i> on a page to copy one). In chat, <code>/codex fireball</code> searches.</p>
+    {{/if}}
+    {{#if pager}}
+    <nav class="fs-codex-pager">
+      {{#if prev}}<a class="fs-codex-prev" data-codex="{{prev.id}}"><i class="fa-solid fa-arrow-left"></i> {{prev.title}}</a>{{else}}<span></span>{{/if}}
+      {{#if next}}<a class="fs-codex-next" data-codex="{{next.id}}">{{next.title}} <i class="fa-solid fa-arrow-right"></i></a>{{/if}}
+    </nav>
+    {{/if}}
     {{else}}
-    <div class="fs-codex-welcome">
-      <h2><i class="fa-solid fa-book-open"></i> The Codex</h2>
-      <p>Everything in Flow State in one place: the rules, every skill tree and ability, spells and Combos, Wonders, equipment, materials, tags, items and statuses, as this world plays them.</p>
-      <p>Search above, or open a section on the left. Book icons <i class="fa-solid fa-book-open"></i> on sheets and chat cards open their page here, and so do <code>@Codex[…]</code> links in journals (use <i class="fa-solid fa-link"></i> on a page to copy one). In chat, <code>/codex fireball</code> searches.</p>
-    </div>
+    <p class="hint">That page is hidden in this world.</p>
     {{/if}}
   </article>
 </section>

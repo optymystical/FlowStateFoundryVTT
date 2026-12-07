@@ -417,7 +417,31 @@
 .fs-codex .fs-codex-nav ul { list-style: none; margin: 0 0 4px 14px; padding: 0; }
 .fs-codex .fs-codex-nav li { margin: 1px 0; }
 .fs-codex .fs-codex-nav li.current > a { font-weight: bold; }
-.fs-codex .fs-codex-group-head { display: block; cursor: pointer; }
+.fs-codex .fs-codex-nav h3 a { color: inherit; }
+.fs-codex .fs-codex-nav h3.current, .fs-codex .fs-codex-group.current > .fs-codex-group-head .fs-codex-chapter { font-weight: bold; }
+.fs-codex .fs-codex-group-head { display: flex; gap: 5px; align-items: baseline; }
+.fs-codex .fs-codex-chevron { flex: 0 0 12px; cursor: pointer; font-size: 0.8em; }
+.fs-codex .fs-codex-chapter { flex: 1; min-width: 0; cursor: pointer; }
+.fs-codex .fs-codex-nav ul.fs-codex-flat { margin-left: 4px; }
+.fs-codex .fs-codex-nav li.fs-codex-nav-head { margin: 6px 0 1px -6px; font-size: 0.78em; text-transform: uppercase; letter-spacing: 0.05em; opacity: 0.65; }
+.fs-codex .fs-codex-nav li.fs-codex-nav-head:empty { margin: 4px 0; height: 0; border-top: 1px dotted var(--codex-line); }
+.fs-codex .fs-codex-nav li.fs-codex-nav-head:first-child { margin-top: 2px; }
+.fs-codex-crumbs { font-size: 0.85em; opacity: 0.8; margin-bottom: 6px; }
+.fs-codex-crumbs i { font-size: 0.8em; opacity: 0.6; }
+.fs-codex-pager { display: flex; justify-content: space-between; gap: 12px; margin-top: 18px; padding-top: 8px; border-top: 1px solid var(--codex-line); }
+.fs-codex-pager a { cursor: pointer; }
+.fs-codex-pager .fs-codex-next { margin-left: auto; text-align: right; }
+.fs-codex-content ol.fs-codex-steps { counter-reset: fs-step; list-style: none; padding-left: 0; margin: 6px 0 12px; }
+.fs-codex-steps > li { counter-increment: fs-step; position: relative; margin: 0 0 10px; padding: 2px 0 2px 40px; min-height: 30px; }
+.fs-codex-steps > li::before { content: counter(fs-step); position: absolute; left: 0; top: 1px; width: 28px; height: 28px; line-height: 28px; text-align: center; border-radius: 50%; background: var(--codex-accent); color: #fff; font-weight: bold; }
+.fs-codex-step-title { font-weight: bold; font-size: 1.05em; }
+.fs-codex-steps p { margin: 2px 0 5px; }
+.fs-codex-content .fs-codex-steps-label { margin: 14px 0 6px; }
+.fs-codex-toc h4 { margin: 14px 0 4px; border-bottom: 1px solid var(--codex-line); }
+.fs-codex-toc h5 { margin: 10px 0 3px; font-size: 0.82em; text-transform: uppercase; letter-spacing: 0.05em; opacity: 0.75; border: none; }
+.fs-codex-content .fs-codex-toc ul { list-style: none; padding-left: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 2px 24px; margin: 0 0 6px; }
+.fs-codex-toc li { margin: 0; padding: 1px 0; }
+.fs-codex .fs-codex-welcome { margin-top: 14px; }
 .fs-codex .fs-codex-results ul { margin-left: 0; }
 .fs-codex .fs-codex-page { flex: 1; overflow-y: auto; padding: 10px 18px 18px; line-height: 1.45; }
 .fs-codex .fs-codex-page > header { display: flex; gap: 10px; align-items: center; border-bottom: 2px solid var(--codex-line); margin-bottom: 10px; padding-bottom: 6px; }
@@ -427,7 +451,6 @@
 .fs-codex .fs-codex-page > header img { border: none; }
 .fs-codex-badge { display: inline-block; line-height: 1.3; vertical-align: middle; font-size: 0.55em; font-weight: normal; text-transform: uppercase; letter-spacing: 0.06em; padding: 2px 7px; border-radius: 10px; border: 1px solid var(--codex-accent); color: var(--codex-accent); }
 /* Up to the parent page */
-.fs-codex-content .fs-codex-up { margin: 0 0 8px; font-size: 0.9em; opacity: 0.85; }
 /* The stat block: label | value pairs in a tinted box */
 .fs-codex-content .fs-codex-fields { display: grid; grid-template-columns: max-content 1fr; gap: 3px 14px; margin: 0 0 12px; padding: 8px 12px; background: var(--codex-soft); border-left: 3px solid var(--codex-accent); border-radius: 3px; }
 .fs-codex-content .fs-codex-fields dt { margin: 0; font-size: 0.82em; text-transform: uppercase; letter-spacing: 0.04em; opacity: 0.7; align-self: center; }
@@ -474,7 +497,6 @@
 .fs-tag[data-codex] { cursor: pointer; }
 .fs-codex-btn { flex: 0 0 100%; margin-top: 4px; }                         /* its own full-width row, like the Forge's */
 a.fs-codex-link.content-link.broken { opacity: 0.6; text-decoration: line-through; }
-.fs-codex-welcome p { margin: 0 0 8px; }
 
 /* ---- Shops ---- */
 .fs-shop-sheet { display: flex; flex-direction: column; height: 100%; }

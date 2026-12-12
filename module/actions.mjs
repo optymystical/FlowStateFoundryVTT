@@ -6394,6 +6394,9 @@ export async function damageOutcome(actor, amount, type, { pierce = 0, parryItem
   else if (cleave > 0 && cleaveLeft === cleave && !weapons.length && !armorLoss && !shrouds.some(x => x.absorbed)) lines.push("Cleave: no object in the way");
   // Rend: Strengthened after the Limits are taken off (objects only).
   if (rend && (weapons.length || armorLoss)) lines.push("Rend: damage to objects Strengthened");
+  // Rend (Striker) and Melt (Acid) Strengthen damage to objects, and an NPC that stands for a thing is one: what reaches it (its Cleave included) is
+  // Strengthened, after the Limits of whatever was in the way, like an item aimed at.
+  if (rend && toHp > 0 && isObject(actor)) { const was = toHp; toHp = applyStacks(toHp, rend.stacks); lines.push(`${magic ? "Melt" : "Rend"}: ${esc(actor.name)} is an object, so the damage to it is Strengthened (${was} → ${toHp})`); }
   const tempHp = [];
   toHp = soakTemp(actor, toHp, lines, tempHp, limitSpent?.temp);
   lines.unshift(`<strong>${toHp}</strong> damage to HP`);

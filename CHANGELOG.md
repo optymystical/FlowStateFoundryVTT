@@ -2,6 +2,8 @@
 
 Newest first. Short notes; the rules as implemented are in `dev/AUTOMATION.md`.
 
+**0.109.2:** Rend (Striker) and Melt (Acid) work against an NPC that is an object: the damage that reaches it, its Cleave included, is Strengthened (Rend twice with Shred), after the Limits of whatever was in the way. The damage card's outcome says so ("Rend: Crate is an object, so the damage to it is Strengthened (30 → 45)"). Melt covers the spell's hit, as it does for armor; a Stain's end of turn damage isn't Strengthened by it (it never was, on armor either). No other UI change.
+
 **0.109.1:** Cleave works against an NPC that is an object (the Object tick, or a fixed dodge with the world setting on): the Cleave left after whatever is in the way (its armor, a Shield) lands on its HP, where before it was lost with "no object in the way". The damage card's Cleave note and outcome line say so; the Cleave tag's text lists it. No UI change beyond those two lines of card text.
 
 **0.109.0:** Festival Tokens are items of their own, two new kinds, and what the campaign module asked for.

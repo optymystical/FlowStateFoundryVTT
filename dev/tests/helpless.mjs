@@ -87,6 +87,17 @@ console.log("== Objects: no Pain Threshold, never Unconscious or Prone");
   ok(cl.toHp === 45 && cl.lines.some(l => /Cleave: 15 hits/.test(l)) && !cl.lines.some(l => /no object in the way/.test(l)), `Cleave lands on an object: 30 + Cleave 15 = 45 (${cl.toHp})`);
   cl = await actions.damageOutcome(crate, 0, "physical", { cleave: 15 });
   ok(cl.toHp === 15, `Cleave alone still damages it (${cl.toHp})`);
+  // Rend and Melt Strengthen damage to objects: the damage to this NPC, its Cleave included.
+  cl = await actions.damageOutcome(crate, 30, "physical", { rend: { stacks: 1 } });
+  ok(cl.toHp === 45 && cl.lines.some(l => /^Rend: .*30 → 45/.test(l)), `Rend: 30 to an object is Strengthened to 45 (${cl.toHp})`);
+  cl = await actions.damageOutcome(crate, 30, "physical", { rend: { stacks: 2 }, cleave: 10 });
+  ok(cl.toHp === 80, `Rend ×2 (Shred) with Cleave 10: (30 + 10) × 2 = 80 (${cl.toHp})`);
+  cl = await actions.damageOutcome(crate, 20, "acid", { rend: { stacks: 1 }, archetype: "magic" });
+  ok(cl.toHp === 30 && cl.lines.some(l => /^Melt: .*20 → 30/.test(l)), `Melt: a spell's 20 to an object is Strengthened to 30 (${cl.toHp})`);
+  crate.flags.flowstate.object = false;
+  cl = await actions.damageOutcome(crate, 30, "physical", { rend: { stacks: 1 } });
+  ok(cl.toHp === 30, `the same NPC without the tick: Rend does nothing to it (${cl.toHp})`);
+  crate.flags.flowstate.object = true;
   crate.flags.flowstate.object = false;
   cl = await actions.damageOutcome(crate, 30, "physical", { cleave: 15 });
   ok(cl.toHp === 30 && cl.lines.some(l => /no object in the way/.test(l)), `the same NPC without the tick takes no Cleave (${cl.toHp})`);

@@ -63,7 +63,7 @@ import { parseEnergyCost, stripEnergyCost, energyFor, energySummary } from "./en
 import { CatalogApp, dropEntry } from "./catalog-app.mjs";
 import { carried } from "./catalog.mjs";
 import { codexId, idForName, findPage } from "./codex.mjs";
-import { openCodex } from "./codex-app.mjs";
+import { openCodex, readable } from "./codex-app.mjs";
 
 /** What an actor's Energy costs are computed from: stats, Skill Points, and held weapons. */
 function energyContext(actor) {
@@ -481,7 +481,7 @@ const collapsedSections = new Map();
 /** Everything the character can do right now, grouped, with costs. Each entry reuses a sheet action. */
 /** The Codex page an Action List row is about (an ability, spell or Mode by its name), or null. */
 function codexFor(label) {
-  try { return idForName(label); } catch (err) { return null; }
+  try { const id = idForName(label); return id && readable(id) ? id : null; } catch (err) { return null; }
 }
 
 export function buildActionList(actor, weapons, stats) {

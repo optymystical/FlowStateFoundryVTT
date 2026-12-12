@@ -391,7 +391,7 @@ export function buildBook({ pages, add, sections = [] }) {
   // --- The Bestiary (the GM's creatures)
   if (pages.has("abc:bestiary")) {
     const label = partLabel("Bestiary");
-    parts.push({ id: "bestiary", label, icon: "fa-solid fa-dragon", page: opener("book:part:bestiary", label, "Part"), chapters: [
+    parts.push({ id: "bestiary", label, icon: "fa-solid fa-dragon", gmOnly: true, page: opener("book:part:bestiary", label, "Part"), chapters: [
       { key: "bestiary", label: chapterLabel("Bestiary"), page: "abc:bestiary", home: ["tree:ancestry-bestiary-rules"], items: withHeads([
         ["Creatures", Object.values(ANCESTRIES).filter(a => a.bestiary).map(a => `abc:ancestry:${a.id}`)],
         ["Backgrounds", Object.values(BACKGROUNDS).filter(b => b.bestiary).map(b => `abc:background:${b.id}`)],

@@ -17,7 +17,7 @@
       <p class="hint">Nothing matches. <a data-action="home">Back to the contents</a></p>
       {{else}}
       {{#each nav}}
-      <h3 class="fs-codex-part {{#if current}}current{{/if}}"><i class="{{icon}}"></i> {{#if page}}<a data-codex="{{page}}">{{label}}</a>{{else}}{{label}}{{/if}}</h3>
+      <h3 class="fs-codex-part {{#if current}}current{{/if}}"><i class="{{icon}}"></i> {{#if page}}<a data-codex="{{page}}">{{label}}</a>{{else}}{{label}}{{/if}}{{#if gmOnly}} <span class="fs-tag" data-tooltip="Players don't see this Part">GM only</span>{{/if}}</h3>
       {{#each groups}}
       {{#if ../flat}}
       <ul class="fs-codex-flat">{{#each items}}{{#if id}}<li class="{{#if current}}current{{/if}} {{#if hidden}}fs-dim{{/if}}"><a data-codex="{{id}}">{{title}}</a></li>{{else}}<li class="fs-codex-nav-head">{{head}}</li>{{/if}}{{/each}}</ul>
@@ -42,7 +42,7 @@
     <header>
       {{#if page.img}}<img src="{{page.img}}" alt="" width="48" height="48">{{/if}}
       <div>
-        <h2>{{#if home}}<i class="fa-solid fa-book-open"></i> The Codex{{else}}{{page.title}}{{/if}}{{#if page.badge}} <span class="fs-codex-badge">{{page.badge}}</span>{{/if}}{{#if page.hidden}} <span class="fs-tag">Hidden</span>{{/if}}</h2>
+        <h2>{{#if home}}<i class="fa-solid fa-book-open"></i> The Codex{{else}}{{page.title}}{{/if}}{{#if page.badge}} <span class="fs-codex-badge">{{page.badge}}</span>{{/if}}{{#if page.gmOnly}} <span class="fs-tag" data-tooltip="Players can't see, find or open this page">GM only</span>{{/if}}{{#if page.hidden}} <span class="fs-tag">Hidden</span>{{/if}}</h2>
         {{#if page.subtitle}}<div class="fs-sub">{{page.subtitle}}</div>{{/if}}
       </div>
       {{#unless home}}<button type="button" data-action="copyLink" data-tooltip="Copy a link to this page for a journal or a description"><i class="fa-solid fa-link"></i></button>{{/unless}}
@@ -58,7 +58,7 @@
     </nav>
     {{/if}}
     {{else}}
-    <p class="hint">That page is hidden in this world.</p>
+    <p class="hint">{{#if forGM}}That page is for the GM.{{else}}That page is hidden in this world.{{/if}}</p>
     {{/if}}
   </article>
 </section>

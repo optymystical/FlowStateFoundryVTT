@@ -15,6 +15,8 @@
  * The pages are laid out as a book (codex-book.mjs): Quick Reference, Parts and chapters, Appendices. A block with `toc: true` is replaced by the
  * chapter's own list of pages when its page opens a chapter.
  * Sections are registered with `registerSection` (the A.B.C.s and anything new add their own).
+ * Who reads what (`canRead`): a `hidden` page is one this world hides (the GM can ask to see those); a `gmOnly` page is for the GM alone
+ * (everything in a Part marked gmOnly: the Bestiary). Players don't get either in the contents, the search or as a link.
  */
 import { dataVersion } from "./store.mjs";
 import { renderMarkdown, inline, escapeHtml, plainText } from "./codex-md.mjs";
@@ -426,7 +428,10 @@ export function codexIndex() {
     }
   }
   const book = buildBook({ pages, add: p => add(p, { named: false }), sections });
-  const nav = book.parts.map(part => ({ id: part.id, label: part.label, icon: part.icon, page: part.page, flat: !!part.flat,
+  // A Part for the GM alone (the Bestiary): its pages, and the abilities under them, are gmOnly (players don't see, find or open them).
+  const placed = p => { for (let q = p, n = 0; q && n < 6; q = pages.get(q.parent), n++) if (book.where.has(q.id)) return book.where.get(q.id); return null; };
+  for (const p of pages.values()) if (placed(p)?.part.gmOnly) p.gmOnly = true;
+  const nav = book.parts.map(part => ({ id: part.id, label: part.label, icon: part.icon, page: part.page, flat: !!part.flat, gmOnly: !!part.gmOnly,
     groups: part.chapters.map(ch => ({ key: `${part.id}/${ch.key}`, label: ch.label, page: ch.page, ids: ch.items.filter(i => i.id).map(i => i.id), items: ch.items })) }))
     .filter(s => s.groups.length);
   cache = { version: dataVersion, pages, names, nav, book };
@@ -452,14 +457,22 @@ export function idForName(name) {
   return names.get(n) ?? names.get(n.replace(/\s*\([^)]*\)\s*$/, "")) ?? names.get(n.replace(/^[^:]+:\s*/, "")) ?? null;
 }
 
-/** Search every page: title first, then keywords, then text. Hidden pages only for the GM. Returns pages. */
-export function searchCodex(query, { gm = false, limit = 60 } = {}) {
+/**
+ * May this reader see the page? `gm`: the reader is a GM (GM-only pages: the Bestiary); `hidden`: what this world hides is shown too
+ * (a GM, unless they ask otherwise).
+ */
+export function canRead(page, { gm = false, hidden = gm } = {}) {
+  return !!page && (gm || !page.gmOnly) && (hidden || !page.hidden);
+}
+
+/** Search every page: title first, then keywords, then text. Hidden and GM-only pages only for the GM (see canRead). Returns pages. */
+export function searchCodex(query, { gm = false, hidden = gm, limit = 60 } = {}) {
   const q = String(query ?? "").trim().toLowerCase();
   if (q.length < 2) return [];
   const words = q.split(/\s+/);
   const out = [];
   for (const p of codexIndex().pages.values()) {
-    if ((p.hidden && !gm) || p.cut || p.id === HOME) continue;
+    if (!canRead(p, { gm, hidden }) || p.cut || p.id === HOME) continue;
     const t = String(p.title).toLowerCase();
     let score = t === q ? 100 : t.startsWith(q) ? 60 : t.includes(q) ? 40 : 0;
     if (!score && words.every(w => t.includes(w))) score = 30;
@@ -493,10 +506,10 @@ function entryCard(i) {
     + `${i.sub?.length ? `<ul class="fs-codex-list">${i.sub.map(s => `<li>${inline(emphasize(s))}</li>`).join("")}</ul>` : ""}</div>`;
 }
 /** A page as HTML (links carry data-codex; `embed` pages show the page they point to under their own). */
-export function renderPage(page, { gm = false } = {}) {
+export function renderPage(page, { gm = false, hidden = gm } = {}) {
   if (!page) return `<p class="hint">That page doesn't exist (yet).</p>`;
   const { pages } = codexIndex();
-  const known = id => pages.has(id) && !pages.get(id).cut && (gm || !pages.get(id).hidden);
+  const known = id => pages.has(id) && !pages.get(id).cut && canRead(pages.get(id), { gm, hidden });
   const chips = items => `<div class="fs-codex-chips">${items.map(i => `<span class="fs-codex-chip">${link(i.id, i.label)}</span>`).join("")}</div>`;
   const parts = [];
   for (const b of page.blocks ?? []) {
@@ -527,7 +540,7 @@ export function renderPage(page, { gm = false } = {}) {
   if (page.cut) parts.unshift(`<p class="hint">This page is not part of the book: it is left out of the contents and the search.</p>`);
   if (page.embed && pages.has(page.embed)) {
     const e = pages.get(page.embed);
-    parts.push(`<div class="fs-codex-embed"><h3>${link(e.id, e.title)}${e.badge ? ` <span class="fs-codex-badge">${escapeHtml(e.badge)}</span>` : ""}</h3>${e.subtitle ? `<div class="fs-sub">${escapeHtml(e.subtitle)}</div>` : ""}${renderPage(e, { gm })}</div>`);
+    parts.push(`<div class="fs-codex-embed"><h3>${link(e.id, e.title)}${e.badge ? ` <span class="fs-codex-badge">${escapeHtml(e.badge)}</span>` : ""}</h3>${e.subtitle ? `<div class="fs-sub">${escapeHtml(e.subtitle)}</div>` : ""}${renderPage(e, { gm, hidden })}</div>`);
   }
   return parts.join("");
 }

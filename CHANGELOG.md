@@ -2,6 +2,11 @@
 
 Newest first. Short notes; the rules as implemented are in `dev/AUTOMATION.md`.
 
+**0.108.1:** The Codex's Bestiary is for the GM alone.
+- **Players** no longer get *Part Six - Bestiary* (its rules page, every creature, the Bestiary Backgrounds, the creatures' skill trees and each of their abilities): it is left out of the contents, the Contents page, the search, previous / next and every link on other pages, `/codex <a creature>` searches instead of opening, and a link that still leads there (a journal, a sheet of a creature the player runs) opens a page that says *That page is for the GM.* The GM sees all of it without the eye button (that button still only shows what the world hides).
+- **Judgment calls:** the *Pinned* and *Dormant* status pages stay readable (a player can see those on a token). A player running a bound Omen reads its abilities on its sheet, not in the Codex. Not a setting: say so if a world should be able to open the Bestiary to its players.
+- **New or changed UI** (for the designer): a small **GM only** tag after the Bestiary's Part heading in the contents and after the title of each of its pages (the GM's view only); the line *That page is for the GM.* where a player would have seen the page.
+
 **0.108.0:** The Codex is laid out as a book.
 - **Contents:** a **Quick Reference** first, then the Rules doc's own Parts and chapters (Ch1 to Ch13, with the doc's numbers), then the other docs as further Parts: Ancestry, Background and Culture (Ch14 to Ch16), Skill Trees (Ch17 Martial, Ch18 Mental, Ch19 Magic, Ch20 Generic Groups), Equipment (Ch21 to Ch27), Bestiary (Ch28), and **Appendices A to J** (weapon types, tags, materials, Foci / Shrouds / Affixes, Icon Forms, Combo spells, items, stats / Sizes / damage types, statuses and conditions, the licence). No page id changed: every link, journal `@Codex[...]` and book icon still opens its page.
 - **Quick Reference** (ten pages of numbered steps, costs and tables, every line linked to its rule): Your Turn, Attacking and Dodging, Dealing Damage, Checks, Conditions at a Glance, Moving, Force and Falling, Rest and Recovery, Casting a Spell, Manifesting a Wonder. It is a summary written from the docs (`module/codex-book.mjs`); the linked rule is the one that counts.

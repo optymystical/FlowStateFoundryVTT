@@ -99,6 +99,23 @@ console.log("== The book");
   ok(!last.next && last.prev && !first.prev && first.next && new Set(ix.book.order).size === ix.book.order.length, "The reading order has a first and a last page, and no page twice");
   const skip = C.bookFrame("doc:rules/ch11-combat-rules/grappling", { visible: id => !id.endsWith("pushing") });
   ok(skip.next.id.endsWith("cover"), "Previous and next step over a page the reader can't see");
+  // The Bestiary is the GM's: its Part, creatures, Backgrounds, trees and their abilities.
+  const { ANCESTRIES, BACKGROUNDS } = await import("../../module/abc-rules.mjs");
+  const beast = Object.values(ANCESTRIES).find(a => a.bestiary), folk = Object.values(ANCESTRIES).find(a => !a.bestiary);
+  const beastTree = TREES.find(t => t.archetype === "ancestry" && !t.rulesOnly && t.ancestries?.length && t.ancestries.every(a => ANCESTRIES[a]?.bestiary));
+  const beastEntry = C.codexId.entry(beastTree.id, beastTree.tiers.flatMap(t => t.entries).find(e => e.name).name);
+  const gmIds = ["book:part:bestiary", "abc:bestiary", "tree:ancestry-bestiary-rules", `abc:ancestry:${beast.id}`, `abc:background:${Object.values(BACKGROUNDS).find(b => b.bestiary).id}`, `tree:${beastTree.id}`, beastEntry];
+  ok(gmIds.every(id => ix.pages.get(id)?.gmOnly), `The Bestiary's pages are for the GM (its Part and chapter, ${beast.name}, a Bestiary Background, ${beastTree.name} and its abilities)`);
+  const open = [...ix.pages.values()].filter(p => p.gmOnly).length;
+  ok(!ix.pages.get(`abc:ancestry:${folk.id}`).gmOnly && !ix.pages.get("abc:rules").gmOnly && !ix.pages.get("status:dormant")?.gmOnly && !ix.pages.get(C.HOME).gmOnly && open > 50 && open < ix.pages.size / 2, `...and nothing else is (${open} of ${ix.pages.size} pages)`);
+  ok(!C.searchCodex(beast.name).some(p => p.gmOnly) && !C.searchCodex("bestiary").some(p => p.gmOnly) && C.searchCodex(beast.name, { gm: true }).some(p => p.id === `abc:ancestry:${beast.id}`) && C.searchCodex(beast.name, { gm: true, hidden: false }).some(p => p.id === `abc:ancestry:${beast.id}`),
+    "A player's search doesn't find them; a GM's does, without asking for what the world hides");
+  const leaks = [...ix.pages.values()].filter(p => !p.gmOnly).flatMap(p => (C.renderPage(p).match(/data-codex="([^"]+)"/g) ?? []).map(x => x.slice(12, -1).replace(/&amp;/g, "&").replace(/&#39;/g, "'")).filter(id => ix.pages.get(id)?.gmOnly).map(id => `${p.id} → ${id}`));
+  ok(!leaks.length, `No page a player reads links into the Bestiary${leaks.length ? ` (${leaks.slice(0, 5).join("; ")})` : ""}`);
+  ok(!C.renderPage(ix.pages.get(C.HOME)).includes("Bestiary") && C.renderPage(ix.pages.get(C.HOME), { gm: true }).includes('data-codex="abc:bestiary"') && C.canRead(ix.pages.get("abc:bestiary"), { gm: true }) && !C.canRead(ix.pages.get("abc:bestiary")) && !C.canRead(ix.pages.get("abc:bestiary"), { hidden: true }),
+    "The Contents page lists the Bestiary for the GM only");
+  const around = C.bookFrame(ix.book.order[ix.book.order.indexOf("book:part:bestiary") - 1], { visible: id => C.canRead(ix.pages.get(id)) });
+  ok(around.next && !ix.pages.get(around.next.id).gmOnly, `A player's next page steps over the Bestiary (to ${around.next?.title})`);
 }
 
 console.log("== The window");
@@ -110,7 +127,7 @@ console.log("== The window");
   const tpl = H.compile(fs.readFileSync(new URL("../../templates/codex.hbs", import.meta.url), "utf8"));
   const app = A.openCodex(); foundry.applications.instances.set("flowstate-codex", app);
   let ctx = await app._prepareContext(), html = tpl(ctx);
-  ok(ctx.home && ctx.page.id === C.HOME && !ctx.pager && html.includes("The Codex") && html.includes('data-action="contents"') && (html.match(/class="fs-codex-part/g) ?? []).length === 9, "It opens on the Contents, with the nine Parts down the side");
+  ok(ctx.home && ctx.page.id === C.HOME && !ctx.pager && html.includes("The Codex") && html.includes('data-action="contents"') && (html.match(/class="fs-codex-part/g) ?? []).length === 8 && !html.includes("Bestiary"), "It opens on the Contents, with a player's eight Parts down the side (no Bestiary)");
   ok(html.includes('<ul class="fs-codex-flat">') && html.includes('data-codex="quick:damage"') && !html.includes('data-codex="doc:rules/ch11-combat-rules/grappling"'), "The Quick Reference is open; chapters start closed");
   A.openCodex("doc:rules/ch11-combat-rules/grappling");
   ctx = await app._prepareContext(); html = tpl(ctx);
@@ -123,6 +140,13 @@ console.log("== The window");
   A.openCodex("abc:rules");
   ctx = await app._prepareContext();
   ok(ctx.page.title === "Ch14 - Ancestries" && ctx.page.subtitle === "Ancestry, Background and Culture", "...and keeps its own name under it when that differs");
+  A.openCodex("abc:bestiary"); ctx = await app._prepareContext(); html = tpl(ctx);
+  ok(!ctx.page && ctx.forGM && html.includes("That page is for the GM.") && !html.includes("Part Six") && !A.readable("abc:bestiary") && A.codexLink("abc:bestiary") === "" && A.codexLink("abc:bestiary", { label: "Bestiary" }) === "Bestiary" && A.readable("tag:fast"),
+    "A player who follows a link into the Bestiary is told it's the GM's; the system gives players no link to it");
+  game.user.isGM = true; ctx = await app._prepareContext(); html = tpl(ctx);
+  ok(ctx.page?.id === "abc:bestiary" && ctx.page.gmOnly && !app.showHidden && (html.match(/class="fs-codex-part/g) ?? []).length === 9 && (html.match(/>GM only</g) ?? []).length === 2 && A.readable("abc:bestiary") && A.codexLink("abc:bestiary").includes('data-codex="abc:bestiary"'),
+    "The GM reads it without asking (nine Parts), with GM only on the Part and the page");
+  game.user.isGM = false; A.openCodex("abc:rules");
   app.query = "grapple"; ctx = await app._prepareContext();
   ok(ctx.results.length > 3 && ctx.results.every(r => r.subtitle), "Search results say where each page is");
   app.query = "";

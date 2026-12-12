@@ -84,5 +84,68 @@ B.system.conditions.electric = 3; B.system.ap.value = 6;
 await actions.clearCondition(B, "electric");
 ok2(B.system.conditions.electric === 3 && B.system.ap.value === 6, "Electric Stains can't be removed");
 
+console.log("== Melt: Melted Stains (Acid)");
+const mc = R.addStacks({ stain: 4 }, "stain", 6, { melted: 6 });
+ok2(mc.stain === 10 && mc.melted === 6, "Stains from a Spell with Melt are counted as Melted");
+ok2(!("melted" in R.addStacks(c0, "stain", 2)) && !("melted" in R.addStacks(c0, "searing", 2)), "With no Melt nothing is counted");
+ok2(R.meltedTotal({ stain: 3, melted: 9 }) === 3 && R.meltedPart({ stain: 6, solid: 4, melted: 5 }, 6) === 3, "Never more Melted than there are Stains; each kind has the same share");
+const mo = R.addStacks({ stain: 10, melted: 10 }, "searing", 4);
+ok2(mo.stain === 0 && mo.searing === 4 && mo.melted === 0, "Stains that are overridden take their Melted count with them");
+const md = R.dropStacks({ stain: 6, solid: 4, melted: 5 }, "stain");
+ok2(md.stain === 0 && md.melted === 2, "Removing one kind removes its share of the Melted ones");
+const mt = R.tickAmounts({ ignite: 4, stain: 6, searing: 4, electric: 0, melted: 5 });
+ok2(mt.melted.acid === 5 && mt.melted.heat === 2 && mt.heat === 8 && mt.acid === 10, "Half the Stains Melted: half of each tick they deal");
+
+const mockArmor = (owner, conditions = {}) => {
+  const a = { id: "ar", name: "Plate", type: "armor", uuid: `${owner.uuid}.Item.ar`, isOwner: true, system: { profile: { valid: true, limit: 10 }, broken: false, durability: { value: 500, max: 500 }, wear: 0, conditions: { ignite: 0, stain: 0, solid: 0, searing: 0, frozen: 0, electric: 0, ...conditions } } };
+  a.update = async u => { for (const [k, v] of Object.entries(u)) { set(a, k, v); if (k === "system.wear") a.system.durability.value = 500 - v; } };
+  owner.system.armor = a; uuids.set(a.uuid, a);
+  return a;
+};
+// A Stain on the creature: its tick is ordinary damage, and the armor that soaks it loses half as much again when the Stain is Melted.
+const tick = async (name, conditions) => {
+  const a = mkActor(name, { conditions: { ignite: 0, stain: 0, slow: 0, haste: 0, solid: 0, searing: 0, frozen: 0, electric: 0, ...conditions } });
+  const ar = mockArmor(a), hp = a.system.hp.value;
+  messages.length = 0;
+  await actions.endOfTurn(a);
+  return { wear: ar.system.wear, lost: hp - a.system.hp.value, card: text(messages.at(-1)) };
+};
+const plain = await tick("Plain", { stain: 30 }), melted = await tick("Melted", { stain: 30, melted: 30 }), half = await tick("Half", { stain: 30, melted: 15 });
+ok2(plain.wear > 0 && melted.wear === Math.floor(plain.wear * 1.5) && melted.lost === plain.lost, `A Melted Stain's tick: the armor loses half as much again (${plain.wear} → ${melted.wear}), the creature the same (${melted.lost})`);
+ok2(half.wear === Math.floor(plain.wear * 1.25), `Half of them Melted: half as Strengthened (${half.wear})`);
+ok2(/Melted: Strengthened against objects/.test(melted.card) && /15 of it Melted/.test(half.card) && !/Melt/.test(plain.card), "The End of Turn card says so");
+// Stains on an object itself (armor that soaked the hit, an item aimed at).
+const W = mkActor("Wearer2");
+const wa = mockArmor(W, { stain: 8, melted: 8 });
+await actions.endOfTurn(W);
+ok2(wa.system.wear === 12, `Armor with 8 Melted Stains of its own takes 12 (${wa.system.wear})`);
+wa.system.wear = 0; wa.system.conditions.melted = 4; messages.length = 0;
+await actions.endOfTurn(W);
+ok2(wa.system.wear === 10 && /Plate takes 10 from its own Ignite\/Stain \(Melt: \+2\)/.test(text(messages.at(-1))), `…and 10 with 4 of the 8 Melted (${wa.system.wear})`);
+// An NPC that is an object takes the Strengthened tick itself.
+const crate = mkActor("Crate", { conditions: { ignite: 0, stain: 10, slow: 0, haste: 0, solid: 0, searing: 0, frozen: 0, electric: 0, melted: 10 } });
+crate.type = "npc"; crate.flags.flowstate = { object: true };
+let chp = crate.system.hp.value;
+await actions.endOfTurn(crate);
+ok2(chp - crate.system.hp.value === 15, `An object NPC with 10 Melted Stains takes 15 (${chp - crate.system.hp.value})`);
+crate.flags.flowstate.object = false; chp = crate.system.hp.value;
+await actions.endOfTurn(crate);
+ok2(chp - crate.system.hp.value === 10, `…and 10 when it's a creature (${chp - crate.system.hp.value})`);
+// Giving, removing and passing on.
+const G = mkActor("Stained");
+line = await actions.giveStacks(G, "stain", 5, { outcome: { toHp: 3, armorLoss: 0 }, melt: true });
+ok2(G.system.conditions.stain === 5 && G.system.conditions.melted === 5 && /\(Melted\)/.test(line), "giveStacks: Stains from a Melt Spell are marked Melted");
+await actions.giveStacks(G, "stain", 5, { outcome: { toHp: 3, armorLoss: 0 } });
+await actions.giveStacks(G, "ignite", 5, { outcome: { toHp: 3, armorLoss: 0 }, melt: true });
+ok2(G.system.conditions.stain === 10 && G.system.conditions.melted === 5, "…other Stains and Ignite are not");
+G.system.ap.value = 6; combat.combatant = { actor: G };
+await actions.clearCondition(G, "stain");
+ok2(G.system.conditions.stain === 0 && G.system.conditions.melted === 0, "Removing the Stains removes their Melted count");
+const E = mkActor("Charged", { conditions: { ignite: 0, stain: 0, slow: 0, haste: 0, solid: 0, searing: 0, frozen: 0, electric: 6, melted: 6 } });
+E.flags.flowstate = { electricBy: "Actor.Caster" };
+messages.length = 0;
+await actions.endOfTurn(E);
+ok2(E.system.conditions.electric === 0 && E.system.conditions.melted === 0 && messages.at(-1).flags.flowstate.electric.melted === 6, "Electric Stains that go off carry their Melted count to whoever they're passed to");
+
 console.log(fails ? `\n${fails} FAILED` : "\nAll stain checks passed");
 if (fails) process.exit(1);

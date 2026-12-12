@@ -2,7 +2,18 @@
 
 Newest first. Short notes; the rules as implemented are in `dev/AUTOMATION.md`.
 
-**0.109.2:** Rend (Striker) and Melt (Acid) work against an NPC that is an object: the damage that reaches it, its Cleave included, is Strengthened (Rend twice with Shred), after the Limits of whatever was in the way. The damage card's outcome says so ("Rend: Crate is an object, so the damage to it is Strengthened (30 → 45)"). Melt covers the spell's hit, as it does for armor; a Stain's end of turn damage isn't Strengthened by it (it never was, on armor either). No other UI change.
+**0.109.3:** Melt (Acid) covers its Stains: the Stains a Spell with Melt applies are counted as Melted (`conditions.melted`, on the creature, its armor or an item aimed at), and their damage to objects is Strengthened.
+- **A Stain on a creature** ticks as before; whatever object soaks the tick (armor, a Shield, a Shroud) loses half as much again, and an NPC that is an object takes half as much again itself. The creature's own HP loss doesn't change.
+- **A Stain on an object** (armor that soaked the hit, an item aimed at): the object takes half as much again from it each turn.
+- **Mixed Stains:** when only some of a holder's Stains are Melted, that share of each tick is Strengthened (15 Melted of 30: a quarter more). Searing Stains' heat and Electric Stains' radiation count too; Electric Stains passed on keep their Melted count.
+- **Catalyst:** the Stains it sets off are Strengthened against objects when the Spell has Melt, else by their Melted share.
+- **Lingering Combos with Melt** (a Poison, Charm or Hex Combo): their damage is Strengthened against objects and their Stains are Melted, where before Melt did nothing for them.
+- **Judgment calls:** Melted is a count beside the Stain stacks, not a Stain of its own, so it works with every kind (Solid, Searing, Frozen, Electric) and removing a kind removes its share. Feed's extra stacks on a Melt Spell are Melted too.
+- **New or changed UI** (for the designer):
+  - *Character sheet, Misc tab, Conditions:* a new number row under Electric Stain, **of them Melted** (with a tooltip); the *Objects:* hint adds "(8 Melted)" after an object's stacks.
+  - *Chat:* a Stain line ends with "(Melted)" when the Spell had Melt; the End of Turn card says "30 Acid from Stain (Melted: Strengthened against objects)" or "(15 of it Melted: …)", and "Plate takes 12 from its own Ignite/Stain (Melt: +4)".
+
+**0.109.2:** Rend (Striker) and Melt (Acid) work against an NPC that is an object: the damage that reaches it, its Cleave included, is Strengthened (Rend twice with Shred), after the Limits of whatever was in the way. The damage card's outcome says so ("Rend: Crate is an object, so the damage to it is Strengthened (30 → 45)"). Melt covers the spell's hit, as it does for armor. No other UI change.
 
 **0.109.1:** Cleave works against an NPC that is an object (the Object tick, or a fixed dodge with the world setting on): the Cleave left after whatever is in the way (its armor, a Shield) lands on its HP, where before it was lost with "no object in the way". The damage card's Cleave note and outcome line say so; the Cleave tag's text lists it. No UI change beyond those two lines of card text.
 

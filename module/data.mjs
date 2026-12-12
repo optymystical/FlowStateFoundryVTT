@@ -13,7 +13,8 @@ import { tiers as bestiaryTiers } from "./bestiary-rules.mjs";
 const f = foundry.data.fields;
 const int = (initial = 0, opts = {}) => new f.NumberField({ required: true, nullable: false, integer: true, initial, ...opts });
 /** Ignite and Stain stacks on an object (armor, or a held or worn item that was aimed at). */
-const objectConditions = () => new f.SchemaField({ ignite: int(0, { min: 0 }), stain: int(0, { min: 0 }), solid: int(0, { min: 0 }), searing: int(0, { min: 0 }), frozen: int(0, { min: 0 }), electric: int(0, { min: 0 }) });
+const objectConditions = () => new f.SchemaField({ ignite: int(0, { min: 0 }), stain: int(0, { min: 0 }), solid: int(0, { min: 0 }), searing: int(0, { min: 0 }), frozen: int(0, { min: 0 }), electric: int(0, { min: 0 }),
+  melted: int(0, { min: 0 }) });          // how many of the Stain stacks came from a Spell with Melt
 
 /* ---- The item catalog link (catalog.mjs has the rules) ---- */
 
@@ -111,7 +112,8 @@ export class FlowStateActorData extends foundry.abstract.TypeDataModel {
         stain: int(0, { min: 0 }),
         slow: int(0, { min: 0 }),
         haste: int(0, { min: 0 }),
-        solid: int(0, { min: 0 }), searing: int(0, { min: 0 }), frozen: int(0, { min: 0 }), electric: int(0, { min: 0 })   // Stain variants (Magic)
+        solid: int(0, { min: 0 }), searing: int(0, { min: 0 }), frozen: int(0, { min: 0 }), electric: int(0, { min: 0 }),  // Stain variants (Magic)
+        melted: int(0, { min: 0 })                                         // how many of the Stain stacks (any kind) came from a Spell with Melt
       }),
       lift: int(0, { min: 0 }),
       magical: new f.BooleanField({ initial: false }),      // fully Magical: not Weakened by Arcane

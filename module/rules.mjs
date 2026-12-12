@@ -275,21 +275,39 @@ const SPECIAL_STAINS = ["searing", "frozen", "electric"];
 export const igniteTotal = c => (c?.ignite ?? 0) + (c?.searing ?? 0);
 /** Every kind of Stain stack. */
 export const stainTotal = c => Object.keys(STAIN_VARIANTS).reduce((n, k) => n + (c?.[k] ?? 0), 0);
+/** Melt (Acid): how many of a holder's Stain stacks came from a Spell with Melt (`melted`, kept beside the stacks; never more than the Stains there are). */
+export const meltedTotal = c => Math.max(0, Math.min(Math.floor(c?.melted ?? 0), stainTotal(c)));
+/** The Melted ones among `n` of a holder's Stain stacks: every kind of Stain has the same share. */
+export function meltedPart(c, n) {
+  const all = stainTotal(c);
+  return all > 0 && n > 0 ? Math.min(n, Math.round(n * meltedTotal(c) / all)) : 0;
+}
 
 /**
  * The conditions after adding stacks (a flat { key: value } update). Searing, Frozen and Electric Stains override the other Stain types.
- * `c` = current { ignite, stain, solid, searing, frozen, electric }.
+ * `c` = current { ignite, stain, solid, searing, frozen, electric, melted }. `melted`: how many of the new Stain stacks came from a Spell with Melt
+ * (the result then carries the holder's new `melted` count, as it does when an override takes Melted stacks away).
  */
-export function addStacks(c, kind, n) {
+export function addStacks(c, kind, n, { melted = 0 } = {}) {
   const out = {};
   const amount = Math.max(0, Math.floor(n));
   if (!amount) return out;
   if (kind === "ignite") return { ignite: (c?.ignite ?? 0) + amount };
+  let melt = meltedTotal(c);
   if (SPECIAL_STAINS.includes(kind)) {
+    melt = meltedPart(c, c?.[kind] ?? 0);          // the other kinds are overridden, and their Melted stacks go with them
     for (const k of Object.keys(STAIN_VARIANTS)) out[k] = k === kind ? (c?.[k] ?? 0) + amount : 0;
-    return out;
-  }
-  return { [kind]: (c?.[kind] ?? 0) + amount };
+  } else out[kind] = (c?.[kind] ?? 0) + amount;
+  melt += Math.min(amount, Math.max(0, Math.floor(Number(melted) || 0)));
+  if (melt !== (c?.melted ?? 0)) out.melted = melt;
+  return out;
+}
+
+/** The conditions after every stack of one kind is removed (a flat update): its Melted stacks go with it. */
+export function dropStacks(c, kind) {
+  const out = { [kind]: 0 };
+  if (kind !== "ignite" && (c?.melted ?? 0) > 0) out.melted = meltedTotal(c) - meltedPart(c, c?.[kind] ?? 0);
+  return out;
 }
 
 /** Freeze every Stain the creature has into Frozen Stains (Cold + Acid), adding `extra` new stacks. */
@@ -298,12 +316,14 @@ export function freezeStains(c, extra = 0) {
   return Object.fromEntries(Object.keys(STAIN_VARIANTS).map(k => [k, k === "frozen" ? total : 0]));
 }
 
-/** Damage and Energy loss from a set of conditions at the end of the creature's turn. */
+/** Damage and Energy loss from a set of conditions at the end of the creature's turn. `melted`: how much of each comes from Melted Stains (Melt: Strengthened against objects). */
 export function tickAmounts(c) {
+  const acid = (c?.stain ?? 0) + (c?.solid ?? 0) + (c?.searing ?? 0) + (c?.frozen ?? 0);
   return {
     heat: (c?.ignite ?? 0) + (c?.searing ?? 0),
-    acid: (c?.stain ?? 0) + (c?.solid ?? 0) + (c?.searing ?? 0) + (c?.frozen ?? 0),
+    acid,
     radiation: c?.electric ?? 0,
-    energy: c?.frozen ?? 0
+    energy: c?.frozen ?? 0,
+    melted: { heat: meltedPart(c, c?.searing ?? 0), acid: meltedPart(c, acid), radiation: meltedPart(c, c?.electric ?? 0) }
   };
 }

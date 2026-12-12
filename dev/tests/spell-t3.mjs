@@ -187,6 +187,11 @@ ok2(gob.system.energy.value === 85, `Frost + Poison: cold damage and Energy remo
 pe = await poisoned("magic-acid:glob", {}, "magic-venomancy:poison");
 seq = [1, 14]; await A.turnStart(gob);
 ok2(gob.system.conditions.stain === 14, `Glob + Poison: Stain stacks equal to the damage (${gob.system.conditions.stain})`);
+ok2(!gob.system.conditions.melted, "…and without Melt none of them are Melted");
+pe = await poisoned("magic-acid:glob", { [M("magic-acid:melt")]: true }, "magic-venomancy:poison");
+ok2(pe?.flags.flowstate.spellEffect.melt === true, "Glob + Poison with Melt: the Poison remembers the Melt");
+{ const before = gob.system.conditions.stain ?? 0; seq = [1, 14]; await A.turnStart(gob);
+  ok2(gob.system.conditions.stain === before + 14 && gob.system.conditions.melted === 14, `…and the Stains it applies are Melted (${gob.system.conditions.melted} of ${gob.system.conditions.stain})`); }
 pe = await poisoned("magic-gravity:force", {}, "magic-venomancy:poison");
 seq = [1, 1000]; await A.turnStart(gob);
 ok2(lastMsgWith("knockback") && /Force/.test(text(messages.at(-1))), "Force + Poison: the failed check applies Force (a direction button), not health loss");

@@ -42,6 +42,7 @@ Types: `character` and `npc` (the same data model), plus `pile` (dropped items, 
 | `energy.bonus` | integer | An Energy potion's bonus pool. Leave it at 0. |
 | `ap.value`, `rp.value` | integer | Action and Reaction Points (6 each, refilled each turn). |
 | `conditions.ignite/stain/slow/haste/solid/searing/frozen/electric` | integer | Stacking conditions. Usually 0. |
+| `conditions.melted` | integer | How many of the Stain stacks (any kind) came from a Spell with Melt: their damage to objects is Strengthened. Never counted past the Stains there are. Items' `conditions` have it too. |
 | `currency` | object | `{ c0: amount, c1: amount, ... }`: positional ids of the world's currencies (see Settings). |
 | `senses.sight/hearing/smell` | `"none"`, `"secondary"`, `"primary"`, `"heightened"` | Defaults: primary, primary, secondary. |
 | `magical`, `supernatural` | boolean | Fully Magical (not Weakened by Arcane); Supernatural (Silver and Cold Iron are Strengthened against it). |

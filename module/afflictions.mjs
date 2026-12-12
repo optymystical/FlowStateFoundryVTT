@@ -107,7 +107,7 @@ export async function onHit({ attacker, target, o, result, entry, profile, dodge
   }
   if (a.kind === "charm") {
     if (a.combo) {
-      await putSpellEffect(target, { kind: "charm", stack: true, onTargetTurn: true, pending: true, caster: attacker.uuid, ritualOf, name: `${profile.name}`, combo: a.combo, power,
+      await putSpellEffect(target, { kind: "charm", stack: true, onTargetTurn: true, pending: true, caster: attacker.uuid, ritualOf, name: `${profile.name}`, combo: a.combo, power, melt: !!m.melt,
         ingrained: !!m.ingrained, req: needOf(3, power, stacks), cloud: !!m.cloud, contested: !!a.contested, critStacks: a.combo.critStrength ? base.crit : 0, stacks: base.stacks,
         description: `At the start of their next turn they roll a Willpower check (${needOf(3, power, stacks)} or higher); on a failure they hurt themselves (${dice(a.combo.dice[0] * power, a.combo.dice[1])} ${typeLabel(a.combo.type)}${stackNote(stacks)}).` });
       out.html = `<div class="fs-notes">${esc(profile.name)} hit. The result goes to the caster and the GM.</div>`;
@@ -182,7 +182,7 @@ function poisonData(a, sp, base, ch = {}) {
     kind: a.kind, caster: base.caster, ritualOf: base.ritualOf, ritual: !!base.ritualOf,
     n: (a.dice?.[0] ?? 0) * p, sides: a.dice?.[1] ?? 6, type: a.type ?? "health",
     bypassArmor: !!a.bypassArmor, force: !!a.force, livingDie: a.livingDie ?? 0, halfStrength: !!a.halfStrength, dodgeDie: a.dodgeDie ? applyStacks(a.dodgeDie * p, base.stacks ?? 0) : 0, stacks: base.stacks ?? 0,
-    ignite: !!a.ignite, stain: !!a.stain, energy: !!a.energy, arc: !!a.arc,
+    ignite: !!a.ignite, stain: !!a.stain, energy: !!a.energy, arc: !!a.arc, melt: !!m.melt,
     prolong: m.prolong ?? 0, lethality: m.lethality ?? 0, potency: !!m.potency, virality: !!m.virality,
     combined: a.combined ?? null, comboReq: needOf(a.req ?? 0, p, base.stacks), req: needOf(3, p, base.stacks), contested: !!a.contested, charmRoll: ch.charmRoll || "attack", hex: ch.hex ?? null, hexDie: ch.hexDie ?? null,
     power: p, procs: 0, checks: 0
@@ -241,7 +241,7 @@ async function poisonTick(actor, e) {
       html.push(`<div class="fs-result">${esc(actor.name)} fails: ${dice(d.n, die)} = ${dmg.total}${stacks ? ` (${stacks > 0 ? "Strengthened" : "Weakened"} ×${Math.abs(stacks)} → ${total})` : ""} ${typeLabel(d.type)}${d.livingDie && living ? ` (+${d.livingDie} die size: living)` : ""}${d.lethality && d.procs ? ` (Lethality: d${sides})` : ""}.</div>`);
       const extra = await dealDamage(actor, total, d, html);
       if (d.ignite) html.push(await stackLine(actor, "ignite", extra.dealt, extra.outcome, caster));
-      if (d.stain) html.push(await stackLine(actor, "stain", extra.dealt, extra.outcome, caster));
+      if (d.stain) html.push(await stackLine(actor, "stain", extra.dealt, extra.outcome, caster, !!d.melt));
       if (d.energy) { const r = await removeEnergy(actor, total); html.push(`<div class="fs-result">${esc(actor.name)} loses <strong>${r.removed} Energy</strong> (${r.remaining} left).</div>`); }
       if (d.arc && caster) acts.push({ act: "arc", from: actor.uuid, attacker: caster.uuid, n: d.n, sides: die, type: d.type, stacks: d.stacks ?? 0, label: "Radiation Poison" });
     }
@@ -259,14 +259,14 @@ async function poisonTick(actor, e) {
 async function dealDamage(actor, total, d, html) {
   const health = d.type === "health";
   const type = health ? "arcane" : d.type;
-  const opts = { bypass: health, ignoreArmor: !!d.bypassArmor, archetype: "magic", fromHex: !!d.fromHex };
+  const opts = { bypass: health, ignoreArmor: !!d.bypassArmor, archetype: "magic", fromHex: !!d.fromHex, rend: d.melt ? { stacks: 1, label: "Melt" } : null };
   const outcome = await damageOutcome(actor, total, type, opts);
   const res = await requestDamage(actor, total, type, 0, null, { wantResult: true, silent: true, ...opts });
   if (!health) html.push(`<ul class="fs-list">${outcome.lines.map(l => `<li>${l}</li>`).join("")}</ul>`);
   return { outcome, dealt: total - Math.min(total, res?.reduced ?? 0) };      // a Ward or a Wonder may have taken some off: stacks "equal to the damage" go by what was dealt
 }
-async function stackLine(actor, kind, amount, outcome, caster) {
-  const line = await giveStacks(actor, kind, amount, { outcome: outcome ?? null, caster });
+async function stackLine(actor, kind, amount, outcome, caster, melt = false) {
+  const line = await giveStacks(actor, kind, amount, { outcome: outcome ?? null, caster, melt });
   return line ? `<div class="fs-result">${line}</div>` : "";
 }
 /** Force from a lingering effect: the caster picks the direction on the card's button. */
@@ -289,6 +289,7 @@ export function hexData(a, sp, base, ch, profile, extra = {}) {
   return { ...hexBase(base.caster, p, base.ritualOf), trigger, roll: hx.roll || "attack", outcome: hx.outcome || "fail", detail: hx.detail || "",
     n: a.dice[0] * p, sides: a.dice[1], type: a.type, linger: m.linger ?? 0, fester: m.fester ?? 0, unravel: !!m.unravel, consume: !!m.consume,
     livingDie: a.livingDie ?? 0, halfStacks: a.halfStacks ?? 0,          // Cut + Hex, Stab + Hex
+    melt: !!m.melt,                                                       // Melt: its damage and its Stains are Strengthened against objects
     extra: Object.keys(scaled).length ? scaled : null, hexDie: ch.hexDie || "dodge", contested: !!a.contested, procs: 0, checks: 0, triggers: 0, stacks: base.stacks ?? 0, req: needOf(3, p, base.stacks), ...extra };
 }
 
@@ -369,7 +370,7 @@ async function fireHex(actor, e) {
     const ex = d.extra ?? {};
     if (ex.force) { const f = await forceRoll(caster, actor, { n: ex.force[0], sides: ex.force[1] }, cast); html.push(f.html); rolls.push(...f.rolls); push = f.push; }
     if (ex.ignite) { const r = await roll(dice(ex.ignite[0], ex.ignite[1])); rolls.push(r); html.push(await stackLine(actor, "ignite", applyStacks(r.total, cast), out.outcome, caster)); }
-    if (ex.stain) { const r = await roll(dice(ex.stain[0], ex.stain[1])); rolls.push(r); html.push(await stackLine(actor, "stain", applyStacks(r.total, cast), out.outcome, caster)); }
+    if (ex.stain) { const r = await roll(dice(ex.stain[0], ex.stain[1])); rolls.push(r); html.push(await stackLine(actor, "stain", applyStacks(r.total, cast), out.outcome, caster, !!d.melt)); }
     if (ex.energy) { const r = await roll(dice(ex.energy[0], ex.energy[1])); rolls.push(r); const rm = await removeEnergy(actor, applyStacks(r.total, cast)); html.push(`<div class="fs-result">${esc(actor.name)} loses <strong>${rm.removed} Energy</strong> (${rm.remaining} left).</div>`); }
     if (ex.dieDown) {
       const choice = d.hexDie === "attack" ? { key: "attackDie", n: 6, label: "attack" } : { key: "dodgeDie", n: 3, label: "dodge" };
@@ -457,9 +458,9 @@ async function comboCheck(actor, e, req = null) {
       const cs = (d.stacks ?? d.critStacks ?? 0) + arcanePen(actor, cb.type);          // every stack the Charm was cast with (a crit, the caster's)
       const total = applyStacks(r.total, cs);
       html.push(`<div class="fs-result">${esc(actor.name)} fails and hurts themselves: ${dice(n, cb.dice[1])} = ${r.total}${cs ? ` (${cs > 0 ? "Strengthened" : "Weakened"} ×${Math.abs(cs)} → ${total})` : ""} ${typeLabel(cb.type)}, in a way that seems natural. <em>The GM can lower it if it's too large to make sense.</em></div>`);
-      const out = await dealDamage(actor, total, { type: cb.type, bypassArmor: false }, html);
+      const out = await dealDamage(actor, total, { type: cb.type, bypassArmor: false, melt: !!d.melt }, html);
       if (cb.ignite) html.push(await stackLine(actor, "ignite", out.dealt, out.outcome, caster));
-      if (cb.stain) html.push(await stackLine(actor, "stain", out.dealt, out.outcome, caster));
+      if (cb.stain) html.push(await stackLine(actor, "stain", out.dealt, out.outcome, caster, !!d.melt));
       if (cb.energy) { const rm = await removeEnergy(actor, out.dealt); html.push(`<div class="fs-result">${esc(actor.name)} loses <strong>${rm.removed} Energy</strong> (${rm.remaining} left).</div>`); }
       if (cb.zap) acts.push({ act: "arc", from: actor.uuid, attacker: actor.uuid, n, sides: cb.dice[1], type: "radiation", stacks: 0, label: "Zap an ally", ally: true });
       if (cb.nextRoll) { await setActorFlag(actor, "disrupted", { by: d.caster }); html.push(`<div class="fs-notes">${esc(actor.name)}'s next roll of any kind has Disadvantage (Weakened if it is a damage roll).</div>`); }

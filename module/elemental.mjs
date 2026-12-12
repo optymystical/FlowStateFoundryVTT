@@ -7,7 +7,7 @@ import * as fx from "./spellfx.mjs";
 import {
   giveStacks, requestGM, requestDamage, damageOutcome, putSpellEffect, setActorFlag, pickSceneTarget, performAttack, attackerToken, spellEffects, spellForce, turnKey, registerElemental
 } from "./actions.mjs";
-import { applyStacks, igniteTotal, stainTotal, freezeStains } from "./rules.mjs";
+import { applyStacks, igniteTotal, stainTotal, freezeStains, dropStacks, meltedPart } from "./rules.mjs";
 import { DAMAGE_TYPES } from "./rules.mjs";
 import { esc } from "./html.mjs";
 
@@ -90,7 +90,7 @@ export async function onHit(ctx) {
       const kind = fx.stainKindFor(e.stack.kind, m);
       if (kind === "ignite") igniteGiven += amount;
       stackAmount = amount;
-      const line = await giveStacks(target, kind, amount, { first: e.stack.where === "first" || !!sp.hold, caster: attacker });
+      const line = await giveStacks(target, kind, amount, { first: e.stack.where === "first" || !!sp.hold, caster: attacker, melt: !!m.melt });
       if (line) html.push(`<div class="fs-result">${line}</div>`);
       if (kind === "stain" || kind === "solid") await trackStain(target, attacker, amount);
     }
@@ -149,7 +149,7 @@ export async function objectStacks({ o, attacker, target, item, dealt = 0, profi
     if (e.stack.crushAcid) amount = applyStacks(power, st) + 2 * Math.max(0, entryTotal - dodgeTotal);
     else if (e.stack.dice) { const r = await roll(`${e.stack.dice[0] * power}d${e.stack.dice[1]}`); rolls.push(r); amount = applyStacks(r.total, st); }
     else amount = e.stack.per !== undefined ? fx.amountSpec(e.stack, dealt, power) : applyStacks(fx.amountSpec(e.stack, dealt, power), st);          // "that many" stacks go by damage already dealt (stacks included)
-    const line = await giveStacks(target, fx.stainKindFor(e.stack.kind, m), amount, { item, caster: attacker });
+    const line = await giveStacks(target, fx.stainKindFor(e.stack.kind, m), amount, { item, caster: attacker, melt: !!m.melt });
     if (line) html.push(`<div class="fs-result">${line}</div>`);
   }
   return { html: html.join(""), rolls };
@@ -195,7 +195,8 @@ async function igniteTrigger(target) {
   const total = igniteTotal(target.system.conditions);
   if (!(total > 0)) return [];
   const out = [`<div class="fs-notes">Ignition: ${total} Ignite stacks trigger, then burn out.</div>`, await dealDamage(target, total, "heat")];
-  const clear = { "system.conditions.ignite": 0, ...((target.system.conditions?.searing ?? 0) > 0 ? { "system.conditions.searing": 0 } : {}) };
+  const gone = (target.system.conditions?.searing ?? 0) > 0 ? dropStacks(target.system.conditions, "searing") : {};          // Searing Stains burn out too, the Melted ones with them
+  const clear = { "system.conditions.ignite": 0, ...Object.fromEntries(Object.entries(gone).map(([k, v]) => [`system.conditions.${k}`, v])) };
   if (target.isOwner) await target.update(clear); else await requestGM("updateActor", { uuid: target.uuid, data: clear });
   return out;
 }
@@ -235,7 +236,7 @@ export async function afterDamage(ctx) {
       if (amount > 0) {
         const kind = fx.stainKindFor(e.stack.kind, m);
         if (kind === "ignite") igniteGiven += amount;
-        const line = await giveStacks(target, kind, amount, { outcome: e.stack.where === "target" ? { toHp: 1, armorLoss: 0 } : outcome, caster: attacker });
+        const line = await giveStacks(target, kind, amount, { outcome: e.stack.where === "target" ? { toHp: 1, armorLoss: 0 } : outcome, caster: attacker, melt: !!m.melt });
         if (line) html.push(`<div class="fs-result">${line}</div>`);
         if (kind === "stain" || kind === "solid") await trackStain(target, attacker, amount);
       }
@@ -284,7 +285,9 @@ export async function afterDamage(ctx) {
   // Catalyst (Acid T5): the Stains you applied to them deal their damage now.
   if (m.catalyst) {
     const mine = Math.min(stainsFrom(target)[attacker.uuid] ?? 0, stainTotal(target.system.conditions));
-    if (mine > 0) { html.push(`<div class="fs-notes">Catalyst: ${mine} of your Stain stacks go off.</div>`); html.push(await dealDamage(target, mine, "acid")); }
+    // Melt: the Stains' damage to objects is Strengthened: all of it when this Spell has Melt, else the Melted share of those Stains.
+    const melt = mine > 0 ? (m.melt ? 1 : meltedPart(target.system.conditions, mine) / mine) : 0;
+    if (mine > 0) { html.push(`<div class="fs-notes">Catalyst: ${mine} of your Stain stacks go off.</div>`); html.push(await dealDamage(target, mine, "acid", { opts: melt ? { rend: { stacks: melt, label: "Melt" } } : {} })); }
   }
   // Lightning Rod (Radiation T3): the primary target takes 1d10 radiation whenever another target takes damage from this spell.
   if (m["lightning rod"] && sp.chain?.primary && sp.chain.primary !== target.uuid) {

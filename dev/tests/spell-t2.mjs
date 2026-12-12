@@ -193,6 +193,7 @@ reset(); reset2(); card = await hit("magic-acid:glob", { [M("magic-acid:catalyst
 ok2(/Catalyst: 20 of your Stain/.test(text(card)) && orc.system.hp.value === 432 - 20 - 20, `Catalyst: the Stains you applied go off (HP lost ${432 - orc.system.hp.value})`);
 reset(); reset2(); card = await hit("magic-acid:glob", { [M("magic-acid:melt")]: true }, [20]);
 ok2(orc.system.hp.value === 432 - 20, "Melt resolves (it Strengthens damage to objects, so nothing changes with no armor)");
+ok2(cond("stain") === 20 && cond("melted") === 20 && /\(Melted\)/.test(text(card)), `Melt: the Stains it applies are Melted (${cond("melted")} of ${cond("stain")})`);
 
 console.log("== T1 + T2 Combos");
 const C2 = (a, b) => ({ core2: b });

@@ -1,5 +1,5 @@
 import {
-  STATS, DAMAGE_TYPES, poolFormula, applyStacks, stackMultiplier, resolveAttack, resolveFullStealth, objectCrit, resolveForce, pushForce, forceDamage, statMin, addStacks, tickAmounts, stainTotal, STAIN_VARIANTS, downwardProne, heightFt, setRollTotal } from "./rules.mjs";
+  STATS, DAMAGE_TYPES, poolFormula, applyStacks, stackMultiplier, resolveAttack, resolveFullStealth, objectCrit, resolveForce, pushForce, forceDamage, statMin, addStacks, tickAmounts, stainTotal, dropStacks, STAIN_VARIANTS, downwardProne, heightFt, setRollTotal } from "./rules.mjs";
 import { THROW, WEAPON_TYPES, WEAPON_MATERIALS, weaponProfile, effectiveLimit, damageCategories, limitFactor, DAMAGE_CATEGORY } from "./martial.mjs";
 import { AFFIXES, shroudBlocks, affixMultOf, emeraldLimit } from "./magic.mjs";
 import * as skills from "./skills.mjs";
@@ -1784,7 +1784,7 @@ export async function pickUp(pile, item) {
 /** Options carried through the exchange (serializable into chat message flags). */
 const EXCHANGE_KEYS = ["label", "bestiary", "natural", "growth", "type", "damage", "stacks", "physical", "shots", "critStacks", "vsSupernatural",
   "arcaneVsMagic", "sizeStacks", "pierce", "knockback", "knockbackAdd", "push", "stealth", "statusStealth", "melee", "area", "grapple", "grappleOnly",
-  "breakFree", "momentum", "thrasherThrown", "mental", "throwGrappled", "throwForce", "itemUuid", "unarmedWeight", "setKind", "flowChain", "dragonLash", "kickOut", "redirectOf", "bash", "deflectOf", "aimItem", "aimName", "knockInto", "knockbackOf", "smashKb", "autoFollowup", "swift", "turnKey", "leadBlind", "net", "rend", "swordBoard", "shieldToss", "bounceOf", "crunch", "launchForce", "harden", "dodgeNet", "letItRip", "pointBlank", "reachItem", "palisadeFrom", "thrasherGrapple", "getOverHere", "disarm", "omnislash", "fishy", "sliceSlow", "snipe", "overshield", "inABarrel", "curved", "momentumItem", "slamGrappled", "cleave", "striker", "shroudCounterOf", "inflict", "attackType", "spell", "swiftLight", "omega", "rider", "muddy", "magicStealth", "apCost", "dieOf", "dieOverride", "woven", "noRider"];
+  "breakFree", "momentum", "thrasherThrown", "mental", "throwGrappled", "throwForce", "itemUuid", "unarmedWeight", "setKind", "flowChain", "dragonLash", "kickOut", "redirectOf", "bash", "deflectOf", "aimItem", "aimName", "knockInto", "knockbackOf", "smashKb", "autoFollowup", "swift", "turnKey", "leadBlind", "net", "rend", "swordBoard", "shieldToss", "bounceOf", "crunch", "launchForce", "harden", "dodgeNet", "letItRip", "pointBlank", "reachItem", "palisadeFrom", "thrasherGrapple", "getOverHere", "disarm", "omnislash", "fishy", "sliceSlow", "snipe", "overshield", "inABarrel", "curved", "momentumItem", "slamGrappled", "cleave", "striker", "shroudCounterOf", "inflict", "inflictMelted", "attackType", "spell", "swiftLight", "omega", "rider", "muddy", "magicStealth", "apCost", "dieOf", "dieOverride", "woven", "noRider"];
 
 /**
  * Ch8 attack. With targets, starts a step-by-step exchange:
@@ -5403,7 +5403,7 @@ async function postDefense(speaker, attackMessage, index, target, result, dodgeR
     const up = {};
     const inflict = { ...o.inflict };
     for (const k of Object.keys(inflict)) if (inflict[k]) inflict[k] += await feedExtra(attacker, target, k);
-    for (const [k, v] of Object.entries(inflict)) if (v && k !== "slow" && k !== "haste") for (const [ck, cv] of Object.entries(addStacks(c, k, v))) up[`system.conditions.${ck}`] = cv;
+    for (const [k, v] of Object.entries(inflict)) if (v && k !== "slow" && k !== "haste") for (const [ck, cv] of Object.entries(addStacks(c, k, v, { melted: k === "electric" ? o.inflictMelted ?? 0 : 0 }))) up[`system.conditions.${ck}`] = cv;
     for (const [k, v] of Object.entries(inflict)) if (v && (k === "slow" || k === "haste")) up[`system.conditions.${k}`] = (c[k] ?? 0) + v;
     if (Object.keys(up).length) {
       if (target.isOwner) await target.update(up); else await requestGM("updateActor", { uuid: target.uuid, data: up });
@@ -6393,10 +6393,11 @@ export async function damageOutcome(actor, amount, type, { pierce = 0, parryItem
   else if (cleaveToCreature && cleaveLeft > 0) { toHp += cleaveLeft; lines.push(`Cleave: ${cleaveLeft} gets through (Blood and Iron)`); cleaveLeft = 0; }
   else if (cleave > 0 && cleaveLeft === cleave && !weapons.length && !armorLoss && !shrouds.some(x => x.absorbed)) lines.push("Cleave: no object in the way");
   // Rend: Strengthened after the Limits are taken off (objects only).
-  if (rend && (weapons.length || armorLoss)) lines.push("Rend: damage to objects Strengthened");
+  const rendName = rend?.label ?? (magic ? "Melt" : "Rend");
+  if (rend && (weapons.length || armorLoss)) lines.push(`${rendName}: damage to objects Strengthened`);
   // Rend (Striker) and Melt (Acid) Strengthen damage to objects, and an NPC that stands for a thing is one: what reaches it (its Cleave included) is
   // Strengthened, after the Limits of whatever was in the way, like an item aimed at.
-  if (rend && toHp > 0 && isObject(actor)) { const was = toHp; toHp = applyStacks(toHp, rend.stacks); lines.push(`${magic ? "Melt" : "Rend"}: ${esc(actor.name)} is an object, so the damage to it is Strengthened (${was} → ${toHp})`); }
+  if (rend && toHp > 0 && isObject(actor)) { const was = toHp; toHp = applyStacks(toHp, rend.stacks); lines.push(`${rendName}: ${esc(actor.name)} is an object, so the damage to it is Strengthened (${was} → ${toHp})`); }
   const tempHp = [];
   toHp = soakTemp(actor, toHp, lines, tempHp, limitSpent?.temp);
   lines.unshift(`<strong>${toHp}</strong> damage to HP`);
@@ -6844,6 +6845,9 @@ export async function freezeBlockTurnStart(actor) {
   return true;
 }
 
+/** A flat { key: value } of conditions (rules.addStacks / dropStacks) as a document update. */
+const conditionData = up => Object.fromEntries(Object.entries(up).map(([k, v]) => [`system.conditions.${k}`, v]));
+
 /** Ch9 Ignite: put out (2 AP, anyone in melee). Stain: clean (3 AP). */
 export async function clearCondition(actor, key) {
   const base = key === "ignite" ? 2 : STAIN_VARIANTS[key]?.ap;
@@ -6855,38 +6859,38 @@ export async function clearCondition(actor, key) {
   if (!actor.system.conditions[key] && !armor?.system.conditions?.[key] && !burning.length) return;
   if (!(await spendAP(actor, cost, key === "ignite" ? "putting out Ignite" : `removing ${STAIN_VARIANTS[key].label}`))) return;
   if (key === "ignite") await actor.setFlag("flowstate", "ignitePutOut", true);        // Ignite Spread (optional): it doesn't grow while you're putting it out
-  if (actor.system.conditions[key]) await actor.update({ [`system.conditions.${key}`]: 0 });
-  if (armor?.system.conditions?.[key] && !burning.includes(armor)) await armor.update({ [`system.conditions.${key}`]: 0 }, { flowstateSystem: true });
-  for (const i of burning) await i.update({ [`system.conditions.${key}`]: 0 }, { flowstateSystem: true });
+  if (actor.system.conditions[key]) await actor.update(conditionData(dropStacks(actor.system.conditions, key)));
+  if (armor?.system.conditions?.[key] && !burning.includes(armor)) await armor.update(conditionData(dropStacks(armor.system.conditions, key)), { flowstateSystem: true });
+  for (const i of burning) await i.update(conditionData(dropStacks(i.system.conditions, key)), { flowstateSystem: true });
 }
 
 /**
  * Put Ignite/Stain stacks on a creature or its armor. "Whatever is damaged": the creature if the damage reached HP,
  * else the armor that absorbed it. With no damage (`first`), the armor is hit first if it's worn. Returns a chat line.
+ * `melt`: the Stains come from a Spell with Melt (Acid): their damage to objects is Strengthened (the holder's `melted` count).
  */
-export async function giveStacks(target, kind, amount, { outcome = null, first = false, caster = null, item = null } = {}) {
+export async function giveStacks(target, kind, amount, { outcome = null, first = false, caster = null, item = null, melt = false } = {}) {
   amount = Math.floor(amount);
   if (amount <= 0) return "";
   if (caster) amount += await feedExtra(caster, target, kind);          // Feed (Growth): the action applies more
   // A worn or held object that was aimed at directly gets the stacks itself (its Durability takes them down at the end of its holder's turn).
+  const melted = melt && kind !== "ignite" ? amount : 0, meltNote = melted ? " (Melted)" : "";
   if (item) {
-    const upItem = addStacks(item.system.conditions ?? {}, kind, amount);
-    const itemData = Object.fromEntries(Object.entries(upItem).map(([k, v]) => [`system.conditions.${k}`, v]));
+    const itemData = conditionData(addStacks(item.system.conditions ?? {}, kind, amount, { melted }));
     if (item.isOwner !== false) await item.update(itemData, { flowstateSystem: true }); else await requestGM("updateItem", { uuid: item.uuid, data: itemData });
-    return `${esc(target.name)}'s ${esc(item.name)} gets <strong>${amount} ${kind === "ignite" ? "Ignite" : STAIN_VARIANTS[kind]?.label ?? kind}</strong>${amount === 1 ? "" : " stacks"}.`;
+    return `${esc(target.name)}'s ${esc(item.name)} gets <strong>${amount} ${kind === "ignite" ? "Ignite" : STAIN_VARIANTS[kind]?.label ?? kind}</strong>${amount === 1 ? "" : " stacks"}${meltNote}.`;
   }
   if (mentalHook?.blocked?.(target, kind)) return `${esc(target.name)} has been cleansed: ${esc(kind)} can't be applied to them right now.`;
   const armor = target.system?.armor;
   const armorOk = armor && armor.system.profile?.valid && !armor.system.broken;
   const onArmor = armorOk && (first || (outcome && !(outcome.toHp > 0) && outcome.armorLoss > 0));
   const holder = onArmor ? armor : target;
-  const up = addStacks(holder.system.conditions ?? {}, kind, amount);
-  const data = Object.fromEntries(Object.entries(up).map(([k, v]) => [`system.conditions.${k}`, v]));
+  const data = conditionData(addStacks(holder.system.conditions ?? {}, kind, amount, { melted }));
   if (onArmor) { if (armor.isOwner !== false) await armor.update(data, { flowstateSystem: true }); else await requestGM("updateItem", { uuid: armor.uuid, data }); }
   else if (target.isOwner) await target.update(data); else await requestGM("updateActor", { uuid: target.uuid, data });
   if (kind === "electric" && caster) await setActorFlag(target, "electricBy", caster.uuid);
   const label = kind === "ignite" ? "Ignite" : STAIN_VARIANTS[kind]?.label ?? kind;
-  return `${esc(target.name)}${onArmor ? `'s ${esc(armor.name)}` : ""} gets <strong>${amount} ${label}</strong>${amount === 1 ? "" : " stacks"}.`;
+  return `${esc(target.name)}${onArmor ? `'s ${esc(armor.name)}` : ""} gets <strong>${amount} ${label}</strong>${amount === 1 ? "" : " stacks"}${meltNote}.`;
 }
 
 /**
@@ -6919,7 +6923,7 @@ export async function electricTransfer(message, preset = null) {
   const picked = await pickSceneTarget(caster, { title: "Electric Stains: pass them to", within: 100, anchors: [attackerToken(caster), holder?.getActiveTokens?.()[0]], exclude: [e.from, caster.uuid], preset });
   if (!picked) return;
   return performAttack(caster, { label: "Electric Stains", net: 0, melee: false, push: false, damage: "", type: "radiation", stacks: 0, physical: false, shots: 1,
-    notes: [`${e.amount} Electric Stains look for a new home`], followups: [], targetActors: [picked], shroudCounterOf: key, inflict: { electric: e.amount } });
+    notes: [`${e.amount} Electric Stains look for a new home`], followups: [], targetActors: [picked], shroudCounterOf: key, inflict: { electric: e.amount }, inflictMelted: e.melted ?? 0 });
 }
 
 /** Ch8/Ch9 end-of-turn processing: AP expires, Ignite/Stain damage, Slow/Haste decay. */
@@ -6965,6 +6969,9 @@ async function staminaEndOfTurn(actor, ended = null) {
   }
 }
 
+/** Melt on an object's own Stains: the Melted part of what they deal to it is Strengthened (half as much again). */
+const meltExtra = at => Math.floor((at.melted.heat + at.melted.acid + at.melted.radiation) / 2);
+
 export async function endOfTurn(actor, ended = null) {
   await staminaEndOfTurn(actor, ended);
   // Fear from an Illusion Combo's creation ends when the afraid creature's turn ends.
@@ -6983,26 +6990,30 @@ export async function endOfTurn(actor, ended = null) {
   const t = tickAmounts(sys.conditions);
   const ticks = [];
   let wear = 0;
+  // Melt (Acid): the Stains a Spell with Melt applied deal Strengthened damage to objects (whatever soaks the tick, and an NPC that is an object). `melt` is
+  // the Melted share of the tick, so a tick that is half Melted Stains is half as Strengthened.
   for (const [amount, type, label] of [[t.heat, "heat", "Ignite"], [t.acid, "acid", "Stain"], [t.radiation, "radiation", "Electric Stain"]]) {
     if (!amount) continue;
     const weak = thick && type !== "radiation";
-    ticks.push({ amount: weak ? applyStacks(amount, -1) : amount, type, label: weak ? `${label}, Weakened by Thick Skin` : label });
+    const melted = t.melted[type];
+    const text = `${label}${melted ? ` (${melted === amount ? "Melted" : `${melted} of it Melted`}: Strengthened against objects)` : ""}`;
+    ticks.push({ amount: weak ? applyStacks(amount, -1) : amount, type, label: weak ? `${text}, Weakened by Thick Skin` : text, melt: melted / amount });
   }
   if (t.energy) { update["system.energy.value"] = Math.max(0, sys.energy.value - t.energy); lines.push(`Frozen Stains drain ${t.energy} Energy`); }
   if (armor) {
     const at = tickAmounts(armor.system.conditions);
-    const own = at.heat + at.acid + at.radiation;
-    if (own) { wear += own; lines.push(`${armor.name} takes ${own} from its own Ignite/Stain`); }
+    const own = at.heat + at.acid + at.radiation, melt = meltExtra(at);
+    if (own) { wear += own + melt; lines.push(`${armor.name} takes ${own + melt} from its own Ignite/Stain${melt ? ` (Melt: +${melt})` : ""}`); }
   }
   if (armor && wear) await armor.update({ "system.wear": armor.system.wear + wear }, { flowstateSystem: true });
   // Other held or worn objects that were aimed at (weapons, Foci, the Shroud) burn or corrode on their own stacks too.
   for (const item of aimableItems(actor)) {
     if (item.type === "armor") continue;
     const at = tickAmounts(item.system.conditions);
-    const own = at.heat + at.acid + at.radiation;
+    const own = at.heat + at.acid + at.radiation, melt = meltExtra(at);
     if (!own) continue;
-    lines.push(`${item.name} takes ${own} from its own Ignite/Stain`);
-    await item.update({ "system.wear": (item.system.wear ?? 0) + own }, { flowstateSystem: true });
+    lines.push(`${item.name} takes ${own + melt} from its own Ignite/Stain${melt ? ` (Melt: +${melt})` : ""}`);
+    await item.update({ "system.wear": (item.system.wear ?? 0) + own + melt }, { flowstateSystem: true });
   }
   // Brand (Heat T3): Ignite's heat damage triggers it too.
   const brandTick = t.heat > 0 && elem ? elem.brandExtra(actor, "heat", false) : 0;
@@ -7012,12 +7023,12 @@ export async function endOfTurn(actor, ended = null) {
   if (haste) { update["system.conditions.haste"] = Math.max(0, haste - Math.floor(sys.hp.pain / 2)); lines.push(`Haste ${haste} → ${update["system.conditions.haste"]}`); }
   // Electric Stains trigger no matter what, then the caster may try to pass them on (or they go away).
   const electric = sys.conditions.electric;
-  if (electric) update["system.conditions.electric"] = 0;
+  if (electric) Object.assign(update, conditionData(dropStacks(sys.conditions, "electric")));          // their Melted ones go with them
 
   await actor.update(update);
   for (const tk of ticks) {
     const hpBefore = actor.system.hp.value;
-    await applyDamage(actor, tk.amount, tk.type, { silent: true, shroudCtx: { source: `type:${tk.type}`, attacker: null } });
+    await applyDamage(actor, tk.amount, tk.type, { silent: true, shroudCtx: { source: `type:${tk.type}`, attacker: null }, rend: tk.melt ? { stacks: tk.melt, label: "Melt" } : null });
     const lost = Math.max(0, hpBefore - actor.system.hp.value);
     lines.push(`${tk.amount} ${DAMAGE_TYPES[tk.type]} from ${tk.label}${lost < tk.amount ? ` (${lost} reached HP)` : ""}`);
   }
@@ -7029,7 +7040,7 @@ export async function endOfTurn(actor, ended = null) {
     const by = actor.getFlag?.("flowstate", "electricBy");
     await post(actor, { title: `${esc(actor.name)} — Electric Stains`, body: `<div class="fs-result">The ${electric} Electric Stains on ${esc(actor.name)} went off.</div>
       ${by ? `<div class="fs-brawl-row fs-electric-row" data-role="defender" data-owner="${by}"><button type="button" class="fs-electric-transfer" data-from="${actor.uuid}" data-amount="${electric}" data-tooltip="Attack roll against another target within 100 ft of ${esc(actor.name)} and of you; on a hit the Electric Stains move to them, otherwise they go away"><i class="fa-solid fa-bolt"></i> Pass them on (${electric})</button></div>` : "<div class=\"fs-notes\">Nobody to pass them on: they go away.</div>"}`,
-      flags: { flowstate: { electric: { from: actor.uuid, amount: electric, by: by ?? null } } } });
+      flags: { flowstate: { electric: { from: actor.uuid, amount: electric, by: by ?? null, melted: t.melted.radiation } } } });
   }
 }
 

@@ -1,7 +1,7 @@
 import { DialogV2 } from "./html.mjs";
 import { getCurrencies } from "./currency.mjs";
 import { currencyRows } from "./currency-rules.mjs";
-import { STATS, SIZES, SENSE_LEVELS, DAMAGE_TYPES, STAIN_VARIANTS, OBJECT_DENSITY } from "./rules.mjs";
+import { STATS, SIZES, SENSE_LEVELS, DAMAGE_TYPES, STAIN_VARIANTS, OBJECT_DENSITY, meltedTotal } from "./rules.mjs";
 import * as generic from "./generic.mjs";
 import { ANCESTRIES, BACKGROUNDS, HOMELANDS, CIRCLES, GLAND_ELEMENTS } from "./abc-rules.mjs";
 import { DETAIL_FIELDS } from "./creation.mjs";
@@ -1150,7 +1150,8 @@ export class FlowStateActorSheet extends HandlebarsApplicationMixin(ActorSheetV2
       shieldRows: shieldOrderRows(actor),
       // Ignite / Stain stacks on armor and on the other held or worn objects that were aimed at, by name.
       armorConditions: [sys.armor, ...actions.aimableItems(actor).filter(x => x.type !== "armor")].filter(Boolean).map(x => {
-        const txt = Object.entries(x.system.conditions ?? {}).filter(([, v]) => v > 0).map(([k, v]) => `${v} ${k === "ignite" ? "Ignite" : STAIN_VARIANTS[k]?.label ?? k}`).join(", ");
+        const cond = x.system.conditions ?? {}, melted = meltedTotal(cond);
+        const txt = Object.entries(cond).filter(([k, v]) => v > 0 && k !== "melted").map(([k, v]) => `${v} ${k === "ignite" ? "Ignite" : STAIN_VARIANTS[k]?.label ?? k}`).join(", ") + (melted ? ` (${melted} Melted)` : "");
         return txt ? `${x.name}: ${txt}` : "";
       }).filter(Boolean).join(" · "),
       showFocus: skills.tierOf(sys.trees, "magic-theory") >= 2,

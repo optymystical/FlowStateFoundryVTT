@@ -11,6 +11,8 @@ const { CATALOG } = await import("../../module/spells.mjs");
 const { WONDERS } = await import("../../module/mental-rules.mjs");
 const { RULE_DOCS } = await import("../../module/rules-text.mjs");
 let fails = 0; const ok = (c, m) => { console.log(`  ${c ? "PASS" : "FAIL"} ${m}`); if (!c) fails++; };
+/** The first ability of the Wonderborn of Life's own tree. */
+const lifeOf = ix => [...ix.pages.values()].find(p => p.parent === "tree:ancestry-wonderborn-life").id;
 
 const STATUSES = ["dead", "unconscious", "prone", "falling", "crouch", "stealth", "halfStealth", "fullStealth", "fear", "grappled", "flying", "psychedUp", "calmedDown", "limber",
   "carefulSteps", "berserk", "seeingRed", "unstoppable", "properStance", "fishy", "sliced", "taunted", "quickened"].map(id => ({ id, name: id, img: "x.svg" }));
@@ -116,6 +118,17 @@ console.log("== The book");
     "The Contents page lists the Bestiary for the GM only");
   const around = C.bookFrame(ix.book.order[ix.book.order.indexOf("book:part:bestiary") - 1], { visible: id => C.canRead(ix.pages.get(id)) });
   ok(around.next && !ix.pages.get(around.next.id).gmOnly, `A player's next page steps over the Bestiary (to ${around.next?.title})`);
+  // ...but for the creatures a player owns (a bound Omen): its Ancestry, its Background, its trees and their abilities.
+  const own = C.ownPages([{ ancestry: "wonderborn-life", background: "omen" }]);
+  const lifeEntry = C.codexId.entry("ancestry-wonderborn-life", TREES.find(t => t.id === "ancestry-wonderborn-life").tiers.flatMap(t => t.entries).find(e => e.name).name);
+  ok(["abc:ancestry:wonderborn-life", "abc:background:omen", "tree:ancestry-wonderborn", "tree:ancestry-dreamborn", "tree:ancestry-wonderborn-life", lifeEntry].every(id => own.has(id) && C.canRead(ix.pages.get(id), { own })) && [...own].every(id => ix.pages.get(id).gmOnly),
+    `An Omen of Life's owner may read its pages (${own.size}: the creature, the Omen Background, its three trees and their abilities)`);
+  ok(["abc:bestiary", "book:part:bestiary", "tree:ancestry-bestiary-rules", "abc:background:herald", "abc:ancestry:wonderborn-dark", "tree:ancestry-nightmareborn", "tree:ancestry-wonderborn-dark"].every(id => !own.has(id) && !C.canRead(ix.pages.get(id), { own })),
+    "...and no more of the Bestiary than that (not its rules, the Herald Background or another creature)");
+  ok(!C.ownPages([{ ancestry: folk.id, background: "omen" }]).size && !C.ownPages([]).size && !C.ownPages([{ ancestry: "nope" }]).size, "A character of a players' Ancestry opens nothing");
+  const lifePage = C.renderPage(ix.pages.get("abc:ancestry:wonderborn-life"), { own });
+  ok(lifePage.includes('data-codex="tree:ancestry-wonderborn-life"') && lifePage.includes('data-codex="abc:background:omen"') && !lifePage.includes('data-codex="abc:background:herald"')
+    && C.searchCodex("wonderborn", { own }).some(p => p.id === "tree:ancestry-wonderborn") && !C.searchCodex("wonderborn", { own }).some(p => p.gmOnly && !own.has(p.id)), "Their creature's page links only what they may read, and their search finds only that");
 }
 
 console.log("== The window");
@@ -146,7 +159,18 @@ console.log("== The window");
   game.user.isGM = true; ctx = await app._prepareContext(); html = tpl(ctx);
   ok(ctx.page?.id === "abc:bestiary" && ctx.page.gmOnly && !app.showHidden && (html.match(/class="fs-codex-part/g) ?? []).length === 9 && (html.match(/>GM only</g) ?? []).length === 2 && A.readable("abc:bestiary") && A.codexLink("abc:bestiary").includes('data-codex="abc:bestiary"'),
     "The GM reads it without asking (nine Parts), with GM only on the Part and the page");
-  game.user.isGM = false; A.openCodex("abc:rules");
+  game.user.isGM = false;
+  game.actors = [{ system: { abc: { ancestry: "wonderborn-life", background: "omen" } }, isOwner: true }, { system: { abc: { ancestry: "wonderborn-dark", background: "herald" } }, isOwner: false }, { system: {}, isOwner: true }];
+  A.openCodex("tree:ancestry-wonderborn-life"); ctx = await app._prepareContext(); html = tpl(ctx);
+  const b28 = ctx.nav.find(s => s.id === "bestiary")?.groups[0];
+  ok(ctx.page?.id === "tree:ancestry-wonderborn-life" && !ctx.page.gmOnly && !html.includes(">GM only<") && b28 && !b28.page && b28.open && b28.items.filter(i => i.id).map(i => i.id).join(" ") === "abc:ancestry:wonderborn-life abc:background:omen tree:ancestry-wonderborn tree:ancestry-dreamborn tree:ancestry-wonderborn-life"
+    && ctx.crumbs.every(c => !c.id || !ix.pages.get(c.id).gmOnly || c.id.includes("wonderborn-life")) && A.readable("abc:ancestry:wonderborn-life") && A.codexLink(lifeOf(ix)).includes("data-codex"),
+    "A player who owns an Omen of Life reads its pages: the Bestiary shows in their contents with that creature alone");
+  A.openCodex("abc:ancestry:wonderborn-dark"); ctx = await app._prepareContext();
+  ok(!ctx.page && ctx.forGM && !A.readable("abc:ancestry:wonderborn-dark") && !A.readable("abc:bestiary"), "...and still not a creature they don't own, nor the Bestiary's rules");
+  game.actors = []; ctx = await app._prepareContext();
+  ok(!ctx.nav.some(s => s.id === "bestiary") && !A.readable("abc:ancestry:wonderborn-life"), "Once the Omen is no longer theirs, its pages close again");
+  A.openCodex("abc:rules");
   app.query = "grapple"; ctx = await app._prepareContext();
   ok(ctx.results.length > 3 && ctx.results.every(r => r.subtitle), "Search results say where each page is");
   app.query = "";

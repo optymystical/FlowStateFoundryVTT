@@ -16,7 +16,8 @@
  * chapter's own list of pages when its page opens a chapter.
  * Sections are registered with `registerSection` (the A.B.C.s and anything new add their own).
  * Who reads what (`canRead`): a `hidden` page is one this world hides (the GM can ask to see those); a `gmOnly` page is for the GM alone
- * (everything in a Part marked gmOnly: the Bestiary). Players don't get either in the contents, the search or as a link.
+ * (everything in a Part marked gmOnly: the Bestiary). Players don't get either in the contents, the search or as a link, except the GM-only
+ * pages of a creature they own (`ownPages`: a bound Omen's Ancestry, Background, trees and abilities).
  */
 import { dataVersion } from "./store.mjs";
 import { renderMarkdown, inline, escapeHtml, plainText } from "./codex-md.mjs";
@@ -459,20 +460,39 @@ export function idForName(name) {
 
 /**
  * May this reader see the page? `gm`: the reader is a GM (GM-only pages: the Bestiary); `hidden`: what this world hides is shown too
- * (a GM, unless they ask otherwise).
+ * (a GM, unless they ask otherwise); `own`: the GM-only pages this reader may read all the same (a Set of ids from `ownPages`).
  */
-export function canRead(page, { gm = false, hidden = gm } = {}) {
-  return !!page && (gm || !page.gmOnly) && (hidden || !page.hidden);
+export function canRead(page, { gm = false, hidden = gm, own = null } = {}) {
+  return !!page && (gm || !page.gmOnly || !!own?.has(page.id)) && (hidden || !page.hidden);
+}
+/**
+ * The GM-only pages the owner of these creatures may read: each one's Ancestry page, its Background page, its Ancestry's skill trees and every
+ * ability under them (a player running a bound Omen reads its pages, not the rest of the Bestiary). `creatures` = [{ ancestry, background }].
+ */
+export function ownPages(creatures) {
+  const { pages } = codexIndex();
+  const top = new Set();
+  for (const c of creatures ?? []) {
+    const ids = [c?.ancestry && `abc:ancestry:${c.ancestry}`, c?.background && `abc:background:${c.background}`, ...(ANCESTRIES[c?.ancestry]?.trees ?? []).map(t => codexId.tree(t))];
+    if (!pages.get(ids[0])?.gmOnly) continue;                                // not a creature of the GM's pages: nothing to open
+    for (const id of ids) if (id && pages.get(id)?.gmOnly) top.add(id);
+  }
+  const out = new Set(top);
+  if (top.size) for (const p of pages.values()) {
+    if (!p.gmOnly || !p.parent) continue;
+    for (let q = pages.get(p.parent), n = 0; q && n < 6; q = pages.get(q.parent), n++) if (top.has(q.id)) { out.add(p.id); break; }
+  }
+  return out;
 }
 
 /** Search every page: title first, then keywords, then text. Hidden and GM-only pages only for the GM (see canRead). Returns pages. */
-export function searchCodex(query, { gm = false, hidden = gm, limit = 60 } = {}) {
+export function searchCodex(query, { gm = false, hidden = gm, own = null, limit = 60 } = {}) {
   const q = String(query ?? "").trim().toLowerCase();
   if (q.length < 2) return [];
   const words = q.split(/\s+/);
   const out = [];
   for (const p of codexIndex().pages.values()) {
-    if (!canRead(p, { gm, hidden }) || p.cut || p.id === HOME) continue;
+    if (!canRead(p, { gm, hidden, own }) || p.cut || p.id === HOME) continue;
     const t = String(p.title).toLowerCase();
     let score = t === q ? 100 : t.startsWith(q) ? 60 : t.includes(q) ? 40 : 0;
     if (!score && words.every(w => t.includes(w))) score = 30;
@@ -506,10 +526,10 @@ function entryCard(i) {
     + `${i.sub?.length ? `<ul class="fs-codex-list">${i.sub.map(s => `<li>${inline(emphasize(s))}</li>`).join("")}</ul>` : ""}</div>`;
 }
 /** A page as HTML (links carry data-codex; `embed` pages show the page they point to under their own). */
-export function renderPage(page, { gm = false, hidden = gm } = {}) {
+export function renderPage(page, { gm = false, hidden = gm, own = null } = {}) {
   if (!page) return `<p class="hint">That page doesn't exist (yet).</p>`;
   const { pages } = codexIndex();
-  const known = id => pages.has(id) && !pages.get(id).cut && canRead(pages.get(id), { gm, hidden });
+  const known = id => pages.has(id) && !pages.get(id).cut && canRead(pages.get(id), { gm, hidden, own });
   const chips = items => `<div class="fs-codex-chips">${items.map(i => `<span class="fs-codex-chip">${link(i.id, i.label)}</span>`).join("")}</div>`;
   const parts = [];
   for (const b of page.blocks ?? []) {
@@ -540,7 +560,7 @@ export function renderPage(page, { gm = false, hidden = gm } = {}) {
   if (page.cut) parts.unshift(`<p class="hint">This page is not part of the book: it is left out of the contents and the search.</p>`);
   if (page.embed && pages.has(page.embed)) {
     const e = pages.get(page.embed);
-    parts.push(`<div class="fs-codex-embed"><h3>${link(e.id, e.title)}${e.badge ? ` <span class="fs-codex-badge">${escapeHtml(e.badge)}</span>` : ""}</h3>${e.subtitle ? `<div class="fs-sub">${escapeHtml(e.subtitle)}</div>` : ""}${renderPage(e, { gm, hidden })}</div>`);
+    parts.push(`<div class="fs-codex-embed"><h3>${link(e.id, e.title)}${e.badge ? ` <span class="fs-codex-badge">${escapeHtml(e.badge)}</span>` : ""}</h3>${e.subtitle ? `<div class="fs-sub">${escapeHtml(e.subtitle)}</div>` : ""}${renderPage(e, { gm, hidden, own })}</div>`);
   }
   return parts.join("");
 }

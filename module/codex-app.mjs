@@ -2,9 +2,9 @@
  * The Codex window (Foundry side; codex.mjs builds the pages and codex-book.mjs lays them out as a book: the contents on the left are its Parts,
  * chapters and Appendices; a page shows the trail down to it and the pages before and after). Every player and the GM can open it: from the Journal sidebar's Codex button, the
  * `/codex [search]` chat command, a sheet's header menu, or any link with `data-codex` (sheets, chat cards, the wizard, journal text written as
- * `@Codex[<page id or name>]{label}`). Pages the world hides are shown to the GM only, and so is the Bestiary (codex.mjs's `canRead`).
+ * `@Codex[<page id or name>]{label}`). Pages the world hides are shown to the GM only, and so is the Bestiary (codex.mjs's `canRead`), except the pages of a Bestiary creature a player owns (`ownOf`).
  */
-import { codexIndex, findPage, searchCodex, renderPage, setStatuses, idForName, codexId, bookPlace, bookFrame, canRead, HOME } from "./codex.mjs";
+import { codexIndex, findPage, searchCodex, renderPage, setStatuses, idForName, codexId, bookPlace, bookFrame, canRead, ownPages, HOME } from "./codex.mjs";
 import { escapeHtml } from "./codex-md.mjs";
 
 let CodexClass = null;
@@ -41,7 +41,7 @@ function codexClass() {
 
     async _prepareContext() {
       const gm = game.user.isGM, ix = codexIndex(), seeHidden = gm && this.showHidden;
-      const reader = { gm, hidden: seeHidden };                             // a GM reads the GM-only pages; what the world hides only on request
+      const reader = { gm, hidden: seeHidden, own: ownOf() };               // a GM reads the GM-only pages (a player those of their own creatures); what the world hides only on request
       const pageId = this.pageId ?? HOME;                                  // nothing open yet: the Contents
       const page = ix.pages.get(pageId) ?? null;
       const visible = id => { const p = ix.pages.get(id); return !!p && !p.cut && canRead(p, reader); };
@@ -64,12 +64,12 @@ function codexClass() {
       return {
         gm, showHidden: this.showHidden, query: this.query, results, noResults: results && !results.length,
         canBack: this.pos > 0, canForward: this.pos < this.history.length - 1,
-        nav: ix.nav.map(s => ({ id: s.id, label: s.label, icon: s.icon, gmOnly: s.gmOnly, page: s.page && visible(s.page) ? s.page : null, current: s.page === pageId, flat: s.flat,
+        nav: ix.nav.map(s => ({ id: s.id, label: s.label, icon: s.icon, gmOnly: gm && s.gmOnly, page: s.page && visible(s.page) ? s.page : null, current: s.page === pageId, flat: s.flat,
           groups: s.groups.map(g => { const items = rows(g.items); return { key: g.key, label: g.label, page: g.page && visible(g.page) ? g.page : null, current: g.page === pageId,
             open: this.open.has(g.key), count: items.filter(i => i.id).length, items }; }).filter(g => g.items.length || g.page) })).filter(s => s.groups.length),
-        home: pageId === HOME, forGM: !!page?.gmOnly && !gm, crumbs: frame.crumbs, prev: frame.prev, next: frame.next, pager: !!(frame.prev || frame.next),
+        home: pageId === HOME, forGM: !!page?.gmOnly && !shown, crumbs: frame.crumbs, prev: frame.prev, next: frame.next, pager: !!(frame.prev || frame.next),
         page: shown ? { id: shown.id, title: shown.chapterLabel ?? shown.title, subtitle: shown.subtitle ?? (shown.chapterLabel && !shown.chapterLabel.endsWith(shown.title) ? shown.title : ""), badge: shown.badge ?? "", img: shown.img ?? "",
-          hidden: shown.hidden, gmOnly: !!shown.gmOnly, html: renderPage(shown, reader) } : null
+          hidden: shown.hidden, gmOnly: gm && !!shown.gmOnly, html: renderPage(shown, reader) } : null
       };
     }
 
@@ -124,10 +124,28 @@ export function openCodex(target = null, { search = null } = {}) {
   return app;
 }
 
-/** May this user read the page (a page, an id or a name)? Players can't read what the world hides, nor the GM's pages (the Bestiary). */
+/**
+ * The GM's pages this user may read all the same: those of the Bestiary creatures they own (a bound Omen, a creature the GM handed them).
+ * Null for a GM, who reads everything. Kept until the user's creatures or the index change.
+ */
+let ownCache = null;
+function ownOf() {
+  const user = globalThis.game?.user;
+  if (!user || user.isGM) return null;
+  const mine = new Map();
+  for (const a of game.actors ?? []) {
+    const abc = a.system?.abc;
+    if (abc?.ancestry && findPage(`abc:ancestry:${abc.ancestry}`)?.gmOnly && a.isOwner) mine.set(`${abc.ancestry}/${abc.background ?? ""}`, { ancestry: abc.ancestry, background: abc.background });
+  }
+  const key = `${codexIndex().version}|${[...mine.keys()].sort().join(",")}`;
+  if (ownCache?.key !== key) ownCache = { key, ids: ownPages([...mine.values()]) };
+  return ownCache.ids;
+}
+
+/** May this user read the page (a page, an id or a name)? Players can't read what the world hides, nor the GM's pages (the Bestiary) but for their own creatures'. */
 export function readable(page) {
   const p = typeof page === "string" ? findPage(page) : page;
-  return canRead(p, { gm: !!game.user?.isGM });
+  return canRead(p, { gm: !!game.user?.isGM, own: ownOf() });
 }
 
 /** A link to a Codex page for HTML the system builds (a book icon by default, or `label`). Empty when there's no such page. */
@@ -154,7 +172,7 @@ export function registerCodex() {
       const a = document.createElement("a");
       const p = findPage(match[1]);
       a.classList.add("fs-codex-link", "content-link");
-      if (p?.gmOnly && !game.user?.isGM) { const s = document.createElement("span"); s.textContent = match[2] ?? ""; return s; }   // a GM's page in a journal players read: its label, no link
+      if (p?.gmOnly && !readable(p)) { const s = document.createElement("span"); s.textContent = match[2] ?? ""; return s; }   // a GM's page in a journal players read: its label, no link
       a.dataset.codex = p?.id ?? match[1];
       a.innerHTML = `<i class="fa-solid fa-book-open"></i> ${escapeHtml(match[2] ?? p?.title ?? match[1])}`;
       if (!p) a.classList.add("broken");

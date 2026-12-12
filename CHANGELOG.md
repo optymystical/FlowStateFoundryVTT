@@ -2,9 +2,14 @@
 
 Newest first. Short notes; the rules as implemented are in `dev/AUTOMATION.md`.
 
+**0.108.2:** A player reads the Codex pages of a Bestiary creature they own (the user's ruling).
+- **Their own creature only:** a player who owns a Bestiary creature (a bound Omen, an Omen at their side, a creature the GM handed them) reads that creature's page, its Background's page (Omen or Herald, whichever it has), its Ancestry's skill trees and every ability in them: in the contents, the search, previous / next and as links on its sheet and chat cards. The rest of the Bestiary (its rules page, the other Background, every other creature) stays the GM's. When the creature is no longer theirs (an Omen that goes free or hostile), the pages close again.
+- **Judgment calls:** it goes by ownership of the actor, so any Bestiary creature a player owns counts, not only an Omen. An Omen of a Wonder with no written Wonderborn has no Bestiary pages to open.
+- **New or changed UI** (for the designer): for such a player the contents show *Part Six - Bestiary* (not a link) with *Ch28 - Bestiary* (not a link) holding only their creature's pages under its *Creatures*, *Backgrounds* and *Skill trees* headings; no **GM only** tag for them.
+
 **0.108.1:** The Codex's Bestiary is for the GM alone.
 - **Players** no longer get *Part Six - Bestiary* (its rules page, every creature, the Bestiary Backgrounds, the creatures' skill trees and each of their abilities): it is left out of the contents, the Contents page, the search, previous / next and every link on other pages, `/codex <a creature>` searches instead of opening, and a link that still leads there (a journal, a sheet of a creature the player runs) opens a page that says *That page is for the GM.* The GM sees all of it without the eye button (that button still only shows what the world hides).
-- **Judgment calls:** the *Pinned* and *Dormant* status pages stay readable (a player can see those on a token). A player running a bound Omen reads its abilities on its sheet, not in the Codex. Not a setting: say so if a world should be able to open the Bestiary to its players.
+- **Judgment calls:** the *Pinned* and *Dormant* status pages stay readable (a player can see those on a token). Not a setting: say so if a world should be able to open the Bestiary to its players.
 - **New or changed UI** (for the designer): a small **GM only** tag after the Bestiary's Part heading in the contents and after the title of each of its pages (the GM's view only); the line *That page is for the GM.* where a player would have seen the page.
 
 **0.108.0:** The Codex is laid out as a book.

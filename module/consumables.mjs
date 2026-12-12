@@ -3,7 +3,8 @@
  * timed conditions (Infected lasts a day; heat damage clears it, see `applyDamage`).
  */
 import { post, spendPoints, requestGM, inActiveCombat, tokenDistance, attackerToken, setActorFlag } from "./actions.mjs";
-import { POTIONS, POTION_AP, TOKEN, TOKEN_KEY, TOKEN_CHECKS, BONUS_SECONDS, BONUS_ROUNDS, potionAmount, spendBonusFirst, bonusExpired, tokenUses } from "./consumables-rules.mjs";
+import { POTIONS, POTION_AP, TOKEN, TOKEN_KEY, TOKEN_KINDS, BONUS_SECONDS, BONUS_ROUNDS, potionAmount, spendBonusFirst, bonusExpired, tokenUses, tokenKey, tokenName, tokenLine, armedLabel } from "./consumables-rules.mjs";
+import { ITEM_CATALOG } from "./catalog.mjs";
 import { healingDown, reevaluate } from "./arcana.mjs";
 import { notCreature } from "./kinds.mjs";
 import { esc, select, DialogV2 } from "./html.mjs";
@@ -21,6 +22,13 @@ const card = (actor, title, html) => post(actor, { title: `${esc(actor.name)} �
 /*  Action List rows                            */
 /* -------------------------------------------- */
 
+/** A Festival Token as a sheet shows it (the Misc items list, the item's own sheet): its kind, what a use does, the uses left. Null for anything else. */
+export function tokenInfo(item) {
+  if (!isToken(item)) return null;
+  const kind = TOKEN_KINDS[item.system.checkType] ? item.system.checkType : "", uses = tokenUses(item.system);
+  return { kind, uses, max: TOKEN.uses, spent: !uses, line: kind ? tokenLine(kind) : "Unmarked: pick what it is the first time you use it" };
+}
+
 /** The Items group of the Action List: each potion (drink, give) and each Festival Token with uses left. */
 export function actionRows(actor) {
   const rows = [];
@@ -36,14 +44,14 @@ export function actionRows(actor) {
         action: "consumable", op: "give", itemId: item.id, icon: "fa-solid fa-hand-holding-medical" });
     }
     if (isToken(item)) {
-      const uses = tokenUses(item.system), kind = TOKEN_CHECKS[item.system.checkType];
-      if (!uses) continue;
-      rows.push({ label: `${item.name}${kind ? `: ${kind}` : ""}`, detail: kind ? `Advantage on your next ${kind.toLowerCase()} · ${uses} use${uses === 1 ? "" : "s"} left` : "Not set to a kind of roll yet: pick one",
-        cost: "Free", action: "consumable", op: "token", itemId: item.id, icon: "fa-solid fa-coins", codex: codexId.item(TOKEN_KEY) });
+      const t = tokenInfo(item);
+      if (!t.uses) continue;
+      rows.push({ label: item.name, detail: `${t.line} · ${t.uses} use${t.uses === 1 ? "" : "s"} left`,
+        cost: "Free", action: "consumable", op: "token", itemId: item.id, icon: "fa-solid fa-coins", codex: codexId.item(t.kind ? tokenKey(t.kind) : TOKEN_KEY) });
     }
   }
   const edge = actor.getFlag?.("flowstate", "edge") ?? [];
-  if (Array.isArray(edge) && edge.length) rows.push({ label: "Advantage ready", detail: `Next ${edge.map(k => TOKEN_CHECKS[k] ?? k).join(", ").toLowerCase()} (Festival Token)`, cost: "—", action: "consumable", op: "edgeInfo", icon: "fa-solid fa-star", disabled: true });
+  if (Array.isArray(edge) && edge.length) rows.push({ label: "Ready", detail: edge.map(armedLabel).join(" · "), cost: "—", action: "consumable", op: "edgeInfo", icon: "fa-solid fa-star", disabled: true });
   return rows;
 }
 
@@ -152,24 +160,31 @@ export async function turnStart(combat, actor) {
 /*  Festival Token                              */
 /* -------------------------------------------- */
 
-/** Spend a use: Advantage on your next roll of the token's kind (pick the kind first if it isn't set). At 0 uses it stays as a keepsake. */
+/**
+ * Spend a use: what the token's kind gives (Advantage on your next roll of that kind, a Strengthened stack on your next damage roll, a Weakened
+ * stack on the next damage you take) is armed and the roll takes it by itself. An unmarked token asks what it is first, and becomes the token of
+ * that kind. At 0 uses it stays as a keepsake.
+ */
 export async function useToken(actor, item) {
   if (!isToken(item)) return null;
   const uses = tokenUses(item.system);
   if (!uses) return ui.notifications.info(`${item.name} has no uses left: it's a keepsake now.`);
   let kind = item.system.checkType;
-  if (!TOKEN_CHECKS[kind]) {
+  if (!TOKEN_KINDS[kind]) {
     const vals = await DialogV2().prompt({ window: { title: `${item.name}: which roll?` }, rejectClose: false,
-      content: `<div class="form-group"><label>Set to</label>${select("kind", Object.entries(TOKEN_CHECKS), "perception")}</div>`,
+      content: `<div class="form-group"><label>This token is</label>${select("kind", Object.keys(TOKEN_KINDS).map(k => [k, `${tokenName(k)}: ${tokenLine(k).toLowerCase()}`]), "perception")}</div>`,
       ok: { label: "Set", callback: (event, button) => button.form.elements.kind.value } });
-    if (!vals || !TOKEN_CHECKS[vals]) return null;
+    if (!vals || !TOKEN_KINDS[vals]) return null;
     kind = vals;
-    await item.update({ "system.checkType": kind });
+    // It is the token of that kind from now on: its entry, and its name and picture unless someone gave it its own.
+    const was = ITEM_CATALOG[TOKEN_KEY], now = ITEM_CATALOG[tokenKey(kind)];
+    await item.update({ "system.checkType": kind, ...(item.system.base === TOKEN_KEY && now ? { "system.base": tokenKey(kind) } : {}),
+      ...(now && item.name === was?.name ? { name: now.name } : {}), ...(now && item.img === was?.img ? { img: now.img } : {}) }, { flowstateRelinked: true });
   }
   const edge = actor.getFlag?.("flowstate", "edge") ?? [];
   await setActorFlag(actor, "edge", [...(Array.isArray(edge) ? edge : []), kind]);
   await item.update({ "system.charges": uses - 1 });
-  return card(actor, item.name, `<div class="fs-result"><i class="fa-solid fa-coins"></i> Advantage on ${esc(actor.name)}'s next <strong>${esc(TOKEN_CHECKS[kind].toLowerCase())}</strong>. ${uses - 1 ? `${uses - 1} use${uses - 1 === 1 ? "" : "s"} left.` : "No uses left: it's a keepsake now."}</div>`);
+  return card(actor, item.name, `<div class="fs-result"><i class="fa-solid fa-coins"></i> <strong>${esc(tokenLine(kind, actor.name))}</strong>. ${uses - 1 ? `${uses - 1} use${uses - 1 === 1 ? "" : "s"} left.` : "No uses left: it's a keepsake now."}</div>`);
 }
 
 /* -------------------------------------------- */

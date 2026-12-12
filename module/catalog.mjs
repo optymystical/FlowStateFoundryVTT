@@ -4,7 +4,7 @@
  * An *entry* says what an item is: { type, name, img, description, rarity, pounds, volume, price, system: { identity fields } }, and may say
  * `buyable: false` (the GM's flag: shops don't order or randomly stock it, and a copy on a shelf is only on show).
  *  - **Generated entries** exist for every valid combination the tables allow (each weapon type × weight × material, each armor weight × material,
- *    every Foci, Shroud, Icon Form and Affix, ammunition for each ranged type, the potions, the Festival Token, a plain Misc item), built from the tables, so a new material in the
+ *    every Foci, Shroud, Icon Form and Affix, ammunition for each ranged type, the potions, a Festival Token of each kind, a plain Misc item), built from the tables, so a new material in the
  *    world data has its weapons at once. Their keys spell them out: `weapon.bladed.light.iron`, `armor.heavy.iron`, `foci.rod`, `ammo.rapid`.
  *  - **Named entries** are added by the GM ("Longsword": a Light Bladed in Steel with its own picture, text and weight). Keys start `named.`.
  * The catalog is the store's `items` collection (derived: rebuilt from the tables, then the world's edits and named entries layered on).
@@ -17,7 +17,7 @@
 import { WEAPON_TYPES, WEIGHTS, WEAPON_MATERIALS, ARMOR_WEIGHTS, ARMOR_MATERIALS, RARITIES, rarityKey } from "./martial.mjs";
 import { FOCI_TYPES, SHROUD_TYPES, AFFIXES } from "./magic.mjs";
 import { FORMS } from "./mental-rules.mjs";
-import { POTIONS, TOKEN, TOKEN_KEY, potionKey } from "./consumables-rules.mjs";
+import { POTIONS, TOKEN, TOKEN_KEY, TOKEN_KINDS, potionKey, tokenKey, tokenName, tokenLine } from "./consumables-rules.mjs";
 
 /** The kinds of item, with their default picture. */
 export const ITEM_TYPES = {
@@ -95,13 +95,19 @@ export function generateCatalog() {
   for (const [k, x] of Object.entries(FORMS)) out[`icon.${k}`] = entry("icon", `${x.name} (Icon)`, { form: k }, { rarity: rarityKey(x.rarity), ...(x.hidden ? { hidden: true } : {}) });
   for (const [k, x] of Object.entries(AFFIXES)) out[`affix.${k}`] = entry("affix", x.label, { affix: k }, { rarity: x.rarity ?? "common", ...(x.hidden ? { hidden: true } : {}) });
   for (const [k, w] of Object.entries(WEAPON_TYPES)) if (w.ranged) out[`ammo.${k}`] = entry("gear", `${w.label} Ammunition`, { ammoType: k, body: 0, density: "soft" }, { img: AMMO_IMG, ...(w.hidden ? { hidden: true } : {}) });
-  // Consumables (consumables-rules.mjs): the potions and the Festival Token.
+  // Consumables (consumables-rules.mjs): the potions and the Festival Tokens (one of each kind, and the unmarked one).
   for (const [k, x] of Object.entries(POTIONS)) {
     out[potionKey(k)] = entry("gear", x.label, { ammoType: "", body: 0, density: "soft", use: "potion", potion: k },
       { img: x.img || ITEM_TYPES.gear.img, rarity: x.rarity ?? "common", price: x.price ?? null, pounds: 0.5, description: potionText(x), ...(x.hidden ? { hidden: true } : {}) });
   }
-  out[TOKEN_KEY] = entry("gear", TOKEN.label, { ammoType: "", body: 0, density: "soft", use: "token", potion: "" }, { img: TOKEN.img, pounds: 0,
-    description: `<p>${TOKEN.uses} uses, set to one kind of roll. Spending a use gives Advantage on your next roll of that kind. At 0 uses it stays with you as a keepsake.</p>` });
+  out[TOKEN_KEY] = entry("gear", TOKEN.label, { ammoType: "", body: 0, density: "soft", use: "token", potion: "" }, { img: TOKEN.img, pounds: 0, buyable: false,
+    description: `<p>An unmarked token with ${TOKEN.uses} uses. The first time you use it you pick what it is, and it becomes the Festival Token of that kind. At 0 uses it stays with you as a keepsake.</p>` });
+  // `checkType` is the copy's own field (not identity): a copy of one of these starts with its kind, and data.mjs links a token to its kind's entry.
+  // Tokens are prizes: shops don't order or randomly stock them (`buyable: false`; the GM can change that in the Forge).
+  for (const [k, t] of Object.entries(TOKEN_KINDS)) {
+    out[tokenKey(k)] = entry("gear", tokenName(k), { ammoType: "", body: 0, density: "soft", use: "token", potion: "", checkType: k }, { img: t.img || TOKEN.img, pounds: 0, buyable: false,
+      description: `<p>${tokenLine(k)}, each time you use it (${TOKEN.uses} uses; free). At 0 uses it stays with you as a keepsake.</p>` });
+  }
   out["gear.misc"] = entry("gear", "Misc item", { ammoType: "", body: 0, density: "soft" });
   return out;
 }
@@ -121,7 +127,7 @@ export function keyFor(type, sys = {}) {
   else if (type === "shroud") key = `shroud.${sys.shroudType}`;
   else if (type === "icon") key = `icon.${sys.form}`;
   else if (type === "affix") key = `affix.${sys.affix}`;
-  else if (type === "gear") key = sys.use === "potion" ? potionKey(sys.potion) : sys.use === "token" ? TOKEN_KEY : sys.ammoType ? `ammo.${sys.ammoType}` : "gear.misc";
+  else if (type === "gear") key = sys.use === "potion" ? potionKey(sys.potion) : sys.use === "token" ? (TOKEN_KINDS[sys.checkType] ? tokenKey(sys.checkType) : TOKEN_KEY) : sys.ammoType ? `ammo.${sys.ammoType}` : "gear.misc";
   return key && ITEM_CATALOG[key]?.type === type ? key : null;
 }
 

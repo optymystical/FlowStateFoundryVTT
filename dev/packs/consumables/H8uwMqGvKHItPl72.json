@@ -1,0 +1,38 @@
+{
+  "_id": "H8uwMqGvKHItPl72",
+  "_key": "!items!H8uwMqGvKHItPl72",
+  "name": "Festival Token (Stealth)",
+  "type": "gear",
+  "img": "icons/commodities/currency/coin-engraved-moon-silver.webp",
+  "system": {
+    "ammoType": "",
+    "body": 0,
+    "density": "soft",
+    "use": "token",
+    "potion": "",
+    "checkType": "stealth",
+    "description": "<p>Advantage on your next Stealth check, each time you use it (3 uses; free). At 0 uses it stays with you as a keepsake.</p>",
+    "base": "token.stealth",
+    "overrides": [],
+    "quantity": 1
+  },
+  "folder": null,
+  "sort": 1500,
+  "ownership": {
+    "default": 0
+  },
+  "effects": [],
+  "flags": {
+    "flowstate": {
+      "catalogKey": "token.stealth"
+    }
+  },
+  "_stats": {
+    "coreVersion": "14",
+    "systemId": "flowstate",
+    "systemVersion": null,
+    "createdTime": null,
+    "modifiedTime": null,
+    "lastModifiedBy": null
+  }
+}

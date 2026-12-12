@@ -14,6 +14,18 @@ builds and system versions. Link to an item as `Compendium.flowstate.<pack>.Item
 | Energy Potion | `potion.energy` | `Compendium.flowstate.consumables.Item.HKqSsQO4phLodGvO` |
 | Greater Energy Potion | `potion.energyGreater` | `Compendium.flowstate.consumables.Item.633WWXQwQp1bay21` |
 | Festival Token | `gear.festivalToken` | `Compendium.flowstate.consumables.Item.mXQdpX5MRZIQVv5R` |
+| Festival Token (Perception) | `token.perception` | `Compendium.flowstate.consumables.Item.zAWENXSJFGf7IW2F` |
+| Festival Token (Athletics) | `token.athletics` | `Compendium.flowstate.consumables.Item.EdFkBB3aV7846Mo1` |
+| Festival Token (Deception) | `token.deception` | `Compendium.flowstate.consumables.Item.JYEq5Fq0bANsFQl3` |
+| Festival Token (Persuasion) | `token.persuasion` | `Compendium.flowstate.consumables.Item.xoqFrmPlSvLL2JMR` |
+| Festival Token (Stealth) | `token.stealth` | `Compendium.flowstate.consumables.Item.H8uwMqGvKHItPl72` |
+| Festival Token (Initiative) | `token.initiative` | `Compendium.flowstate.consumables.Item.Z27ZMFXHoAYuG151` |
+| Festival Token (Courage) | `token.fear` | `Compendium.flowstate.consumables.Item.Kw2FdIZAEMExtUyE` |
+| Festival Token (Constitution) | `token.con` | `Compendium.flowstate.consumables.Item.CDZg6mG6wbFHp5yg` |
+| Festival Token (Strength) | `token.str` | `Compendium.flowstate.consumables.Item.DqMYxns2HHq4w1TZ` |
+| Festival Token (Attack) | `token.attack` | `Compendium.flowstate.consumables.Item.aXimoqRNd9VRwYq8` |
+| Festival Token (Damage) | `token.damage` | `Compendium.flowstate.consumables.Item.9YIKIIXkwnLfFbpE` |
+| Festival Token (Protection) | `token.protection` | `Compendium.flowstate.consumables.Item.aF6F2BscXSEKQBR5` |
 
 ## starting-gear
 

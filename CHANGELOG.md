@@ -2,6 +2,21 @@
 
 Newest first. Short notes; the rules as implemented are in `dev/AUTOMATION.md`.
 
+**0.109.0:** Festival Tokens are items of their own, two new kinds, and what the campaign module asked for.
+- **One item for each kind** (no dropdown): *Festival Token (Perception)*, *(Athletics)*, *(Deception)*, *(Persuasion)*, *(Stealth)*, *(Initiative)*, *(Courage)* (resisting Fear), *(Constitution)*, *(Strength)*, *(Attack)*, *(Damage)* and *(Protection)*, each with its own picture, text and catalog entry (`token.<kind>`), all in the `flowstate.consumables` pack (ids in `docs/PACK_IDS.md`). The unmarked *Festival Token* is still there (same catalog key and pack id): the first time it's used its holder picks what it is, and it becomes the token of that kind.
+- **Tokens made the old way keep working:** a copy of the unmarked token with `checkType` set (how Edretnor makes its prizes) is linked to that kind's token as it loads; its own name and picture stay.
+- **Two new kinds** (`TOKEN_CHECKS`): `damage`: a use puts one Strengthened stack on the holder's next damage roll (an attack, spell or Manifest that hits, an attack on an object, an untargeted attack). `protection`: a use puts one Weakened stack on the next damage the holder takes, whatever deals it (a card says so).
+- **They work by themselves:** using a token (free) arms it; the next roll of its kind takes it without anyone doing anything, for all twelve kinds. `rollCheck` now also spends an Initiative token when initiative is rolled through it.
+- **For modules:** `actions.rollAttackCheck` and `actions.rollStatCheck` return `{ result, message }` as `rollCheck` does (null if cancelled; an automatic success returns the die's maximum with `auto: true`).
+- **Judgment calls:** the names are plain (the campaign gives its own: Bell Token, Anvil Token...). Tokens are prizes: shops don't order or randomly stock them (the entry's *Can be bought* is off; the GM can turn it on in the Forge). The Damage token is used by the next damage roll, not by damage that has no roll (a tick, Force). The Protection token is used by the next instance of damage, however small.
+- **New or changed UI** (for the designer):
+  - *Item sheet of a Festival Token:* the *Set to* dropdown is gone. In its place a bold line with a coin icon saying what a use does ("Advantage on your next Stealth check"), then *Uses left* and a hint.
+  - *Character sheet, Equipment tab, Misc items:* a Festival Token's row shows what a use does and its uses ("2/3 uses", or "spent (a keepsake)"), and a **Use** button (coin icon) while it has uses.
+  - *Action List, Items:* a token's row is its own name; the detail says what a use does and the uses left. The row that showed *Advantage ready* is now **Ready**, listing each thing armed ("Advantage on the next Stealth check · Strengthened on the next damage roll").
+  - *Unmarked token, first use:* the dialog's dropdown lists the twelve tokens by name with what each does.
+  - *Chat:* a token's use card says what it armed; a damage roll's stack list shows "+1 Festival Token"; a small *Festival Token* card says "The damage is Weakened (20 → 10)" when the Protection token is used.
+  - *Forge and the consumables pack:* thirteen token entries, each with its own coin picture.
+
 **0.108.2:** A player reads the Codex pages of a Bestiary creature they own (the user's ruling).
 - **Their own creature only:** a player who owns a Bestiary creature (a bound Omen, an Omen at their side, a creature the GM handed them) reads that creature's page, its Background's page (Omen or Herald, whichever it has), its Ancestry's skill trees and every ability in them: in the contents, the search, previous / next and as links on its sheet and chat cards. The rest of the Bestiary (its rules page, the other Background, every other creature) stays the GM's. When the creature is no longer theirs (an Omen that goes free or hostile), the pages close again.
 - **Judgment calls:** it goes by ownership of the actor, so any Bestiary creature a player owns counts, not only an Omen. An Omen of a Wonder with no written Wonderborn has no Bestiary pages to open.

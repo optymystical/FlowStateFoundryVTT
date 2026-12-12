@@ -5,8 +5,9 @@
  *    or until used, and is spent before your own Energy.
  *  - One potion per rest, Health and Energy alike (flag `potionUsed`, cleared by an 8 hour rest). Drinking one, or giving one to a creature within your
  *    reach, costs 1 AP in combat; the effect (and the one-per-rest use) is the drinker's.
- *  - A **Festival Token** has 3 uses and is set to one kind of roll; a use gives Advantage on the holder's next roll of that kind. At 0 uses it stays
- *    as a keepsake.
+ *  - A **Festival Token** has 3 uses and is of one kind (`TOKEN_KINDS`: each kind is an item of its own). A use gives Advantage on the holder's next
+ *    roll of that kind; the Damage token a Strengthened stack on their next damage roll, the Protection token a Weakened stack on the next damage
+ *    they take. At 0 uses it stays as a keepsake.
  */
 
 /** The potions (the store's `potions` collection): kind, potency (× the rest heal or × max Energy), price in the world's first currency. */
@@ -22,19 +23,42 @@ export const POTION_AP = 1;
 
 /** The Festival Token. */
 export const TOKEN = { label: "Festival Token", uses: 3, img: "icons/commodities/currency/coin-engraved-sun-smile-copper.webp" };
-/** What a Festival Token can be set to (`checkType`): each is the next roll of that kind. */
-export const TOKEN_CHECKS = {
-  perception: "Spot (Perception)",
-  athletics: "Athletics",
-  deception: "Deception",
-  persuasion: "Persuasion",
-  stealth: "Stealth",
-  initiative: "Initiative",
-  fear: "Resisting Fear",
-  con: "Constitution check",
-  str: "Strength check",
-  attack: "Attack roll"
+/**
+ * The kinds of Festival Token (an item's `checkType`). Each is an item of its own (catalog key `token.<kind>`): `name` goes in the item's name,
+ * `roll` names what a use is for, `next` finishes "...your next ___". `effect`: "advantage" on that roll (the default), a "strengthened" stack on
+ * the holder's next damage roll, or a "weakened" stack on the next damage they take.
+ */
+export const TOKEN_KINDS = {
+  perception: { name: "Perception", roll: "Spot (Perception)", next: "Spot (Perception) check", img: "icons/commodities/currency/coin-inset-compass-silver.webp" },
+  athletics: { name: "Athletics", roll: "Athletics", next: "Athletics check", img: "icons/commodities/currency/coin-embossed-gold-stag.webp" },
+  deception: { name: "Deception", roll: "Deception", next: "Deception check", img: "icons/commodities/currency/coin-embossed-cobra-gold.webp" },
+  persuasion: { name: "Persuasion", roll: "Persuasion", next: "Persuasion check", img: "icons/commodities/currency/coin-embossed-crown-gold.webp" },
+  stealth: { name: "Stealth", roll: "Stealth", next: "Stealth check", img: "icons/commodities/currency/coin-engraved-moon-silver.webp" },
+  initiative: { name: "Initiative", roll: "Initiative", next: "initiative roll", img: "icons/commodities/currency/coin-inset-lightning-silver.webp" },
+  fear: { name: "Courage", roll: "Resisting Fear", next: "roll to resist Fear", img: "icons/commodities/currency/coin-embossed-skull-silver.webp" },
+  con: { name: "Constitution", roll: "Constitution check", next: "Constitution check", img: "icons/commodities/currency/coin-embossed-ruby-gold.webp" },
+  str: { name: "Strength", roll: "Strength check", next: "Strength check", img: "icons/commodities/currency/coin-engraved-oval-steel.webp" },
+  attack: { name: "Attack", roll: "Attack roll", next: "attack roll", img: "icons/commodities/currency/coin-embossed-sword-copper.webp" },
+  damage: { name: "Damage", roll: "Damage roll (Strengthened)", next: "damage roll", effect: "strengthened", img: "icons/commodities/currency/coin-inset-copper-axe.webp" },
+  protection: { name: "Protection", roll: "Damage taken (Weakened)", next: "damage taken", effect: "weakened", img: "icons/commodities/currency/coins-shield-sword-stack-silver.webp" }
 };
+/** The kinds by what they're for (`checkType` → label), as modules and pickers read them. */
+export const TOKEN_CHECKS = Object.fromEntries(Object.entries(TOKEN_KINDS).map(([k, t]) => [k, t.roll]));
+/** What one use of a token of this kind does, as a phrase. `name`: whose it is ("Ana"), or nothing for "your". */
+export function tokenLine(kind, name = null) {
+  const t = TOKEN_KINDS[kind];
+  if (!t) return "";
+  const whose = name ? `${name}'s` : "your";
+  if (t.effect === "strengthened") return `A Strengthened stack on ${whose} next damage roll`;
+  if (t.effect === "weakened") return `A Weakened stack on the next damage ${name ? `${name} takes` : "you take"}`;
+  return `Advantage on ${whose} next ${t.next}`;
+}
+/** What is armed for a creature's next roll (the `edge` flag's kinds), as a phrase: a token's kind, or anything else that arms Advantage (Lucky). */
+export function armedLabel(kind) {
+  const t = TOKEN_KINDS[kind];
+  if (!t) return `Advantage on the next ${kind}`;
+  return t.effect === "strengthened" ? "Strengthened on the next damage roll" : t.effect === "weakened" ? "Weakened on the next damage taken" : `Advantage on the next ${t.next}`;
+}
 
 /** The bonus pool lasts 1 minute: 10 rounds in combat. */
 export const BONUS_SECONDS = 60;
@@ -84,4 +108,15 @@ export function lesserPotions() {
 
 /** The catalog key of a potion, and back. */
 export const potionKey = key => `potion.${key}`;
+/** The unmarked Festival Token (its holder picks its kind on first use), and the token of each kind. */
 export const TOKEN_KEY = "gear.festivalToken";
+export const tokenKey = kind => `token.${kind}`;
+export const tokenName = kind => `${TOKEN.label} (${TOKEN_KINDS[kind]?.name ?? kind})`;
+/**
+ * The entry a token of this kind should be linked to, when it isn't already: one made from the unmarked token with a kind set (a module's prize,
+ * a kind picked on first use), or one whose kind was changed. Null when there's nothing to change (a named entry keeps its link).
+ */
+export function tokenBase(base, kind) {
+  if (!TOKEN_KINDS[kind] || base === tokenKey(kind)) return null;
+  return base === TOKEN_KEY || (typeof base === "string" && base.startsWith("token.")) ? tokenKey(kind) : null;
+}

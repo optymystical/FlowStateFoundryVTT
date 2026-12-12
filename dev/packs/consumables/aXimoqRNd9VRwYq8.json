@@ -1,0 +1,38 @@
+{
+  "_id": "aXimoqRNd9VRwYq8",
+  "_key": "!items!aXimoqRNd9VRwYq8",
+  "name": "Festival Token (Attack)",
+  "type": "gear",
+  "img": "icons/commodities/currency/coin-embossed-sword-copper.webp",
+  "system": {
+    "ammoType": "",
+    "body": 0,
+    "density": "soft",
+    "use": "token",
+    "potion": "",
+    "checkType": "attack",
+    "description": "<p>Advantage on your next attack roll, each time you use it (3 uses; free). At 0 uses it stays with you as a keepsake.</p>",
+    "base": "token.attack",
+    "overrides": [],
+    "quantity": 1
+  },
+  "folder": null,
+  "sort": 2000,
+  "ownership": {
+    "default": 0
+  },
+  "effects": [],
+  "flags": {
+    "flowstate": {
+      "catalogKey": "token.attack"
+    }
+  },
+  "_stats": {
+    "coreVersion": "14",
+    "systemId": "flowstate",
+    "systemVersion": null,
+    "createdTime": null,
+    "modifiedTime": null,
+    "lastModifiedBy": null
+  }
+}

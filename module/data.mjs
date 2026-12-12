@@ -5,6 +5,7 @@ import { FOCI_TYPES, SHROUD_TYPES, AFFIXES, AFFIX_SIDES, fociProfile, shroudProf
 import { penalizedDie } from "./spellfx.mjs";
 import { FORMS, iconProfile, alignmentSpeedPct, alignmentApLoss } from "./mental-rules.mjs";
 import { linkFor, identityFor, isGenerated } from "./catalog.mjs";
+import { tokenBase } from "./consumables-rules.mjs";
 import { fusedFociOf } from "./kinds.mjs";
 import { lushAt } from "./environment-rules.mjs";
 import { tiers as bestiaryTiers } from "./bestiary-rules.mjs";
@@ -37,6 +38,8 @@ const KEY_FIELDS = { weapon: [["weaponType"]], armor: [["weight", "material"]], 
  */
 function migrateCatalog(type, source, options) {
   if (!source || typeof source !== "object" || options?.partial) return;
+  // A Festival Token is the item of its kind: one made from the unmarked token with a kind set (a module's prize) links to that kind's entry.
+  if (type === "gear" && source.use === "token" && source.base) { const k = tokenBase(source.base, source.checkType); if (k) source.base = k; }
   if (source.base) return;
   if (!KEY_FIELDS[type].some(set => set.every(k => k in source))) return;
   const link = linkFor(type, source, { description: source.description });
@@ -351,7 +354,7 @@ export class FlowStateGearData extends foundry.abstract.TypeDataModel {
       use: new f.StringField({ initial: "" }),
       potion: new f.StringField({ initial: "" }),
       charges: new f.NumberField({ required: false, nullable: true, integer: true, initial: null, min: 0 }),   // a Festival Token's uses left (empty: all 3)
-      checkType: new f.StringField({ initial: "" }),                                                          // ...and the roll it's set to
+      checkType: new f.StringField({ initial: "" }),                                                          // ...and its kind (consumables-rules.mjs TOKEN_KINDS)
       description: new f.HTMLField({ initial: "" }),
       ...catalogSchema()
     };

@@ -1,0 +1,38 @@
+{
+  "_id": "Kw2FdIZAEMExtUyE",
+  "_key": "!items!Kw2FdIZAEMExtUyE",
+  "name": "Festival Token (Courage)",
+  "type": "gear",
+  "img": "icons/commodities/currency/coin-embossed-skull-silver.webp",
+  "system": {
+    "ammoType": "",
+    "body": 0,
+    "density": "soft",
+    "use": "token",
+    "potion": "",
+    "checkType": "fear",
+    "description": "<p>Advantage on your next roll to resist Fear, each time you use it (3 uses; free). At 0 uses it stays with you as a keepsake.</p>",
+    "base": "token.fear",
+    "overrides": [],
+    "quantity": 1
+  },
+  "folder": null,
+  "sort": 1700,
+  "ownership": {
+    "default": 0
+  },
+  "effects": [],
+  "flags": {
+    "flowstate": {
+      "catalogKey": "token.fear"
+    }
+  },
+  "_stats": {
+    "coreVersion": "14",
+    "systemId": "flowstate",
+    "systemVersion": null,
+    "createdTime": null,
+    "modifiedTime": null,
+    "lastModifiedBy": null
+  }
+}

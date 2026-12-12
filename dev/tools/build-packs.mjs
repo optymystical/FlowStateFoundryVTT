@@ -11,7 +11,7 @@ import { stableId } from "./build-packs-ids.mjs";
 const here = dirname(fileURLToPath(import.meta.url));
 const root = resolve(here, "../..");
 const C = await import("../../module/catalog.mjs");
-const { POTIONS, TOKEN_KEY, potionKey } = await import("../../module/consumables-rules.mjs");
+const { POTIONS, TOKEN_KEY, TOKEN_KINDS, potionKey, tokenKey } = await import("../../module/consumables-rules.mjs");
 
 const STATS = { coreVersion: "14", systemId: "flowstate", systemVersion: null, createdTime: null, modifiedTime: null, lastModifiedBy: null };
 
@@ -26,9 +26,10 @@ function folderDoc(name, sort) {
 }
 
 const PACKS = {
-  // The potions and the Festival Token (one generic token: the Adventure sets its roll per activity).
+  // The potions and the Festival Tokens: the unmarked one (an Adventure that sets `checkType` on a copy gets the token of that kind) and one of each kind.
   consumables: () => [...Object.keys(POTIONS).map((k, i) => itemDoc(potionKey(k), { system: { quantity: 1 }, sort: i * 100 })),
-    itemDoc(TOKEN_KEY, { system: { quantity: 1 }, sort: 1000 })],
+    itemDoc(TOKEN_KEY, { system: { quantity: 1 }, sort: 1000 }),
+    ...Object.keys(TOKEN_KINDS).map((k, i) => itemDoc(tokenKey(k), { system: { quantity: 1 }, sort: 1100 + i * 100 }))],
   // Every Common catalog entry at Grade 3, foldered by type (Unarmed, Improvised and the plain Misc item are left out: everyone has them).
   "starting-gear": () => {
     const out = [];
@@ -37,7 +38,7 @@ const PACKS = {
     Object.values(folders).forEach((name, i) => { const f = folderDoc(name, i * 100); fid[name] = f._id; out.push(f); });
     for (const [key, e] of Object.entries(C.ITEM_CATALOG)) {
       if (e.rarity !== "common" || e.hidden || !C.isGenerated(key)) continue;
-      if (key === "weapon.unarmed" || key.startsWith("weapon.improvised") || key === "gear.misc" || key === TOKEN_KEY || key.startsWith("potion.")) continue;
+      if (key === "weapon.unarmed" || key.startsWith("weapon.improvised") || key === "gear.misc" || key === TOKEN_KEY || key.startsWith("token.") || key.startsWith("potion.")) continue;
       const kind = key.startsWith("ammo.") ? "ammo" : e.type;
       if (!folders[kind]) continue;
       out.push(itemDoc(key, { folder: fid[folders[kind]], system: kind === "ammo" ? { quantity: 20 } : {} }));

@@ -1,0 +1,38 @@
+{
+  "_id": "xoqFrmPlSvLL2JMR",
+  "_key": "!items!xoqFrmPlSvLL2JMR",
+  "name": "Festival Token (Persuasion)",
+  "type": "gear",
+  "img": "icons/commodities/currency/coin-embossed-crown-gold.webp",
+  "system": {
+    "ammoType": "",
+    "body": 0,
+    "density": "soft",
+    "use": "token",
+    "potion": "",
+    "checkType": "persuasion",
+    "description": "<p>Advantage on your next Persuasion check, each time you use it (3 uses; free). At 0 uses it stays with you as a keepsake.</p>",
+    "base": "token.persuasion",
+    "overrides": [],
+    "quantity": 1
+  },
+  "folder": null,
+  "sort": 1400,
+  "ownership": {
+    "default": 0
+  },
+  "effects": [],
+  "flags": {
+    "flowstate": {
+      "catalogKey": "token.persuasion"
+    }
+  },
+  "_stats": {
+    "coreVersion": "14",
+    "systemId": "flowstate",
+    "systemVersion": null,
+    "createdTime": null,
+    "modifiedTime": null,
+    "lastModifiedBy": null
+  }
+}

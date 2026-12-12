@@ -14,7 +14,7 @@ import { borderDistance, gridFor, tokenPos, tokenCentre } from "./distance.mjs";
 import { pickSpot, candidateSpots } from "./placement.mjs";
 import { notCreature, isLiving, fusedFociOf, actorKey, isObject, noPainThreshold } from "./kinds.mjs";
 import { esc, DialogV2, dialogHead } from "./html.mjs";
-import { takeEdge } from "./edge.mjs";
+import { takeEdge, hasEdge, withoutEdge } from "./edge.mjs";
 import { envFor, lushAt } from "./environment-rules.mjs";
 import { energyHave } from "./consumables-rules.mjs";
 export { gridFor };
@@ -460,7 +460,21 @@ const netField = () => (customNetOn() ? `<div class="form-group"><label>Advantag
 /*  Checks                                      */
 /* -------------------------------------------- */
 
-/** Ch7 Stat Check: d(2 × stat); Stat Minimum floor out of combat unless in a time crunch. */
+/**
+ * Use up what a Festival Token armed for a creature's next roll (edge.mjs), from any client: a damage roll may be made by someone who doesn't own
+ * the creature, so the flag goes through the GM when it must. Returns 1 if it was armed, else 0.
+ */
+async function spendEdge(actor, kind) {
+  const next = withoutEdge(actor, kind);
+  if (!next) return 0;
+  await setActorFlag(actor, "edge", next);
+  return 1;
+}
+
+/**
+ * Ch7 Stat Check: d(2 × stat); Stat Minimum floor out of combat unless in a time crunch. Returns { result, message } (null if cancelled; an
+ * automatic success returns the die's maximum, with `auto: true`).
+ */
 export async function rollStatCheck(actor, key) {
   const base = actor.system.derived.effective[key];
   const minDefault = !inActiveCombat(actor);
@@ -474,11 +488,11 @@ export async function rollStatCheck(actor, key) {
     <div class="form-group"><label>Apply Stat Minimum (${base.min})</label>
     <input type="checkbox" name="applyMin" ${minDefault ? "checked" : ""}></div>
     <p class="hint">Off in combat or a time crunch.</p>`);
-  if (!opts) return;
+  if (!opts) return null;
   const res = ab.resistCheck(base, { unstoppable: canUnstoppable && !!opts.unstoppable, pureBody: canPureBody && !!opts.pureBody, target: canPureBody ? opts.target ?? 0 : 0, con: actor.system.derived.effective.con });
   const stat = { ...base, die: res.die, min: res.min };
   if (res.auto) {
-    return post(actor, { title: `${STATS[key].label} Check`, body: `<div class="fs-outcome fs-hit">Automatic success</div><div class="fs-notes">${res.notes.map(esc).join(" · ")}</div>` });
+    return { result: stat.die, auto: true, message: await post(actor, { title: `${STATS[key].label} Check`, body: `<div class="fs-outcome fs-hit">Automatic success</div><div class="fs-notes">${res.notes.map(esc).join(" · ")}</div>` }) };
   }
 
   const net = opts.net + res.net + exhaustionNet(actor) + seeingRedNet(actor) + disruptNet(actor) + charmNet(actor, "stat") + (["reach", "grasp", "build"].includes(key) ? magicDisNet(actor) : 0)
@@ -505,7 +519,7 @@ export async function rollStatCheck(actor, key) {
   const result = floored ? stat.min : total;
   const notes = [netLabel(net), ...res.notes, ...gritLines, floored ? `raised to Stat Minimum` : ""].filter(Boolean).join(" · ");
 
-  await post(actor, {
+  const message = await post(actor, {
     title: `${STATS[key].label} Check (d${stat.die})`,
     rolls: [roll, ...(cr?.rolls ?? []), ...extra],
     body: `${await rollBlock(roll, "Roll")}${chargeNotesHTML(cr)}
@@ -513,6 +527,7 @@ export async function rollStatCheck(actor, key) {
       ${notes ? `<div class="fs-notes">${notes}</div>` : ""}`
   });
   await hexRoll(actor, "stat");
+  return { result, message };
 }
 
 /** Ch7 Non Stat Checks (Stealth, Perception, Persuasion, Deception, counter, Athletics): the plain attack die; checks.mjs rolls them. */
@@ -527,21 +542,22 @@ export async function rollCheck(actor, label, opts = {}) {
   return checkHook?.rollCheck(actor, checkHook.kindOf(label), { ...opts, label: opts.label ?? label }) ?? null;
 }
 
-/** Ch8 Attack roll as a plain check: d(SP), no AP, no target resolution. */
+/** Ch8 Attack roll as a plain check: d(SP), no AP, no target resolution. Returns { result, message } (null if cancelled). */
 export async function rollAttackCheck(actor) {
   const opts = await optionsDialog("Attack Roll", netField(), "Roll", { skipIfEmpty: true });
-  if (!opts) return;
+  if (!opts) return null;
   const net = opts.net + exhaustionNet(actor) + attackStanceNet(actor) + limberNet(actor) + charmNet(actor, "attack") + (await takeEdge(actor, "attack"));
   await consumeLimber(actor);
   const size = actor.system.derived.attackDie;
   const roll = await evaluate(poolFormula(1, size, noAdvantage(actor, net)));
   const cr = await mentalHook?.rollCharges?.({ actor, type: "attack", roll, die: size, count: 1, net, max: size, label: "Attack Roll" });
-  await post(actor, {
+  const message = await post(actor, {
     title: `Attack Roll (d${size})`,
     rolls: [roll, ...(cr?.rolls ?? [])],
     body: `${await rollBlock(roll, "Attack")}${chargeNotesHTML(cr)}${net ? `<div class="fs-notes">${netLabel(net)}</div>` : ""}`
   });
   await hexRoll(actor, "attack");
+  return { result: roll.total, message };
 }
 
 /** Ch8 Dodge: 2d(SP/2); Advantage adds a die and keeps the best two. */
@@ -1825,13 +1841,15 @@ async function attackObject(actor, opts, target, item) {
     if (crit) net += 2 + (opts.critStacks ?? 0);
     if (opts.physical && sizeNet(d, opts)) net += sizeNet(d, opts);
     if (opts.rend) net += opts.rend.stacks;
+    const festival = await spendEdge(actor, "damage");                      // a Festival Token (Damage): this damage roll is Strengthened
+    net += festival;
     const line = damageLine(base.totals, net, opts.type, shots);
     const amount = line.final + (opts.cleave ?? 0);
     const before = item.system.durability.value, max = item.system.durability.max;
     if (item.isOwner) await item.update({ "system.wear": item.system.wear + amount }); else await requestGM("wearItem", { uuid: item.uuid, amount });
     const left = before - amount;
     body = `${await baseDamageHTML(base, opts.type)}${line.html}
-      <div class="fs-result fs-damage-taken">${esc(item.name)} takes ${amount}</div>
+      ${festival ? `<div class="fs-notes">+1 Festival Token (Strengthened)</div>` : ""}<div class="fs-result fs-damage-taken">${esc(item.name)} takes ${amount}</div>
       <ul class="fs-list"><li>−${amount} Durability (${Math.max(left, -max)}/${max}); its Limit (${item.system.objectLimit}) doesn't apply to a direct attack</li>${left <= -max ? `<li>${esc(item.name)} is destroyed</li>` : left <= 0 ? `<li>${esc(item.name)} is broken</li>` : ""}</ul>`;
   }
   await post(actor, { title: `${esc(opts.label || "Attack")} — ${esc(item.name)}`, rolls,
@@ -1864,6 +1882,7 @@ async function untargetedAttack(actor, opts) {
     const parts = [];
     let net = opts.stacks ?? 0;
     if (net) parts.push(`${signed(net)} weapon/manual`);
+    if (await spendEdge(actor, "damage")) { net += 1; parts.push("+1 Festival Token"); }          // a Festival Token (Damage): this damage roll is Strengthened
     if (opts.dragonLash) { net += 1; parts.push("+1 Dragon Lash (+2 if the target is prone)"); }
     if (opts.physical && sizeNet(d, opts)) { net += sizeNet(d, opts); parts.push(`${signed(sizeNet(d, opts))} size`); }
     const hit = damageLine(base.totals, net, opts.type, shots);
@@ -5670,6 +5689,7 @@ function targetStacks(attacker, o, target, result, extra = 0, ctx = {}) {
   for (const w of ctx.weaken ?? []) { stacks -= 1; parts.push(`−1 ${w}`); }
   if (ctx.distracted) { stacks -= 1; parts.push("−1 Distracting Fire"); }
   if (ctx.unlucky) { stacks -= ctx.unlucky; parts.push(`−${ctx.unlucky} Jinx`); }
+  if (ctx.festival) { stacks += ctx.festival; parts.push(`+${ctx.festival} Festival Token`); }          // a Festival Token (Damage), armed for this damage roll
   const ancStacks = ancestryHook?.damageStacks?.({ attacker, target, o, commit: !!ctx.commit }) ?? { stacks: 0, parts: [] };          // `commit`: the roll itself, not the dialog's preview
   if (ancStacks.stacks) { stacks += ancStacks.stacks; parts.push(...ancStacks.parts); }
   // Harden (Geomancy T5): a hardened creation's weapon deals Strengthened damage.
@@ -5712,7 +5732,7 @@ async function rollExchangeDamageNow(defenseMessage, { auto = false } = {}) {
 
   const guard = guardFor(target, o, defense.attackMessage, defense.index);
   const ctx = { distracted: !!findDistract(defense.attackMessage, defense.index)?.getFlag("flowstate", "distract")?.hit, weaken: guard.weaken,
-    retort: !!findRetort(defenseMessage.id), unlucky: defense.result?.ancWeak ?? 0 };
+    retort: !!findRetort(defenseMessage.id), unlucky: defense.result?.ancWeak ?? 0, festival: hasEdge(attacker, "damage") ? 1 : 0 };
   const preview = targetStacks(attacker, o, target, defense.result, 0, ctx);
   // Spells: the damage dice can depend on the target (living, direct damage, low dodge), so settle them now.
   const profile = spellProfile(o);
@@ -5730,6 +5750,7 @@ async function rollExchangeDamageNow(defenseMessage, { auto = false } = {}) {
     ${stacksField("extra")}`, "Roll damage", { skipIfEmpty: true });
   if (!opts) return;
   if (findDamage(defenseMessage.id)) return;
+  ctx.festival = ctx.festival ? await spendEdge(attacker, "damage") : 0;      // the Festival Token (Damage) is used up by this roll
 
   const shots = flare ? flare.sets : Math.max(1, o.shots ?? 1);
   const base = await rollBaseDamage(formula, shots);
@@ -6399,6 +6420,13 @@ export async function applyDamage(actor, amount, type, { pierce = 0, parryItem =
   }
   // Reactive: a Summon or Animation of a caster with the Mod gets a Weakened stack on each instance (1 RP).
   let reduced = 0;                                                            // everything that took damage off before it reached the soak (Reactive, Wonders, Wards)
+  // A Festival Token (Protection), armed: a Weakened stack on this instance of damage, whatever dealt it.
+  if (amount > 0 && !bypass && hasEdge(actor, "protection") && (await takeEdge(actor, "protection"))) {
+    const was = amount;
+    amount = Math.floor(applyStacks(amount, -1));
+    reduced += Math.max(0, was - amount);
+    await post(actor, { title: `${esc(actor.name)} — Festival Token`, body: `<div class="fs-result">The damage is Weakened (${was} → ${amount}).</div>` });          // said even for a quiet tick: a use was spent
+  }
   const smr = actor.flags?.flowstate?.summon;
   if (smr?.reactive && amount > 0) {
     const c = syncUuid(smr.owner);

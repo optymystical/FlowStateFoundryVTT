@@ -10,7 +10,7 @@
     "density": "soft",
     "use": "token",
     "potion": "",
-    "description": "<p>3 uses, set to one kind of roll. Spending a use gives Advantage on your next roll of that kind. At 0 uses it stays with you as a keepsake.</p>",
+    "description": "<p>An unmarked token with 3 uses. The first time you use it you pick what it is, and it becomes the Festival Token of that kind. At 0 uses it stays with you as a keepsake.</p>",
     "base": "gear.festivalToken",
     "overrides": [],
     "quantity": 1

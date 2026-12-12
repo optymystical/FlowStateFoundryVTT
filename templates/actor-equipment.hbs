@@ -179,6 +179,8 @@
         <img src="{{img}}" alt="">
         <span class="fs-item-name">{{name}}</span>
         <span class="fs-item-qty">×{{system.quantity}}</span>{{#if ammoNote}}<span class="fs-sub">{{ammoNote}}</span>{{/if}}
+        {{#if token}}<span class="fs-sub fs-token-note">{{token.line}} · {{#if token.spent}}spent (a keepsake){{else}}{{token.uses}}/{{token.max}} uses{{/if}}</span>
+        {{#unless token.spent}}{{#if ../editable}}<button type="button" class="fs-inline" data-action="consumable" data-op="token" data-tooltip="Use it: {{token.line}}"><i class="fa-solid fa-coins"></i> Use</button>{{/if}}{{/unless}}{{/if}}
         <button type="button" class="fs-inline" data-action="editItem"><i class="fa-solid fa-pen"></i></button>
         {{#if ../editable}}<button type="button" class="fs-inline" data-action="deleteItem"><i class="fa-solid fa-trash"></i></button>{{/if}}
       </li>

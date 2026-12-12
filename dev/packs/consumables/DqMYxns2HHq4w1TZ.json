@@ -1,0 +1,38 @@
+{
+  "_id": "DqMYxns2HHq4w1TZ",
+  "_key": "!items!DqMYxns2HHq4w1TZ",
+  "name": "Festival Token (Strength)",
+  "type": "gear",
+  "img": "icons/commodities/currency/coin-engraved-oval-steel.webp",
+  "system": {
+    "ammoType": "",
+    "body": 0,
+    "density": "soft",
+    "use": "token",
+    "potion": "",
+    "checkType": "str",
+    "description": "<p>Advantage on your next Strength check, each time you use it (3 uses; free). At 0 uses it stays with you as a keepsake.</p>",
+    "base": "token.str",
+    "overrides": [],
+    "quantity": 1
+  },
+  "folder": null,
+  "sort": 1900,
+  "ownership": {
+    "default": 0
+  },
+  "effects": [],
+  "flags": {
+    "flowstate": {
+      "catalogKey": "token.str"
+    }
+  },
+  "_stats": {
+    "coreVersion": "14",
+    "systemId": "flowstate",
+    "systemVersion": null,
+    "createdTime": null,
+    "modifiedTime": null,
+    "lastModifiedBy": null
+  }
+}

@@ -1,0 +1,38 @@
+{
+  "_id": "JYEq5Fq0bANsFQl3",
+  "_key": "!items!JYEq5Fq0bANsFQl3",
+  "name": "Festival Token (Deception)",
+  "type": "gear",
+  "img": "icons/commodities/currency/coin-embossed-cobra-gold.webp",
+  "system": {
+    "ammoType": "",
+    "body": 0,
+    "density": "soft",
+    "use": "token",
+    "potion": "",
+    "checkType": "deception",
+    "description": "<p>Advantage on your next Deception check, each time you use it (3 uses; free). At 0 uses it stays with you as a keepsake.</p>",
+    "base": "token.deception",
+    "overrides": [],
+    "quantity": 1
+  },
+  "folder": null,
+  "sort": 1300,
+  "ownership": {
+    "default": 0
+  },
+  "effects": [],
+  "flags": {
+    "flowstate": {
+      "catalogKey": "token.deception"
+    }
+  },
+  "_stats": {
+    "coreVersion": "14",
+    "systemId": "flowstate",
+    "systemVersion": null,
+    "createdTime": null,
+    "modifiedTime": null,
+    "lastModifiedBy": null
+  }
+}

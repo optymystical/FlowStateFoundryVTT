@@ -1,0 +1,38 @@
+{
+  "_id": "CDZg6mG6wbFHp5yg",
+  "_key": "!items!CDZg6mG6wbFHp5yg",
+  "name": "Festival Token (Constitution)",
+  "type": "gear",
+  "img": "icons/commodities/currency/coin-embossed-ruby-gold.webp",
+  "system": {
+    "ammoType": "",
+    "body": 0,
+    "density": "soft",
+    "use": "token",
+    "potion": "",
+    "checkType": "con",
+    "description": "<p>Advantage on your next Constitution check, each time you use it (3 uses; free). At 0 uses it stays with you as a keepsake.</p>",
+    "base": "token.con",
+    "overrides": [],
+    "quantity": 1
+  },
+  "folder": null,
+  "sort": 1800,
+  "ownership": {
+    "default": 0
+  },
+  "effects": [],
+  "flags": {
+    "flowstate": {
+      "catalogKey": "token.con"
+    }
+  },
+  "_stats": {
+    "coreVersion": "14",
+    "systemId": "flowstate",
+    "systemVersion": null,
+    "createdTime": null,
+    "modifiedTime": null,
+    "lastModifiedBy": null
+  }
+}

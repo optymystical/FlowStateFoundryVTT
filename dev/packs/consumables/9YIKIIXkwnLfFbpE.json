@@ -1,0 +1,38 @@
+{
+  "_id": "9YIKIIXkwnLfFbpE",
+  "_key": "!items!9YIKIIXkwnLfFbpE",
+  "name": "Festival Token (Damage)",
+  "type": "gear",
+  "img": "icons/commodities/currency/coin-inset-copper-axe.webp",
+  "system": {
+    "ammoType": "",
+    "body": 0,
+    "density": "soft",
+    "use": "token",
+    "potion": "",
+    "checkType": "damage",
+    "description": "<p>A Strengthened stack on your next damage roll, each time you use it (3 uses; free). At 0 uses it stays with you as a keepsake.</p>",
+    "base": "token.damage",
+    "overrides": [],
+    "quantity": 1
+  },
+  "folder": null,
+  "sort": 2100,
+  "ownership": {
+    "default": 0
+  },
+  "effects": [],
+  "flags": {
+    "flowstate": {
+      "catalogKey": "token.damage"
+    }
+  },
+  "_stats": {
+    "coreVersion": "14",
+    "systemId": "flowstate",
+    "systemVersion": null,
+    "createdTime": null,
+    "modifiedTime": null,
+    "lastModifiedBy": null
+  }
+}

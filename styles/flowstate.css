@@ -182,6 +182,8 @@
 .flowstate .fs-field-stack { flex: 1; display: flex; flex-direction: column; gap: 8px; }
 .flowstate .fs-field-stack label { display: flex; flex-direction: column; gap: 2px; font-weight: 600; }
 .flowstate .fs-inline-row { display: flex; gap: 6px; align-items: center; }
+.flowstate .fs-token-line { font-weight: 600; flex: 1 1 100%; }
+.flowstate .fs-token-note { flex: 1 1 auto; }
 .flowstate .fs-inline-row input { flex: 1; }
 .flowstate .fs-budget { margin: 0; padding: 6px 10px; border-radius: 6px; background: rgba(46, 204, 113, .15); }
 .flowstate .fs-budget.fs-over { background: rgba(192, 57, 43, .2); }

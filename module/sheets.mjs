@@ -24,7 +24,6 @@ function abcView(actor) {
 }
 import * as consumables from "./consumables.mjs";
 import * as ancestry from "./ancestry.mjs";
-import { TOKEN, TOKEN_CHECKS, tokenUses } from "./consumables-rules.mjs";
 import {
   WEAPON_TYPES, WEIGHTS, WEAPON_MATERIALS, ARMOR_WEIGHTS, ARMOR_MATERIALS, THROW, RARITIES, materialsFor, describeTags, weaponProfile
 } from "./martial.mjs";
@@ -1201,7 +1200,7 @@ export class FlowStateActorSheet extends HandlebarsApplicationMixin(ActorSheetV2
       wornArmor: sys.armor,
       moveLeft: actions.moveLeft(actor), moveStatus: actions.moveStatus(actor),
       currencies: currencyRows(getCurrencies(), sys.currency),
-      gear: actor.items.filter(i => i.type === "gear").map(i => ({ id: i.id, name: i.name, img: i.img, system: i.system,
+      gear: actor.items.filter(i => i.type === "gear").map(i => ({ id: i.id, name: i.name, img: i.img, system: i.system, token: consumables.tokenInfo(i),
         ammoNote: i.system.ammoType ? `${WEAPON_TYPES[i.system.ammoType]?.label ?? i.system.ammoType} ammunition (max ${actions.AMMO_MAX})` : "" })),
       activeEffects: activeEffectRows(actor)
     });
@@ -1491,8 +1490,8 @@ export class FlowStateItemSheet extends HandlebarsApplicationMixin(ItemSheetV2) 
       lockedNote: this.isEditable && !identityOpen ? "Only the GM can modify this item (you can rename it and change its picture)." : "",
       isGear: this.document.type === "gear",
       ...itemSizeContext(this.document),
-      // Consumables (consumables-rules.mjs): a Festival Token's roll and uses; a potion's use line.
-      token: this.document.system?.use === "token" ? { checks: TOKEN_CHECKS, uses: tokenUses(this.document.system), max: TOKEN.uses } : null,
+      // Consumables (consumables-rules.mjs): what a Festival Token's use does and its uses left; a potion's use line.
+      token: consumables.tokenInfo(this.document),
       potion: this.document.system?.use === "potion" ? "Drink or give it from the Action List (Items): 1 AP in combat, one potion per rest." : "",
       cat: (() => {
         const sys = this.document.system, c = sys.catalog;

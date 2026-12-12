@@ -1,0 +1,38 @@
+{
+  "_id": "aF6F2BscXSEKQBR5",
+  "_key": "!items!aF6F2BscXSEKQBR5",
+  "name": "Festival Token (Protection)",
+  "type": "gear",
+  "img": "icons/commodities/currency/coins-shield-sword-stack-silver.webp",
+  "system": {
+    "ammoType": "",
+    "body": 0,
+    "density": "soft",
+    "use": "token",
+    "potion": "",
+    "checkType": "protection",
+    "description": "<p>A Weakened stack on the next damage you take, each time you use it (3 uses; free). At 0 uses it stays with you as a keepsake.</p>",
+    "base": "token.protection",
+    "overrides": [],
+    "quantity": 1
+  },
+  "folder": null,
+  "sort": 2200,
+  "ownership": {
+    "default": 0
+  },
+  "effects": [],
+  "flags": {
+    "flowstate": {
+      "catalogKey": "token.protection"
+    }
+  },
+  "_stats": {
+    "coreVersion": "14",
+    "systemId": "flowstate",
+    "systemVersion": null,
+    "createdTime": null,
+    "modifiedTime": null,
+    "lastModifiedBy": null
+  }
+}

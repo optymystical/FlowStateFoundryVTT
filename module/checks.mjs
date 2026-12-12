@@ -61,7 +61,7 @@ export async function rollCheck(actor, kind, { apCost = 0, rpCost = 0, label = n
   const own = actingNet({ kind, attitude, tiers: tiersOf(actor) });
   const coverStory = kind === "deception" && !contest && !!actor.getFlag?.("flowstate", "coverStory");
   const steady = kind === "stealth" && glimpse && ab.treeTier(actor, "generic-stealth") >= 2 ? 1 : 0;
-  const edge = (["perception", "athletics", "deception", "persuasion", "stealth"].includes(kind) ? await takeEdge(actor, kind) : 0)   // a Festival Token's use
+  const edge = (["perception", "athletics", "deception", "persuasion", "stealth", "initiative"].includes(kind) ? await takeEdge(actor, kind) : 0)   // a Festival Token's use
     + (await takeEdge(actor, "check"))                                                                                         // Lucky (Halfling)
     + (kind === "perception" ? ancestryNet.perception(actor) : 0) + (kind === "stealth" ? ancestryNet.stealth(actor) : 0)     // Territorial, Unassuming, Silent Wings
     + (kind === "persuasion" ? ancestryNet.persuasion(actor, target) : 0)                        // Treasured, Unwelcome

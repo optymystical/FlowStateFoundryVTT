@@ -119,14 +119,16 @@ Notes:
 - A creature can attune one Foci, one Shroud and one Icon at a time. Attuning takes an hour.
 - **Consumables** are `gear`:
   - `use: "potion"` with `potion` = `healthLesser`, `health`, `healthGreater`, `energyLesser`, `energy` or `energyGreater`.
-  - `use: "token"` is a Festival Token: `charges` holds the uses left (empty = 3) and `checkType` the roll it's set to: `perception` (Spot),
-    `athletics`, `deception`, `persuasion`, `stealth`, `initiative`, `fear` (resisting Fear), `con`, `str` or `attack`. Leave `checkType`
-    empty to let the player pick when they first use it.
+  - `use: "token"` is a Festival Token: `charges` holds the uses left (empty = 3) and `checkType` its kind: `perception` (Spot),
+    `athletics`, `deception`, `persuasion`, `stealth`, `initiative`, `fear` (resisting Fear), `con`, `str`, `attack`, `damage` or `protection`.
+    Each kind is an item of its own (catalog key `token.<kind>`, in the consumables pack): copy that one. A copy of the unmarked token
+    (`gear.festivalToken`) with `checkType` set still works: it is linked to that kind's token as it loads and keeps the name and picture you
+    gave it. Leave `checkType` empty and the player picks what it is when they first use it.
 
 ### Generated catalog keys
 
 `weapon.<type>.<light|heavy>.<material>`, `weapon.unarmed`, `weapon.improvised.<weight>`, `armor.<weight>.<material>`, `foci.<type>`,
-`shroud.<type>`, `icon.<form>`, `affix.<affix>`, `ammo.<rangedType>`, `potion.<potion>`, `gear.festivalToken`, `gear.misc`. A world's own entries
+`shroud.<type>`, `icon.<form>`, `affix.<affix>`, `ammo.<rangedType>`, `potion.<potion>`, `token.<kind>` (a Festival Token of each kind), `gear.festivalToken` (the unmarked one), `gear.misc`. A world's own entries
 are `named.<slug>`. The GM's Forge window (the item catalog) lists them all.
 
 ## Consumable rules (system)
@@ -139,8 +141,22 @@ are `named.<slug>`. The GM's Forge window (the item catalog) lists them all.
 - **Using one:** 1 AP in combat to drink, or to give one to a creature within your reach (the giver pays; the drinker uses up their potion for the
   rest). A dead creature can't drink, and an afraid one can't gain Energy.
 - **Prices**, in the world's first currency: Lesser 200, regular 500, Greater 1,200. The GM can change them in World data → Potions.
-- **Festival Token:** each use arms Advantage on the holder's next roll of its kind (`flags.flowstate.edge`, a list). At 0 uses it stays as a
-  keepsake.
+- **Festival Tokens:** each use (free) arms what the token's kind gives for the holder's next roll of that kind (`flags.flowstate.edge`, a list
+  of the kinds armed), and that roll takes it by itself: Advantage on the roll, or for `damage` one Strengthened stack on their next damage
+  roll, or for `protection` one Weakened stack on the next damage they take. At 0 uses a token stays as a keepsake. Tokens are prizes: their
+  entries are `buyable: false` (shops don't order or randomly stock them).
+
+## Rolls a module can call
+
+`game.flowstate.actions` (run on the client of someone who owns the actor; each opens the roll's usual dialog and posts its card):
+
+| Call | Returns |
+| --- | --- |
+| `rollCheck(actor, label, { label })` | `{ result, message }`, or `null` if cancelled. `label` names the kind: Perception, Stealth, Persuasion, Deception, Athletics, Initiative, Counter check. |
+| `rollAttackCheck(actor)` | `{ result, message }`: the plain attack die. `null` if cancelled. |
+| `rollStatCheck(actor, key)` | `{ result, message }`: `key` is a stat (`str`, `con`...); `result` is the number on the card (raised to the Stat Minimum when that applies). `null` if cancelled; an automatic success returns the die's maximum with `auto: true`. |
+
+A Festival Token the actor has armed is used by these like by any other roll of its kind.
 
 ## Shops for modules
 
@@ -224,7 +240,7 @@ Set them with `actor.toggleStatusEffect(id, { active: true })`. The ids: `dead`,
 
 | Pack | Contents |
 | --- | --- |
-| `flowstate.consumables` | The six potions and one Festival Token (unset). |
+| `flowstate.consumables` | The six potions, a Festival Token of each of the twelve kinds, and the unmarked Festival Token. |
 | `flowstate.starting-gear` | Every Common catalog entry at Grade 3, foldered by type: weapons, armor, Foci, Shrouds, Icons, Affixes, and 20 of each ammunition. Unarmed, Improvised and the plain Misc item are left out (everyone has them). |
 
 The UUIDs are in `docs/PACK_IDS.md`. Packs are built from the catalog with `cd dev && npm run packs`.

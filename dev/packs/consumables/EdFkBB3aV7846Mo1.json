@@ -1,0 +1,38 @@
+{
+  "_id": "EdFkBB3aV7846Mo1",
+  "_key": "!items!EdFkBB3aV7846Mo1",
+  "name": "Festival Token (Athletics)",
+  "type": "gear",
+  "img": "icons/commodities/currency/coin-embossed-gold-stag.webp",
+  "system": {
+    "ammoType": "",
+    "body": 0,
+    "density": "soft",
+    "use": "token",
+    "potion": "",
+    "checkType": "athletics",
+    "description": "<p>Advantage on your next Athletics check, each time you use it (3 uses; free). At 0 uses it stays with you as a keepsake.</p>",
+    "base": "token.athletics",
+    "overrides": [],
+    "quantity": 1
+  },
+  "folder": null,
+  "sort": 1200,
+  "ownership": {
+    "default": 0
+  },
+  "effects": [],
+  "flags": {
+    "flowstate": {
+      "catalogKey": "token.athletics"
+    }
+  },
+  "_stats": {
+    "coreVersion": "14",
+    "systemId": "flowstate",
+    "systemVersion": null,
+    "createdTime": null,
+    "modifiedTime": null,
+    "lastModifiedBy": null
+  }
+}

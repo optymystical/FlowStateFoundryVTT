@@ -5922,7 +5922,7 @@ async function rollExchangeDamageNow(defenseMessage, { auto = false } = {}) {
     wv.incoming = inc;
   }
   const cleave = shattered ? 0 : o.cleave ?? 0;
-  if (cleave) extraHTML += `<div class="fs-notes">Cleave ${cleave}: object damage, hits Limits first${o.striker ? "; what gets past them hits the creature (Blood and Iron)" : ""}</div>`;
+  if (cleave) extraHTML += `<div class="fs-notes">Cleave ${cleave}: object damage, hits Limits first${isObject(target) ? `; what gets past them hits ${esc(target.name)}, an object` : o.striker ? "; what gets past them hits the creature (Blood and Iron)" : ""}</div>`;
 
   // Mental (Earth): Reinforce / Bedrock are asked once, before the outcome, so the card shows what really happens.
   const accretion = mentalHook?.accretionAsk && incoming > 0 ? await mentalHook.accretionAsk(target, incoming, type, !!o.spell) : null;
@@ -6387,8 +6387,10 @@ export async function damageOutcome(actor, amount, type, { pierce = 0, parryItem
   const armorLoss = armor ? soakObject(armor, armorPierce, "") : 0;
   absorbWith("last");
   let toHp = remaining;
+  // An NPC that stands for a thing (kinds.isObject) is an object itself: the Cleave left after whatever is in the way (its armor, a Shield) lands on it.
   // Blood and Iron (Striker T5): Striker Cleave that gets past every object hits the creature too.
-  if (cleaveToCreature && cleaveLeft > 0) { toHp += cleaveLeft; lines.push(`Cleave: ${cleaveLeft} gets through (Blood and Iron)`); cleaveLeft = 0; }
+  if (cleaveLeft > 0 && isObject(actor)) { toHp += cleaveLeft; lines.push(`Cleave: ${cleaveLeft} hits ${esc(actor.name)} (an object)`); cleaveLeft = 0; }
+  else if (cleaveToCreature && cleaveLeft > 0) { toHp += cleaveLeft; lines.push(`Cleave: ${cleaveLeft} gets through (Blood and Iron)`); cleaveLeft = 0; }
   else if (cleave > 0 && cleaveLeft === cleave && !weapons.length && !armorLoss && !shrouds.some(x => x.absorbed)) lines.push("Cleave: no object in the way");
   // Rend: Strengthened after the Limits are taken off (objects only).
   if (rend && (weapons.length || armorLoss)) lines.push("Rend: damage to objects Strengthened");

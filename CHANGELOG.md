@@ -2,6 +2,8 @@
 
 Newest first. Short notes; the rules as implemented are in `dev/AUTOMATION.md`.
 
+**0.109.1:** Cleave works against an NPC that is an object (the Object tick, or a fixed dodge with the world setting on): the Cleave left after whatever is in the way (its armor, a Shield) lands on its HP, where before it was lost with "no object in the way". The damage card's Cleave note and outcome line say so; the Cleave tag's text lists it. No UI change beyond those two lines of card text.
+
 **0.109.0:** Festival Tokens are items of their own, two new kinds, and what the campaign module asked for.
 - **One item for each kind** (no dropdown): *Festival Token (Perception)*, *(Athletics)*, *(Deception)*, *(Persuasion)*, *(Stealth)*, *(Initiative)*, *(Courage)* (resisting Fear), *(Constitution)*, *(Strength)*, *(Attack)*, *(Damage)* and *(Protection)*, each with its own picture, text and catalog entry (`token.<kind>`), all in the `flowstate.consumables` pack (ids in `docs/PACK_IDS.md`). The unmarked *Festival Token* is still there (same catalog key and pack id): the first time it's used its holder picks what it is, and it becomes the token of that kind.
 - **Tokens made the old way keep working:** a copy of the unmarked token with `checkType` set (how Edretnor makes its prizes) is linked to that kind's token as it loads; its own name and picture stay.

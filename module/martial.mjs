@@ -18,7 +18,7 @@ export const WEAPON_TAGS = {
   },
   cleave: {
     label: "Cleave",
-    base: "This weapon deals additional damage equal to your Scaling Stat Min against objects only (armor, a parrying weapon, an aimed-at item), applied before normal damage and using up their Limit first.",
+    base: "This weapon deals additional damage equal to your Scaling Stat Min against objects only (armor, a parrying weapon, an aimed-at item, an NPC that is an object), applied before normal damage and using up their Limit first.",
     plus: "Deals additional object damage equal to your Scaling Stat instead."
   },
   knockback: {

@@ -82,6 +82,18 @@ console.log("== Objects: no Pain Threshold, never Unconscious or Prone");
   ok(crate.system.hp.value < crate.system.hp.pain, `its HP (1) is under what would be its Pain Threshold (${crate.system.hp.pain})`);
   await arcana.reevaluate(crate);
   ok(!crate.statuses.has("unconscious"), "below it, an object stays up");
+  // Cleave is damage to objects, and this NPC is one: it lands on it (after whatever object is in the way).
+  let cl = await actions.damageOutcome(crate, 30, "physical", { cleave: 15 });
+  ok(cl.toHp === 45 && cl.lines.some(l => /Cleave: 15 hits/.test(l)) && !cl.lines.some(l => /no object in the way/.test(l)), `Cleave lands on an object: 30 + Cleave 15 = 45 (${cl.toHp})`);
+  cl = await actions.damageOutcome(crate, 0, "physical", { cleave: 15 });
+  ok(cl.toHp === 15, `Cleave alone still damages it (${cl.toHp})`);
+  crate.flags.flowstate.object = false;
+  cl = await actions.damageOutcome(crate, 30, "physical", { cleave: 15 });
+  ok(cl.toHp === 30 && cl.lines.some(l => /no object in the way/.test(l)), `the same NPC without the tick takes no Cleave (${cl.toHp})`);
+  kinds.objectRule.fixedDodge = true; crate.flags.flowstate.fixedDodge = { on: true, value: 0 };
+  cl = await actions.damageOutcome(crate, 30, "physical", { cleave: 15 });
+  ok(cl.toHp === 45, `an object by the world option takes Cleave too (${cl.toHp})`);
+  kinds.objectRule.fixedDodge = false; crate.flags.flowstate.object = true;
   crate.flags.flowstate.object = false;
   const wasGM = game.user.isGM; game.user.isGM = true;          // reevaluate asks the GM's client
   await arcana.reevaluate(crate);

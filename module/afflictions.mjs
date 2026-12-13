@@ -11,9 +11,9 @@
  */
 import * as fx from "./spellfx.mjs";
 import {
-  post, requestGM, requestDamage, damageOutcome, putSpellEffect, spellEffects, spellForce, giveStacks, pickSceneTarget, performAttack, attackerToken, changeEffect, knockbackRow, exhaustionNet, magicDisNet, registerAfflictions, setActorFlag, castStacks, noAdvantage, spendRitualCast
+  post, requestGM, requestDamage, damageOutcome, putSpellEffect, spellEffects, spellForce, giveStacks, gravityMods, pickSceneTarget, performAttack, attackerToken, changeEffect, knockbackRow, exhaustionNet, magicDisNet, registerAfflictions, setActorFlag, castStacks, noAdvantage, spendRitualCast
 } from "./actions.mjs";
-import { removeEnergy } from "./elemental.mjs";
+import { removeEnergy, hexExtras } from "./elemental.mjs";
 import { poolFormula, applyStacks, DAMAGE_TYPES, STATS } from "./rules.mjs";
 import { notCreature, isLiving } from "./kinds.mjs";
 import { esc } from "./html.mjs";
@@ -281,15 +281,37 @@ async function forceRoll(caster, target, fd, stacks = 0) {
 
 const hexBase = (caster, power, ritualOf) => ({ caster, power, ritualOf: ritualOf ?? null, ritual: !!ritualOf, hid: foundry.utils.randomID?.() ?? String(Math.random()).slice(2) });
 
+/** Mods of the other Core that a Hex Combo carries and applies on each proc (Gravity's Replacement Mods; Ignition; Frostbite, Chill, Freeze; Solidify, Catalyst; Melt has its own field). */
+const HEX_CARRIES = [...fx.GRAVITY_REPLACEMENTS, "ignition", "frostbite", "chill", "freeze", "solidify", "catalyst"];
+const CARRY_LABELS = { ...fx.GRAVITY_LABELS, ignition: "Ignition", frostbite: "Frostbite", chill: "Chill", freeze: "Freeze", solidify: "Solidify", catalyst: "Catalyst" };
+/** What a Hex Combo adds on each proc, in words (the Combo's part, then the Mods riding on it). */
+function hexAdds(h) {
+  const ex = h.extra ?? {}, out = [];
+  if (ex.force) out.push(`${dice(...ex.force)} Force`);
+  if (ex.ignite) out.push(`${dice(...ex.ignite)} Ignite`);
+  if (ex.stain) out.push(`${dice(...ex.stain)} Stain`);
+  if (ex.energy) out.push(`${dice(...ex.energy)} Energy lost`);
+  if (ex.dieDown) out.push(`a ${h.hexDie === "attack" ? "attack" : "dodge"} die size penalty`);
+  if (ex.arcs) out.push(`${ex.arcs} Arc attacks`);
+  if (h.melt && ex.stain) out.push("Melt");
+  for (const k of Object.keys(h.carry?.mods ?? {})) out.push(`${CARRY_LABELS[k] ?? k}${h.carry.replaced?.[k] ? " (in place of the Force, doubled)" : ""}`);
+  return out;
+}
+
 export function hexData(a, sp, base, ch, profile, extra = {}) {
   const m = sp.mods ?? {}, p = base.power, hx = ch.hex ?? {};
   const trigger = hx.trigger && fx.HEX_TRIGGERS[hx.trigger] ? hx.trigger : "harm";
   const scaled = {};
   for (const [k, v] of Object.entries(a.extra ?? {})) scaled[k] = Array.isArray(v) ? [v[0] * p, v[1]] : v;
+  // The other Core's Mods that work on what it adds to the Hex ride on the Hex: they apply each time it procs, not when the Spell hits.
+  const carried = Object.fromEntries(HEX_CARRIES.filter(k => m[k]).map(k => [k, m[k]]));
+  const replaced = Object.fromEntries(fx.GRAVITY_REPLACEMENTS.filter(k => carried[k] && sp.replaced?.[k]).map(k => [k, true]));
+  if (Object.keys(replaced).length) delete scaled.force;          // a Gravity Mod that replaced the Combo's Force: the Hex applies the Mod (doubled) in its place
   return { ...hexBase(base.caster, p, base.ritualOf), trigger, roll: hx.roll || "attack", outcome: hx.outcome || "fail", detail: hx.detail || "",
     n: a.dice[0] * p, sides: a.dice[1], type: a.type, linger: m.linger ?? 0, fester: m.fester ?? 0, unravel: !!m.unravel, consume: !!m.consume,
     livingDie: a.livingDie ?? 0, halfStacks: a.halfStacks ?? 0,          // Cut + Hex, Stab + Hex
     melt: !!m.melt,                                                       // Melt: its damage and its Stains are Strengthened against objects
+    carry: Object.keys(carried).length ? { mods: carried, replaced } : null,
     extra: Object.keys(scaled).length ? scaled : null, hexDie: ch.hexDie || "dodge", contested: !!a.contested, procs: 0, checks: 0, triggers: 0, stacks: base.stacks ?? 0, req: needOf(3, p, base.stacks), ...extra };
 }
 
@@ -306,7 +328,7 @@ const hexTriggerText = h => `${fx.HEX_TRIGGERS[h.trigger]?.label ?? h.trigger}${
 export function hexCard(target, h) {
   const manual = h.trigger === "act" || h.trigger === "word" || (h.trigger === "failsuccess" && (h.roll === "stat" || h.roll === "noncombat"));
   return `<div class="fs-result"><i class="fa-solid fa-hat-wizard"></i> ${esc(target.name)} carries a Hex. Trigger: <strong>${hexTriggerText(h)}</strong>.</div>
-    <div class="fs-notes">${h.noCheck ? "" : `Build check (${h.req ?? 3} or higher), then `}${dice(h.n, h.sides)} ${typeLabel(h.type)} (${(() => { const hs = (fx.HEX_TRIGGERS[h.trigger]?.stacks ?? 0) + (h.stacks ?? 0); return hs > 0 ? `Strengthened ×${hs}` : hs < 0 ? `Weakened ×${-hs}` : "no stacks"; })()})${h.livingDie ? `, +${h.livingDie} die size against a living target it damages directly` : ""}${h.halfStacks ? `, ${h.halfStacks} more Strengthened when their check rolls half or less of what it needs` : ""}. ${h.ritual ? "Permanent until the ritual ends." : h.repeat ? "Lasts until the start of your next turn." : `Lasts a minute or ${h.linger ? `${timesWith(h.linger, h.stacks, h.power)} triggers` : "until it triggers"}.`}
+    <div class="fs-notes">${h.noCheck ? "" : `Build check (${h.req ?? 3} or higher), then `}${dice(h.n, h.sides)} ${typeLabel(h.type)} (${(() => { const hs = (fx.HEX_TRIGGERS[h.trigger]?.stacks ?? 0) + (h.stacks ?? 0); return hs > 0 ? `Strengthened ×${hs}` : hs < 0 ? `Weakened ×${-hs}` : "no stacks"; })()})${h.livingDie ? `, +${h.livingDie} die size against a living target it damages directly` : ""}${h.halfStacks ? `, ${h.halfStacks} more Strengthened when their check rolls half or less of what it needs` : ""}.${hexAdds(h).length ? ` Each time it procs it also applies: ${hexAdds(h).join(", ")}.` : ""} ${h.ritual ? "Permanent until the ritual ends." : h.repeat ? "Lasts until the start of your next turn." : `Lasts a minute or ${h.linger ? `${timesWith(h.linger, h.stacks, h.power)} triggers` : "until it triggers"}.`}
     ${manual ? "This trigger can't be detected automatically: click the button below when it happens." : "It triggers automatically."}</div>
     ${manual ? actRow({ uuid: h.caster }, 0, "hex", "Trigger the Hex", "fa-solid fa-bolt", "The trigger just happened") : ""}`;
 }
@@ -367,11 +389,12 @@ async function fireHex(actor, e) {
     html.push(`<div class="fs-result">${dice(d.n, sides)} = ${dmg.total}${stacks ? ` (${stacks > 0 ? "Strengthened" : "Weakened"} ×${Math.abs(stacks)} → ${total})` : ""} ${typeLabel(d.type)}${d.fester && d.procs ? ` (Fester: d${sides})` : ""}${direct ? ` (+${d.livingDie} die size: living, direct)` : ""}${low ? ` (+${low} Strengthened: the check rolled half or less)` : ""}.</div>`);
     const out = await dealDamage(actor, total, dmgOpts, html);
     destroyed = actor.system.hp.value <= 0;                                // dealDamage has applied it
-    const ex = d.extra ?? {};
+    // What the other Core adds to the Hex, and its Mods riding on the Hex: every proc applies them (a Ritual's Hex for as long as it lasts).
+    const ex = d.extra ?? {}, cm = d.carry?.mods ?? {};
     if (ex.force) { const f = await forceRoll(caster, actor, { n: ex.force[0], sides: ex.force[1] }, cast); html.push(f.html); rolls.push(...f.rolls); push = f.push; }
-    if (ex.ignite) { const r = await roll(dice(ex.ignite[0], ex.ignite[1])); rolls.push(r); html.push(await stackLine(actor, "ignite", applyStacks(r.total, cast), out.outcome, caster)); }
-    if (ex.stain) { const r = await roll(dice(ex.stain[0], ex.stain[1])); rolls.push(r); html.push(await stackLine(actor, "stain", applyStacks(r.total, cast), out.outcome, caster, !!d.melt)); }
-    if (ex.energy) { const r = await roll(dice(ex.energy[0], ex.energy[1])); rolls.push(r); const rm = await removeEnergy(actor, applyStacks(r.total, cast)); html.push(`<div class="fs-result">${esc(actor.name)} loses <strong>${rm.removed} Energy</strong> (${rm.remaining} left).</div>`); }
+    // Gravity's Mods (Burden, Lighten, Personal Repulsion / Well, Hold) as an ordinary application each time: a Ritual's Hex keeps applying them, it doesn't hold them.
+    if (caster && fx.GRAVITY_REPLACEMENTS.some(k => cm[k])) await gravityMods(caster, actor, { mods: cm, replaced: d.carry.replaced ?? {}, power: d.power, ritualOf: null }, cast, { rolls, html });
+    if (ex.ignite || ex.stain || ex.energy) { const r = await hexExtras({ caster, target: actor, extra: ex, mods: { ...cm, melt: !!d.melt }, power: d.power, stacks: cast, outcome: out.outcome }); html.push(...r.html); rolls.push(...r.rolls); }
     if (ex.dieDown) {
       const choice = d.hexDie === "attack" ? { key: "attackDie", n: 6, label: "attack" } : { key: "dodgeDie", n: 3, label: "dodge" };
       const amt = Math.max(0, applyStacks(choice.n * d.power, cast));

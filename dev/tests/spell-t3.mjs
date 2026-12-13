@@ -427,6 +427,96 @@ console.log("== Grasp Arcana actions");
   ok2(hero.system.ap.value === before, "…and needs Grasp Arcana T4");
   hero.system.trees["magic-grasp-arcana"] = 5;
 }
+
+console.log("== A Hex Combo carries the other Core's part: every proc applies it");
+{ const cond = k => orc.system.conditions[k] ?? 0;
+  const fresh = () => { clean(); orc.statuses.clear(); hero.effects.splice(0, hero.effects.length); target(orc); messages.length = 0; combat.started = true; };
+  const hitText = () => text(messages.filter(m => m.flags?.flowstate?.damage || /Hit/.test(m.content)).at(-1) ?? { content: "" });
+  /** Cast Hex + core2 with these values (as a Ritual: the Ritual first, then its free cast), hit, and hand back the Hex. */
+  const hexCombo = async (core2, vals = {}, ritual = false) => {
+    fresh(); let extra = {}, settled = null;
+    if (ritual) { combat.started = false; await cast("magic-witchery:hex", { core2, ...vals, ritual: true }); combat.started = true;
+      const r = hero.effects.find(e => e.flags.flowstate.ritual); extra = { useRitual: r.id };
+      settled = { effects: orc.effects.length, slow: cond("slow"), cards: messages.filter(m => /the Ritual settles/.test(m.content)).length, free: r.flags.flowstate.ritual.freeCasts }; }
+    messages.length = 0; seq = [20]; await cast("magic-witchery:hex", { core2, ...vals, ...extra, hexTrigger: "move" }); seq = [12, 5, 5, 5]; await actions.defend(lastAtk(), 0, "dodge");
+    return { hex: eff(orc, "hex")[0], settled, card: text(messages.filter(m => m.whisper).at(-1) ?? { content: "" }) };
+  };
+  /** The Hex triggers: a failed Build check (1) unless `pass`; the dice after it roll 10 (damage), then 7s. */
+  const proc = async (pass = false) => { messages.length = 0; seq = pass ? [20] : [1, 10, 7, 7, 7, 7]; await A.hexTrigger(orc, "move"); return messages.at(-1); };
+  const G = "magic-gravity:force", burden = M("magic-gravity:burden");
+
+  // Every Combo's own part, on a Ritual's permanent Hex: each proc applies it again; a passed Build check is the one thing that stops a proc.
+  const parts = [
+    ["Force", G, () => (/Force: 60d10/.test(text(messages.at(-1))) ? 1 : 0), 1],
+    ["Ignite", "magic-heat:flame", () => cond("ignite"), 7],
+    ["Energy loss", "magic-cold:frost", () => 100 - orc.system.energy.value, 7],
+    ["Stain", "magic-acid:glob", () => cond("stain"), 7],
+    ["a dodge die penalty", "magic-crushing:slam", () => eff(orc, "dodgeDie").length, 1],
+    ["two Arc attacks", "magic-radiation:crackle", () => (messages.at(-1)?.flags?.flowstate?.afflict?.acts ?? []).filter(x => x.act === "arc").length, 2] ];
+  for (const [label, core2, read, each] of parts) {
+    const { hex } = await hexCombo(core2, {}, true);
+    const got = [];
+    const snap = async pass => { const before = ["Force", "a dodge die penalty", "two Arc attacks"].includes(label) ? 0 : read(); await proc(pass); got.push(read() - before); };
+    await snap(false); await snap(true); await snap(false); await snap(false);
+    ok2(hex?.flags.flowstate.spellEffect.ritual && eff(orc, "hex").length === 1 && got.join() === [each, label === "a dodge die penalty" ? 1 : 0, each, each].join(),
+      `Ritual of ${label === "Force" ? "Force" : core2.split(":")[1][0].toUpperCase() + core2.split(":")[1].slice(1)} + Hex: ${label} on every proc, for as long as the Ritual lasts (procs: ${got.join(", ")}; the second passed its check)`);
+  }
+
+  // Gravity's Mods ride on the Hex: nothing on the hit, the Mod on each proc.
+  let c = await hexCombo(G, { [burden]: true });
+  ok2(c.hex && cond("slow") === 0 && !/Slow stacks/.test(hitText()) && /Each time it procs it also applies: 60d10 Force, Burden\./.test(c.card), "Force + Hex with Burden: the hit applies no Slow; the Hex's card says what each proc applies");
+  let m = await proc();
+  ok2(cond("slow") === 60 && /gets 60 Slow stacks/.test(text(m)) && /Force: 60d10/.test(text(m)) && eff(orc, "hex").length === 0, "…the proc applies the Force and 20 × Power Slow, and the Hex is spent");
+  c = await hexCombo(G, { [burden]: true, "replace:magic-gravity:burden": true }); m = await proc();
+  ok2(cond("slow") === 120 && !m.flags.flowstate.knockback && !/Force/.test(text(m)) && /Burden \(in place of the Force, doubled\)/.test(c.card), "Burden replacing the Force: each proc applies 40 × Power Slow and no Force");
+  c = await hexCombo(G, { [M("magic-gravity:personal-well")]: true });
+  ok2(eff(orc, "field").length === 0, "Personal Well: no field on the hit…");
+  await proc();
+  ok2(eff(orc, "field").length === 1 && eff(orc, "field")[0].flags.flowstate.spellEffect.mode === "well" && !eff(orc, "field")[0].flags.flowstate.ritualOf, "…it goes up when the Hex procs (until the start of your next turn)");
+  c = await hexCombo(G, { [M("magic-gravity:hold")]: true });
+  ok2(!orc.statuses.has("grappled") && eff(orc, "hold").length === 0, "Hold: not held on the hit…");
+  await proc();
+  ok2(orc.statuses.has("grappled") && eff(orc, "hold").length === 1, "…held when the Hex procs");
+
+  // As a Ritual: nothing settles when the Ritual is complete, and the permanent Hex applies the Mod on every proc.
+  c = await hexCombo(G, { [burden]: true }, true);
+  ok2(c.settled.effects === 0 && c.settled.slow === 0 && c.settled.cards === 0 && c.settled.free === 1, "A Ritual of Force + Hex with Burden: nothing settles on the target when the Ritual is complete (the free cast is the delivery)");
+  ok2(c.hex?.flags.flowstate.spellEffect.ritual && cond("slow") === 0 && eff(orc, "tempo").length === 0, "…and the free cast's hit applies the Hex alone");
+  await proc(); const one = cond("slow"); await proc(true); const passed = cond("slow"); await proc(); await proc();
+  ok2(one === 60 && passed === 60 && cond("slow") === 180 && eff(orc, "hex").length === 1 && eff(orc, "tempo").length === 0, `…each proc applies Burden again (Slow ${one}, a passed check adds none, then ${cond("slow")}), as ordinary stacks`);
+
+  // The Tier 2 Mods that work on what the Combo adds.
+  c = await hexCombo("magic-heat:flame", { [M("magic-heat:ignition")]: true }, true); await proc();
+  ok2(cond("ignite") === 21, "Flame + Hex with Ignition: three times the Ignite on a target with none (7 → 21)");
+  const hpBefore = orc.system.hp.value; m = await proc();
+  ok2(cond("ignite") === 0 && /28 Ignite stacks trigger/.test(text(m)) && orc.system.hp.value === hpBefore - 5 - 28, "…and on the next proc they already burn: the Ignite triggers (21 + 7 heat), then burns out");
+  c = await hexCombo("magic-cold:frost", { [M("magic-cold:frostbite")]: true });
+  ok2(orc.system.energy.value === 100 && !/Frostbite/.test(hitText()), "Frost + Hex with Frostbite: no Energy lost on the hit…");
+  m = await proc();
+  ok2(orc.system.energy.value === 86 && /Frostbite: Orc loses 7 Energy/.test(text(m)), "…each proc removes the Hex's Energy and Frostbite's (7 + 7)");
+  c = await hexCombo("magic-cold:frost", { [M("magic-cold:chill")]: true }); const hpC = orc.system.hp.value; await proc();
+  ok2(orc.system.hp.value === hpC - 5 - 10, "Chill: the Energy the proc removes (7) is dealt as cold damage, Strengthened (10)");
+  c = await hexCombo("magic-cold:frost", { [M("magic-cold:freeze")]: true }, true);
+  ok2(eff(orc, "freeze").length === 0, "Freeze: not on the hit…");
+  await proc(); await proc();
+  ok2(eff(orc, "freeze").length === 2, "…one Freeze for each proc");
+  c = await hexCombo("magic-acid:glob", { [M("magic-acid:solidify")]: true }); await proc();
+  ok2(cond("solid") === 7 && cond("stain") === 0, "Glob + Hex with Solidify: the proc's Stains are Solid Stains");
+  c = await hexCombo("magic-acid:glob", { [M("magic-acid:catalyst")]: true }, true); const hpA = orc.system.hp.value; await proc(); const afterOne = orc.system.hp.value; await proc();
+  ok2(afterOne === hpA - 5 - 7 && orc.system.hp.value === afterOne - 5 - 14 && cond("stain") === 14, "Catalyst: after each proc your Stains on them go off (7, then 14)");
+  // A Harm Hex isn't set off by what its own proc deals.
+  fresh(); seq = [20]; await cast("magic-witchery:hex", { core2: "magic-cold:frost", [M("magic-cold:chill")]: true, [M("magic-witchery:linger")]: 1, hexTrigger: "harm" }); seq = [12]; await actions.defend(lastAtk(), 0, "dodge");
+  const leftBefore = eff(orc, "hex")[0].flags.flowstate.spellEffect.left; seq = [1, 10, 7, 7]; await actions.requestDamage(orc, 5, "physical");
+  ok2(eff(orc, "hex")[0]?.flags.flowstate.spellEffect.left === leftBefore - 1, "A Harm Hex with Chill: its own cold damage doesn't trigger it again (one trigger used)");
+
+  // A Poison Combo's Ritual doesn't settle either: its free cast's hit puts the Mod on the target, until the Ritual ends.
+  fresh(); combat.started = false; await cast("magic-venomancy:poison", { core2: G, [burden]: true, ritual: true }); combat.started = true;
+  const pr = hero.effects.find(e => e.flags.flowstate.ritual);
+  ok2(eff(orc, "tempo").length === 0 && pr.flags.flowstate.ritual.freeCasts === 1, "A Ritual of Force + Poison with Burden doesn't settle on the target when it is complete…");
+  seq = [20]; await cast("magic-venomancy:poison", { core2: G, [burden]: true, useRitual: pr.id }); seq = [12]; await actions.defend(lastAtk(), 0, "dodge");
+  ok2(eff(orc, "tempo").length === 1 && eff(orc, "tempo")[0].flags.flowstate.ritualOf === pr.uuid, "…its free cast's hit holds the Slow on them until the Ritual ends (once, not twice)");
+}
+
 dialog = () => ({ net: 0 });
 console.log(fails ? `\n${fails} FAILED` : "\nall passed");
 process.exit(fails ? 1 : 0);

@@ -4459,7 +4459,7 @@ export function fociSizeStacks(actor, plan) {
  * `sp` is the spell's { power, mods, replaced, ritualOf }. With `ritualOf` the effects are a Ritual's: they last until it ends, and its Slow / Haste
  * stacks are kept apart from the creature's own (a `tempo` effect), so nothing wears them off, cancels them or removes them ("cannot be removed otherwise").
  */
-async function gravityMods(attacker, target, sp, stackBonus, { rolls, html }) {
+export async function gravityMods(attacker, target, sp, stackBonus, { rolls, html }) {
   const m = sp.mods ?? {}, rp = sp.replaced ?? {}, caster = attacker.uuid, ritualOf = sp.ritualOf ?? null;
   const bold = n => applyStacks(n, stackBonus);
   const conditionStacks = async (kind, label, name) => {
@@ -4547,7 +4547,8 @@ async function spellHit(attacker, target, o, result, entry = null, dodgeTotal = 
   }
   // Gravity Mods (the base effect may be replaced, which doubles the Mod): Slow/Haste stacks, personal fields, Hold.
   const m = sp.mods ?? {};
-  await gravityMods(attacker, target, sp, stackBonus, { rolls, html });
+  // A Hex Combo carries them instead: the Hex applies them each time it procs (afflictions.mjs, fireHex).
+  if (profile.afflict?.kind !== "hex") await gravityMods(attacker, target, sp, stackBonus, { rolls, html });
   // Beatdown (Crushing T4): an extra dodge roll against the initial attack roll, or knocked prone.
   if (m.beatdown && entry) {
     const die = target.system.derived.dodgeDie, fixed = fixedDodgeOf(target);

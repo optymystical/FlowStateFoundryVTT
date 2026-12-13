@@ -348,8 +348,9 @@ export async function castSpell(actor, preset = null, { weave = null, fire = nul
   if (!origin && !weave) origin = spiritToken(actor);
   const meleeRange = !!targets[0]?.actor && inMeleeRange(actor, targets[0].actor, origin);
   // A Ritual with one of Gravity's Mods (Burden, Lighten, Personal Repulsion, Personal Well, Hold): once it is complete the Mod's effect lingers on the
-  // target until the Ritual ends, with no attack roll (the user's ruling). A Gravity Field Ritual is the GM's.
-  const lingerMods = plan.ritual && !fire && !weave && !mods["gravity field"] ? fx.GRAVITY_REPLACEMENTS.filter(k => mods[k]) : [];
+  // target until the Ritual ends, with no attack roll (the user's ruling). A Gravity Field Ritual is the GM's. Not a Poison, Charm or Hex Combo: its
+  // Ritual is one free cast, and that cast's hit (for a Hex, each proc) is what puts the Mod on the target.
+  const lingerMods = plan.ritual && !fire && !weave && !mods["gravity field"] && !profile?.afflict ? fx.GRAVITY_REPLACEMENTS.filter(k => mods[k]) : [];
   let lingerOn = null;
   if (lingerMods.length) {
     // With nobody targeted, a helpful one goes on yourself (as a Shield does).

@@ -66,6 +66,53 @@ async function frostbiteAlone({ attacker, target, m, power, stacks, html, rolls,
   return fb;
 }
 
+/** Freeze (Cold T4): the next time they'd restore Energy they restore less and take that much cold damage. */
+async function freezeOn(caster, target, power, stacks) {
+  const amount = applyStacks(3 * power, stacks);
+  await putSpellEffect(target, { kind: "freeze", caster: caster.uuid, name: `Freeze (${amount})`, amount,
+    description: `The next time they would restore Energy they restore ${amount} less and take that much cold damage.`, stack: true });
+  return `<div class="fs-notes">Freeze: the next time ${esc(target.name)} restores Energy, ${amount} less and ${amount} cold damage.</div>`;
+}
+
+/**
+ * A Hex Combo procs (afflictions.mjs, fireHex): the Ignite, Stains or Energy loss the other Core adds to the Hex, with that Core's Mods on them as on
+ * a Spell that applies them itself: Ignition; Solidify, Melt, Catalyst; Frostbite, Chill, Freeze. `extra` is the Hex's ({ ignite | stain | energy:
+ * [dice, sides] }), `mods` the Mods it carries, `stacks` the Strengthened/Weakened stacks it was cast with, `outcome` where its damage landed (the
+ * stacks go on whatever was damaged). Damage dealt here comes from the Hex (it doesn't set off a Harm Hex).
+ */
+export async function hexExtras({ caster, target, extra = {}, mods: m = {}, power = 1, stacks = 0, outcome = null }) {
+  const html = [], rolls = [], opts = { fromHex: true };
+  const rolled = async ([n, sides]) => { const r = await roll(`${n}d${sides}`); rolls.push(r); return applyStacks(r.total, stacks); };
+  const give = async (kind, amount, o = {}) => { const line = await giveStacks(target, kind, amount, { outcome, caster, ...o }); if (line) html.push(`<div class="fs-result">${line}</div>`); };
+  if (extra.ignite) {
+    const before = igniteTotal(target.system.conditions ?? {});          // Ignition goes by what they had as the Hex procs
+    let amount = await rolled(extra.ignite);
+    if (m.ignition && !before) amount *= fx.ignitionPlan(0).mult;
+    await give("ignite", amount);
+    if (m.ignition && !before) html.push(`<div class="fs-notes">Ignition: three times the Ignite on a target with none.</div>`);
+    if (m.ignition && before > 0) html.push(...await igniteTrigger(target, opts));
+  }
+  if (extra.stain) {
+    const amount = await rolled(extra.stain);
+    await give(fx.stainKindFor("stain", m), amount, { melt: !!m.melt });
+    if (caster) await trackStain(target, caster, amount);
+    if (m.catalyst && caster) {
+      const mine = Math.min(stainsFrom(target)[caster.uuid] ?? 0, stainTotal(target.system.conditions));
+      const melt = mine > 0 ? (m.melt ? 1 : meltedPart(target.system.conditions, mine) / mine) : 0;
+      if (mine > 0) { html.push(`<div class="fs-notes">Catalyst: ${mine} of your Stain stacks go off.</div>`); html.push(await dealDamage(target, mine, "acid", { opts: { ...opts, ...(melt ? { rend: { stacks: melt, label: "Melt" } } : {}) } })); }
+    }
+  }
+  if (extra.energy) {
+    const amount = await rolled(extra.energy);
+    const rm = await removeEnergy(target, amount);
+    html.push(`<div class="fs-result">${esc(target.name)} loses <strong>${rm.removed} Energy</strong> (${rm.remaining} left).</div>`);
+    if (m.chill) html.push(await dealDamage(target, applyStacks(amount, 1), "cold", { opts }));          // Chill: that much cold damage, Strengthened, even with no Energy left
+    if (m.frostbite) await frostbiteAlone({ attacker: caster, target, m, power, stacks, html, rolls, chillDmgOpts: opts });
+    if (m.freeze && caster) html.push(await freezeOn(caster, target, power, stacks));
+  }
+  return { html, rolls };
+}
+
 /** Effects that fire on a hit: no-damage spells (Heat + Cold, Crushing + Acid, ...), Freeze, Heat + Crackle. */
 export async function onHit(ctx) {
   const { attacker, target, o, entry, profile } = ctx;
@@ -121,14 +168,10 @@ export async function onHit(ctx) {
     }
   }
   // Frostbite on a spell that deals no damage here (held, or a Combo with no damage): its extra Energy removal still happens.
-  if (m.frostbite && (sp.hold || !profile.damage)) await frostbiteAlone({ attacker, target, m, power, stacks: stackBonus, html, rolls, chillDmgOpts: undefined });
+  const hexCarries = profile.afflict?.kind === "hex";          // a Hex Combo: the Hex applies the other Core's Mods each time it procs (hexExtras)
+  if (m.frostbite && !hexCarries && (sp.hold || !profile.damage)) await frostbiteAlone({ attacker, target, m, power, stacks: stackBonus, html, rolls, chillDmgOpts: undefined });
   // Freeze (Cold T4): the next time they'd restore Energy they restore less and take that much cold damage.
-  if (m.freeze) {
-    const amount = applyStacks(3 * power, stackBonus);
-    await putSpellEffect(target, { kind: "freeze", caster: attacker.uuid, name: `Freeze (${amount})`, amount,
-      description: `The next time they would restore Energy they restore ${amount} less and take that much cold damage.`, stack: true });
-    html.push(`<div class="fs-notes">Freeze: the next time ${esc(target.name)} restores Energy, ${amount} less and ${amount} cold damage.</div>`);
-  }
+  if (m.freeze && !hexCarries) html.push(await freezeOn(attacker, target, power, stackBonus));
   // Ignition on a target that was already burning, for a Spell whose Ignite lands here (a held Flame, Flame + Frost): the stacks trigger, then burn out.
   if (m.ignition && ignitedAtHit > 0 && igniteGiven > 0 && (sp.hold || !profile.damage)) html.push(...await igniteTrigger(target));
   if (chain) html.push(chainRow(attacker, chain, sp.chain?.depth ?? 0));
@@ -191,10 +234,10 @@ async function trackStain(target, caster, amount) {
 }
 
 /** Ignition on a burning target: every Ignite stack triggers as heat damage, then they are gone (Searing Stain counts as Ignite, so it goes too). */
-async function igniteTrigger(target) {
+async function igniteTrigger(target, opts = {}) {
   const total = igniteTotal(target.system.conditions);
   if (!(total > 0)) return [];
-  const out = [`<div class="fs-notes">Ignition: ${total} Ignite stacks trigger, then burn out.</div>`, await dealDamage(target, total, "heat")];
+  const out = [`<div class="fs-notes">Ignition: ${total} Ignite stacks trigger, then burn out.</div>`, await dealDamage(target, total, "heat", { opts })];
   const gone = (target.system.conditions?.searing ?? 0) > 0 ? dropStacks(target.system.conditions, "searing") : {};          // Searing Stains burn out too, the Melted ones with them
   const clear = { "system.conditions.ignite": 0, ...Object.fromEntries(Object.entries(gone).map(([k, v]) => [`system.conditions.${k}`, v])) };
   if (target.isOwner) await target.update(clear); else await requestGM("updateActor", { uuid: target.uuid, data: clear });

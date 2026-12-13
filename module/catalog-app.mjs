@@ -158,7 +158,7 @@ function catalogClass() {
       window: { title: "Forge: item catalog", icon: "fa-solid fa-hammer", resizable: true },
       position: { width: 860, height: 720 },
       actions: {
-        tab: Catalog.onTab, give: Catalog.onGive, newEntry: Catalog.onNew, editEntry: Catalog.onEdit, copyEntry: Catalog.onCopy,
+        itemType: Catalog.onTab, give: Catalog.onGive, newEntry: Catalog.onNew, editEntry: Catalog.onEdit, copyEntry: Catalog.onCopy,
         hideEntry: Catalog.onHide, deleteEntry: Catalog.onDelete, clearTarget: Catalog.onClearTarget, order: Catalog.onOrder
       }
     };

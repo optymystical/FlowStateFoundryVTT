@@ -2,6 +2,8 @@
 
 Newest first. Short notes; the rules as implemented are in `dev/AUTOMATION.md`.
 
+**0.109.4:** The Forge's item type tabs work again (Weapons, Armor, Foci...), in the Forge and when ordering from a shop. Their buttons used the action name `tab`, which Foundry's ApplicationV2 keeps for its own tab navigation, so the click never reached the Forge; the action is now `itemType`. A new harness (`forge-test.mjs`) clicks the tabs the way Foundry hands out clicks and fails if any window names an action `close`, `tab` or `toggleControls`.
+
 **0.109.3:** Melt (Acid) covers its Stains: the Stains a Spell with Melt applies are counted as Melted (`conditions.melted`, on the creature, its armor or an item aimed at), and their damage to objects is Strengthened.
 - **A Stain on a creature** ticks as before; whatever object soaks the tick (armor, a Shield, a Shroud) loses half as much again, and an NPC that is an object takes half as much again itself. The creature's own HP loss doesn't change.
 - **A Stain on an object** (armor that soaked the hit, an item aimed at): the object takes half as much again from it each turn.

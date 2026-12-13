@@ -1,6 +1,6 @@
 <section class="fs-catalog-body">
   <nav class="fs-cat-tabs">
-    {{#each tabs}}<button type="button" class="{{#if active}}active{{/if}}" data-action="tab" data-type="{{key}}">{{label}}</button>{{/each}}
+    {{#each tabs}}<button type="button" class="{{#if active}}active{{/if}}" data-action="itemType" data-type="{{key}}">{{label}}</button>{{/each}}
   </nav>
   <div class="fs-cat-bar">
     <input type="search" name="search" value="{{filters.search}}" placeholder="Search…">

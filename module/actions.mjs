@@ -1,6 +1,6 @@
 import {
   STATS, DAMAGE_TYPES, poolFormula, applyStacks, stackMultiplier, resolveAttack, resolveFullStealth, objectCrit, resolveForce, pushForce, forceDamage, statMin, addStacks, tickAmounts, stainTotal, dropStacks, STAIN_VARIANTS, downwardProne, heightFt, setRollTotal } from "./rules.mjs";
-import { THROW, WEAPON_TYPES, WEAPON_MATERIALS, weaponProfile, effectiveLimit, damageCategories, limitFactor, DAMAGE_CATEGORY } from "./martial.mjs";
+import { THROW, WEAPON_TYPES, WEAPON_MATERIALS, weaponProfile, effectiveLimit, damageCategories, limitFactor, DAMAGE_CATEGORY, cappedStat } from "./martial.mjs";
 import { AFFIXES, shroudBlocks, affixMultOf, emeraldLimit } from "./magic.mjs";
 import * as skills from "./skills.mjs";
 import * as ab from "./abilities.mjs";
@@ -1784,7 +1784,7 @@ export async function pickUp(pile, item) {
 /** Options carried through the exchange (serializable into chat message flags). */
 const EXCHANGE_KEYS = ["label", "bestiary", "natural", "growth", "type", "damage", "stacks", "physical", "shots", "critStacks", "vsSupernatural",
   "arcaneVsMagic", "sizeStacks", "pierce", "knockback", "knockbackAdd", "push", "stealth", "statusStealth", "melee", "area", "grapple", "grappleOnly",
-  "breakFree", "momentum", "thrasherThrown", "mental", "throwGrappled", "throwForce", "itemUuid", "unarmedWeight", "setKind", "flowChain", "dragonLash", "kickOut", "redirectOf", "bash", "deflectOf", "aimItem", "aimName", "knockInto", "knockbackOf", "smashKb", "autoFollowup", "swift", "turnKey", "leadBlind", "net", "rend", "swordBoard", "shieldToss", "bounceOf", "crunch", "launchForce", "harden", "dodgeNet", "letItRip", "pointBlank", "reachItem", "palisadeFrom", "thrasherGrapple", "getOverHere", "disarm", "omnislash", "fishy", "sliceSlow", "snipe", "overshield", "inABarrel", "curved", "momentumItem", "slamGrappled", "cleave", "striker", "shroudCounterOf", "inflict", "inflictMelted", "attackType", "spell", "swiftLight", "omega", "rider", "muddy", "magicStealth", "apCost", "dieOf", "dieOverride", "woven", "noRider"];
+  "breakFree", "momentum", "thrasherThrown", "mental", "throwGrappled", "throwForce", "scaling", "itemUuid", "unarmedWeight", "setKind", "flowChain", "dragonLash", "kickOut", "redirectOf", "bash", "deflectOf", "aimItem", "aimName", "knockInto", "knockbackOf", "smashKb", "autoFollowup", "swift", "turnKey", "leadBlind", "net", "rend", "swordBoard", "shieldToss", "bounceOf", "crunch", "launchForce", "harden", "dodgeNet", "letItRip", "pointBlank", "reachItem", "palisadeFrom", "thrasherGrapple", "getOverHere", "disarm", "omnislash", "fishy", "sliceSlow", "snipe", "overshield", "inABarrel", "curved", "momentumItem", "slamGrappled", "cleave", "striker", "shroudCounterOf", "inflict", "inflictMelted", "attackType", "spell", "swiftLight", "omega", "rider", "muddy", "magicStealth", "apCost", "dieOf", "dieOverride", "woven", "noRider"];
 
 /**
  * Ch8 attack. With targets, starts a step-by-step exchange:
@@ -3364,6 +3364,7 @@ export async function bodyslam(actor) {
     label: launch ? "Bodyslam (Launch)" : "Bodyslam", net: opts.net + info.net, melee: true, push: false,
     damage: launch ? "" : String(amount), type: "physical", stacks: 0, physical: true, shots: 1,
     launchForce: launch ? 10 * amount : null, turnKey: turnKey(), followups: [],
+    scaling: cappedStat(actor.system.derived.effective.con.value, armor?.system.profile?.grade ?? 1),          // the armor's Scaling Stat: Constitution, capped by its Grade
     notes: [`Bodyslam · 3 AP · ${info.cost} Energy${info.net ? " · Disadvantage (Titanic)" : ""}${launch ? ` · Launch (Force ${10 * amount})` : ""}`],
     targetActors: targets
   });
@@ -3721,7 +3722,7 @@ export async function slamGrappled(actor) {
   return performAttack(actor, {
     label: `Living Weapon: ${victim.name}`, net: opts.net, stealth: "none", melee: true,
     damage: "", type: "physical", stacks: 0, physical: false, shots: 1,
-    throwGrappled: victim.uuid, throwForce: force, knockInto: true, slamGrappled: true,
+    throwGrappled: victim.uuid, throwForce: force, knockInto: true, slamGrappled: true, scaling: actor.system.derived.effective.str.value,
     notes: [`${victim.name} is used as a ${opts.weight === "light" ? "Light" : "Heavy"} weapon (${ap} AP · Force ${force}, 0 ft)`], targetActors: targets
   });
 }
@@ -4088,7 +4089,7 @@ export async function throwGrappled(actor) {
   return performAttack(actor, {
     label: `Throw ${victim.name}`, net: (opts.net ?? 0), stealth: "none", melee: false,
     damage: "", type: "physical", stacks: 0, physical: false, shots: 1,
-    throwGrappled: victim.uuid, throwForce: force, crunch: !!opts.crunch,
+    throwGrappled: victim.uuid, throwForce: force, crunch: !!opts.crunch, scaling: actor.system.derived.effective.str.value,
     notes: [`Thrown creature: ${victim.name} (Force ${force}, ${feet} ft${opts.crunch ? ", Crunch Time" : ""})`], targetActors: [target]
   });
 }
@@ -4330,13 +4331,24 @@ function wovenOpts(o) {
 /** A cast's automated profile after Replacement Mods (or null when the GM resolves it). */
 const spellProfile = o => (o?.spell ? fx.applyReplacements(fx.profileFor(o.spell.cores), o.spell.replaced) : null);
 
-/** The Scaling Stat value behind an attack (for Personal Repulsion / Well): a spell's, a weapon's (Grade-capped), or an Unarmed stat. */
+/**
+ * The Scaling Stat value behind an attack (for Personal Repulsion / Well): a spell's, a weapon's (Grade-capped), or an Unarmed stat.
+ * An attack that carries Force names its own (`opts.scaling`): a creature thrown or knocked into another has the Scaling Stat of what made the
+ * Force (the Spell, the weapon, Strength for a throw), a Bodyslam the armor's Constitution.
+ */
 function attackScaling(actor, opts) {
   if (opts.spell) return opts.spell.scaling ?? 0;
+  if (Number.isFinite(opts.scaling)) return opts.scaling;
   const item = opts.itemUuid ? syncUuid(opts.itemUuid) : null;
   if (item?.system?.profile?.capped !== undefined) return item.system.profile.capped;
   const eff = actor.system.derived.effective;
   return opts.unarmedWeight === "heavy" ? eff.str.value : opts.unarmedWeight === "light" ? eff.dex.value : Infinity;
+}
+
+/** The same for a card's Force info (a flag can't hold Infinity): null when the attack has no Scaling Stat. */
+function forceScaling(actor, opts) {
+  const s = attackScaling(actor, opts ?? {});
+  return Number.isFinite(s) ? s : null;
 }
 
 /** Spell Active Effects on an actor of one kind (a Shield, a die-size penalty). */
@@ -4594,7 +4606,8 @@ export async function spellForce(attacker, target, o, result, fd, label, stacksO
   const force = applyStacks(roll.total, stacks);
   const feet = forceFeet(force, target, !!o.spell?.fociFx?.affixes?.includes("musgravite"));          // Musgravite: against current health
   const html = `<div class="fs-result">${label}: ${fd.n}d${fd.sides} = ${roll.total}${stacks ? ` ${stackLabel(stacks)} → ${force}` : ""} Force → up to <strong>${feet} ft</strong></div>`;
-  return { html, rolls: [roll], push: feet > 0 ? { attacker: attacker.uuid, target: target.uuid, force, feet, label } : null };
+  const scaling = o.spell?.scaling ?? o.scaling ?? null;          // knocked into someone, it is an attack with the Spell's Scaling Stat
+  return { html, rolls: [roll], push: feet > 0 ? { attacker: attacker.uuid, target: target.uuid, force, feet, label, scaling } : null };
 }
 
 /** Facts a spell's damage needs: is the target living, would it be direct, and did the dodge roll come in low? */
@@ -4667,6 +4680,7 @@ export async function knockback(message) {
       label: `${info.label ?? "Knockback"}: ${target.name} into ${aimAt.name}`, net: 0, melee: false,
       damage: "", type: "physical", stacks: 0, physical: false, shots: 1,
       throwGrappled: target.uuid, throwForce: info.force, knockInto: true, knockbackOf: message.id, crunch: !!opts.crunch, momentum: !!info.beyond,
+      ...(Number.isFinite(info.scaling) ? { scaling: info.scaling } : {}),          // the Scaling Stat of what made the Force (Personal Repulsion / Well)
       notes: [`${target.name} is knocked at ${aimAt.name} (Force ${info.force}, ${feet} ft${opts.crunch ? ", Crunch Time" : ""})`], targetActors: [aimAt]
     });
   }
@@ -5520,7 +5534,7 @@ async function postDefense(speaker, attackMessage, index, target, result, dodgeR
       const feet = forceFeet(force, target, false);
       const crunchFeet = ab.strength(attacker, 3) ? forceFeet(force, target, true) : 0;
       action = `<div class="fs-result">Launch: Force ${force} → up to <strong>${feet} ft</strong>${crunchFeet > feet ? ` (${crunchFeet} ft with Crunch Time)` : ""}</div>${Math.max(feet, crunchFeet) > 0 ? knockbackRow(attack.attacker, feet, "Launch") : ""}`;
-      pushInfo = Math.max(feet, crunchFeet) > 0 ? { attacker: attack.attacker, target: target.uuid, force, feet, label: "Launch" } : null;
+      pushInfo = Math.max(feet, crunchFeet) > 0 ? { attacker: attack.attacker, target: target.uuid, force, feet, label: "Launch", scaling: forceScaling(attacker, o) } : null;
     } else if (o.push) {
       const d = attacker.system.derived;
       const stacks = (o.stacks ?? 0) + (result.critStacks ?? 0) + (o.physical ? sizeNet(d, o) : 0);
@@ -5529,7 +5543,7 @@ async function postDefense(speaker, attackMessage, index, target, result, dodgeR
       const feet = forceFeet(force, target, false);
       const crunchFeet = ab.strength(attacker, 3) ? forceFeet(force, target, true) : 0;
       action = `<div class="fs-result">Push${shove ? " (Shove: 10 × Strength)" : ""}: Force ${force} → up to <strong>${feet} ft</strong>${crunchFeet > feet ? ` (${crunchFeet} ft with Crunch Time)` : ""}</div>${Math.max(feet, crunchFeet) > 0 ? knockbackRow(attack.attacker, feet, "Push") : ""}`;
-      pushInfo = Math.max(feet, crunchFeet) > 0 ? { attacker: attack.attacker, target: target.uuid, force, feet, label: "Push" } : null;
+      pushInfo = Math.max(feet, crunchFeet) > 0 ? { attacker: attack.attacker, target: target.uuid, force, feet, label: "Push", scaling: forceScaling(attacker, o) } : null;
     } else if (o.damage && o.damage.trim() !== "0") {
       action = `<div class="fs-exchange-buttons" data-role="attacker" data-owner="${attack.attacker}">
         <button type="button" class="fs-roll-damage"><i class="fa-solid fa-burst"></i> Roll damage (${esc(attacker?.name ?? "attacker")})</button></div>`;
@@ -5816,7 +5830,7 @@ async function rollExchangeDamageNow(defenseMessage, { auto = false } = {}) {
     const feet = forceFeet(force, target, false);
     const crunchFeet = ab.strength(attacker, 3) ? forceFeet(force, target, true) : 0;
     extraHTML += `<div class="fs-notes">Knockback: up to ${force} Force → ${feet} ft${crunchFeet > feet ? ` (${crunchFeet} ft with Crunch Time)` : ""}${smashed ? ` (Smashing +${smashed})` : ""}${lash > 1 ? ` (Dragon Lash ×${lash})` : ""}</div>`;
-    if (Math.max(feet, crunchFeet) > 0) kb = { attacker: attacker.uuid, target: target.uuid, force, feet, label: "Knockback" };
+    if (Math.max(feet, crunchFeet) > 0) kb = { attacker: attacker.uuid, target: target.uuid, force, feet, label: "Knockback", scaling: forceScaling(attacker, o) };
   }
   if (pierceNow) extraHTML += `<div class="fs-notes">Pierce ${pierceNow}${pierceNow !== o.pierce ? ` (${o.pierce} ${o.omega ? "with Omega" : "base"}: ${stackLabel(stacks)})` : ""}: ignores that much armor Limit</div>`;
 

@@ -107,7 +107,7 @@ export async function onHit({ attacker, target, o, result, entry, profile, dodge
   }
   if (a.kind === "charm") {
     if (a.combo) {
-      await putSpellEffect(target, { kind: "charm", stack: true, onTargetTurn: true, pending: true, caster: attacker.uuid, ritualOf, name: `${profile.name}`, combo: a.combo, power, melt: !!m.melt,
+      await putSpellEffect(target, { kind: "charm", stack: true, onTargetTurn: true, pending: true, caster: attacker.uuid, ritualOf, name: `${profile.name}`, combo: a.combo, power, melt: !!m.melt, scaling: sp.scaling ?? null,
         ingrained: !!m.ingrained, req: needOf(3, power, stacks), cloud: !!m.cloud, contested: !!a.contested, critStacks: a.combo.critStrength ? base.crit : 0, stacks: base.stacks,
         description: `At the start of their next turn they roll a Willpower check (${needOf(3, power, stacks)} or higher); on a failure they hurt themselves (${dice(a.combo.dice[0] * power, a.combo.dice[1])} ${typeLabel(a.combo.type)}${stackNote(stacks)}).` });
       out.html = `<div class="fs-notes">${esc(profile.name)} hit. The result goes to the caster and the GM.</div>`;
@@ -179,7 +179,7 @@ export async function placeCharm(caster, target, { rollType, ritualOf = null, in
 function poisonData(a, sp, base, ch = {}) {
   const m = sp.mods ?? {}, p = base.power;
   return {
-    kind: a.kind, caster: base.caster, ritualOf: base.ritualOf, ritual: !!base.ritualOf,
+    kind: a.kind, caster: base.caster, ritualOf: base.ritualOf, ritual: !!base.ritualOf, scaling: sp.scaling ?? null,
     n: (a.dice?.[0] ?? 0) * p, sides: a.dice?.[1] ?? 6, type: a.type ?? "health",
     bypassArmor: !!a.bypassArmor, force: !!a.force, livingDie: a.livingDie ?? 0, halfStrength: !!a.halfStrength, dodgeDie: a.dodgeDie ? applyStacks(a.dodgeDie * p, base.stacks ?? 0) : 0, stacks: base.stacks ?? 0,
     ignite: !!a.ignite, stain: !!a.stain, energy: !!a.energy, arc: !!a.arc, melt: !!m.melt,
@@ -231,7 +231,7 @@ async function poisonTick(actor, e) {
     const die = sides + (d.livingDie && living ? d.livingDie : 0);
     if (d.force) {
       html.push(`<div class="fs-result">${esc(actor.name)} fails and the Poison applies Force instead of health loss.</div>`);
-      const f = await forceRoll(caster, actor, { n: d.n, sides }, d.stacks ?? 0);
+      const f = await forceRoll(caster, actor, { n: d.n, sides }, d.stacks ?? 0, d.scaling ?? null);
       html.push(f.html); rolls.push(...f.rolls); push = f.push;
     } else {
       const dmg = await roll(dice(d.n, die));
@@ -270,8 +270,8 @@ async function stackLine(actor, kind, amount, outcome, caster, melt = false) {
   return line ? `<div class="fs-result">${line}</div>` : "";
 }
 /** Force from a lingering effect: the caster picks the direction on the card's button. */
-async function forceRoll(caster, target, fd, stacks = 0) {
-  const f = await spellForce(caster ?? target, target, { stacks: 0 }, { critStacks: 0 }, fd, "Force", stacks);
+async function forceRoll(caster, target, fd, stacks = 0, scaling = null) {
+  const f = await spellForce(caster ?? target, target, { stacks: 0, scaling }, { critStacks: 0 }, fd, "Force", stacks);
   return f;
 }
 
@@ -308,6 +308,7 @@ export function hexData(a, sp, base, ch, profile, extra = {}) {
   const replaced = Object.fromEntries(fx.GRAVITY_REPLACEMENTS.filter(k => carried[k] && sp.replaced?.[k]).map(k => [k, true]));
   if (Object.keys(replaced).length) delete scaled.force;          // a Gravity Mod that replaced the Combo's Force: the Hex applies the Mod (doubled) in its place
   return { ...hexBase(base.caster, p, base.ritualOf), trigger, roll: hx.roll || "attack", outcome: hx.outcome || "fail", detail: hx.detail || "",
+    scaling: sp.scaling ?? null,                                          // the Spell's Scaling Stat: its Force, knocked into someone, is an attack with it
     n: a.dice[0] * p, sides: a.dice[1], type: a.type, linger: m.linger ?? 0, fester: m.fester ?? 0, unravel: !!m.unravel, consume: !!m.consume,
     livingDie: a.livingDie ?? 0, halfStacks: a.halfStacks ?? 0,          // Cut + Hex, Stab + Hex
     melt: !!m.melt,                                                       // Melt: its damage and its Stains are Strengthened against objects
@@ -391,7 +392,7 @@ async function fireHex(actor, e) {
     destroyed = actor.system.hp.value <= 0;                                // dealDamage has applied it
     // What the other Core adds to the Hex, and its Mods riding on the Hex: every proc applies them (a Ritual's Hex for as long as it lasts).
     const ex = d.extra ?? {}, cm = d.carry?.mods ?? {};
-    if (ex.force) { const f = await forceRoll(caster, actor, { n: ex.force[0], sides: ex.force[1] }, cast); html.push(f.html); rolls.push(...f.rolls); push = f.push; }
+    if (ex.force) { const f = await forceRoll(caster, actor, { n: ex.force[0], sides: ex.force[1] }, cast, d.scaling ?? null); html.push(f.html); rolls.push(...f.rolls); push = f.push; }
     // Gravity's Mods (Burden, Lighten, Personal Repulsion / Well, Hold) as an ordinary application each time: a Ritual's Hex keeps applying them, it doesn't hold them.
     if (caster && fx.GRAVITY_REPLACEMENTS.some(k => cm[k])) await gravityMods(caster, actor, { mods: cm, replaced: d.carry.replaced ?? {}, power: d.power, ritualOf: null }, cast, { rolls, html });
     if (ex.ignite || ex.stain || ex.energy) { const r = await hexExtras({ caster, target: actor, extra: ex, mods: { ...cm, melt: !!d.melt }, power: d.power, stacks: cast, outcome: out.outcome }); html.push(...r.html); rolls.push(...r.rolls); }
@@ -473,7 +474,7 @@ async function comboCheck(actor, e, req = null) {
     const cb = d.combo, n = cb.dice[0] * d.power;
     if (cb.force) {
       html.push(`<div class="fs-result">${esc(actor.name)} fails and is thrown about, in a way that seems natural. <em>The GM can lower it if it's too large to make sense.</em></div>`);
-      const f = await forceRoll(caster, actor, { n, sides: cb.dice[1] }, d.stacks ?? 0);
+      const f = await forceRoll(caster, actor, { n, sides: cb.dice[1] }, d.stacks ?? 0, d.scaling ?? null);
       html.push(f.html); rolls.push(...f.rolls); push = f.push;
     } else {
       const r = await roll(dice(n, cb.dice[1]));

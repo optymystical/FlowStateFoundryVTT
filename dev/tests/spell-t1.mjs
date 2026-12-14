@@ -440,6 +440,25 @@ target(orc); seq = [20]; await cast("magic-gravity:force", { [M("magic-gravity:p
 seq = [12]; await actions.defend(lastAtk(), 0, "dodge");
 target(orc); seq = [20]; await cast("magic-slashing:cut");
 ok2(lastAtk().flags.flowstate.attack.targets[0].net === 1, "Personal Well gives Advantage instead");
+{
+  // A creature that a Spell's Force knocks into the Well is an attack with the Spell's Scaling Stat.
+  const gob = addEffects(mkActor("Gob", { skillPoints: 30 }, {})); gob.isOwner = true;
+  target(gob); seq = [20]; await cast("magic-gravity:force");
+  seq = [12, 3000]; await actions.defend(lastAtk(), 0, "dodge");
+  const forceCard = last(), kb = forceCard.flags.flowstate.knockback;
+  ok2(kb?.scaling === 30, `A Force Spell's push carries the Spell's Scaling Stat (${kb?.scaling})`);
+  const wasDialog = dialog;
+  target(orc); dialog = () => ({ dir: "into" }); seq = [20]; await actions.knockback(forceCard);
+  dialog = wasDialog;
+  const into = lastAtk();
+  ok2(into.flags.flowstate.attack.opts.knockInto && into.flags.flowstate.attack.targets[0].net === 1 && /Personal Well: Advantage/.test(text(into)), "Force knocking a creature into the Well: the attack roll has Advantage");
+  orc.effects.find(e => e.flags.flowstate.spellEffect?.kind === "field").flags.flowstate.spellEffect.threshold = 29;
+  const again = { ...forceCard, id: "again", getFlag: (s, k) => forceCard.flags?.[s]?.[k] };
+  target(orc); dialog = () => ({ dir: "into" }); seq = [20]; await actions.knockback(again);
+  dialog = wasDialog;
+  ok2(lastAtk().flags.flowstate.attack.targets[0].net === 0, "A Well under the Spell's Scaling Stat gives it nothing");
+  combat.combatants.splice(combat.combatants.findIndex(c => c.actor === gob), 1); game.actors.splice(game.actors.indexOf(gob), 1);
+}
 await actions.clearSpellEffects(hero);
 
 orc.system.hp.value = 432; target(orc); seq = [20]; await cast("magic-gravity:force", { [M("magic-gravity:hold")]: true, "replace:magic-gravity:hold": true });

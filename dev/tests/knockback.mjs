@@ -172,3 +172,49 @@ ok(gob.system.hp.value < g0 && orc.system.hp.value < o0 && moves.length === 1 &&
 ok(!text(messages.at(-1)).includes("released"), "no 'released' wording for knockback");
 dialog = () => ({ dir: "away" }); const n = messages.length; await actions.knockback(kbCard);
 ok(messages.length === n, "the Force can only be used once");
+
+console.log("== Personal Repulsion / Well: a creature thrown or knocked into someone is an attack with a Scaling Stat");
+const fieldOn = (a, mode, threshold) => { a.effects = [{ disabled: false, flags: { flowstate: { spellEffect: { kind: "field", mode, threshold } } } }]; };
+const netOf = m => m.flags.flowstate.attack.targets[0].net;
+const kbScaling = kbCard.flags.flowstate.knockback.scaling;
+ok(kbScaling === maul.system.profile.capped, `a weapon's Knockback carries the weapon's Scaling Stat (${kbScaling})`);
+// The same Knockback card, used again as a fresh card each time.
+const knockInto = async () => {
+  const card = { ...kbCard, id: "kb" + messages.length, getFlag: (s, k) => kbCard.flags?.[s]?.[k] };
+  orc.system.hp.value = 432; gob.system.hp.value = 432; refill(hero);
+  game.user.targets = new Set([{ actor: gob }]); dialog = () => ({ dir: "into" }); seq = [25];
+  await actions.knockback(card);
+  return messages.at(-1);
+};
+fieldOn(gob, "well", kbScaling);
+let wAtk = await knockInto();
+ok(netOf(wAtk) === 1 && /Personal Well: Advantage/.test(text(wAtk)), "Knockback into a creature with a Personal Well: Advantage (its Scaling Stat is the weapon's)");
+fieldOn(gob, "well", kbScaling - 1);
+wAtk = await knockInto();
+ok(netOf(wAtk) === 0 && !/Personal Well/.test(text(wAtk)), "over the Well's Scaling Stat: no Advantage");
+fieldOn(gob, "repulse", kbScaling);
+wAtk = await knockInto();
+ok(netOf(wAtk) === -1 && /Personal Repulsion: Disadvantage/.test(text(wAtk)), "a Personal Repulsion gives it Disadvantage");
+// A throw: Force 10 × Strength, so its Scaling Stat is Strength.
+const str = hero.system.derived.effective.str.value;
+const throwAt = async () => {
+  orc.system.hp.value = 432; gob.system.hp.value = 432; orc.statuses.delete("prone"); await actions.setGrapple(orc, hero.uuid); refill(hero);
+  game.user.targets = new Set([{ actor: gob }]); dialog = () => ({ net: 0 }); seq = [25];
+  await actions.throwGrappled(hero);
+  return messages.at(-1);
+};
+fieldOn(gob, "well", str);
+let tAtk = await throwAt();
+ok(tAtk.flags.flowstate.attack.opts.scaling === str && netOf(tAtk) === 1 && /Personal Well: Advantage/.test(text(tAtk)), `a thrown creature: Scaling Stat = Strength (${str}), so the Well gives Advantage`);
+fieldOn(gob, "well", str - 1);
+tAtk = await throwAt();
+ok(netOf(tAtk) === 0, "a throw by someone stronger than the Well's Scaling Stat: no Advantage");
+// Living Weapon (Grappling T5): Force 10 × Strength too.
+hero.system.trees["martial-grappling-methods"] = 5; hero.system.prepareDerivedData();
+fieldOn(gob, "repulse", str);
+orc.system.hp.value = 432; await actions.setGrapple(orc, hero.uuid); refill(hero);
+game.user.targets = new Set([{ actor: gob }]); dialog = () => ({ net: 0, weight: "heavy" }); seq = [25];
+await actions.slamGrappled(hero);
+const lw = messages.at(-1);
+ok(lw.flags.flowstate.attack?.opts.scaling === str && netOf(lw) === -1, "Living Weapon: Scaling Stat = Strength, so a Personal Repulsion gives Disadvantage");
+gob.effects = [];

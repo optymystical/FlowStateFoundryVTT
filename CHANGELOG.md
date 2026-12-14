@@ -2,6 +2,12 @@
 
 Newest first. Short notes; the rules as implemented are in `dev/AUTOMATION.md`.
 
+**0.110.1:** Personal Well and Personal Repulsion now work on attacks that carry Force. Those attacks had no Scaling Stat in the code, so a field never touched them.
+- **A creature knocked into another** (the Push button's *Into...* choice): the attack roll has the Scaling Stat of what made the Force: the Spell's (Force and its Combos, a Poison, Charm or Hex Combo's Force), the weapon's for a Knockback, a Push or a Shove.
+- **Throw and Living Weapon:** Strength (their Force is 10 × Strength).
+- **Bodyslam** (and Launch): Constitution, capped by the armor's Grade.
+- Still without a Scaling Stat, so a field doesn't touch them: Manifests and Wards, a Mental Force (Gust, Momentum, Uproot, the Fortune Table), Breath, the Bestiary's natural attacks, Break Free, a Shield's Reflect and a Shroud's Rebuke.
+
 **0.110.0:** A Hex Combo carries the other Core's part: what that Core adds, and its Mods on it, apply each time the Hex procs (a failed Build check), not when the Spell hits. A Ritual's Hex is permanent, so it applies them on every proc for as long as the Ritual lasts.
 - **The Combo's own part** already did this (Force, Ignite, Energy loss, Stains, the die size penalty, the Arc attacks); it is now tested on a Ritual's Hex for every Combo.
 - **Gravity's Mods** (Burden, Lighten, Personal Repulsion, Personal Well, Hold) on Force + Hex used to land once, on the hit. They now ride on the Hex: nothing on the hit, the Mod on each proc. A Mod that replaced the Force is applied doubled and the Hex applies no Force.

@@ -172,12 +172,13 @@ dialog = () => ({ net: 0 }); seq = [10, 10]; await actions.defend(last("attack")
 ok(/misses and lands/.test(last("defense").content), "miss → lands by the target (GM drop requested)");
 
 console.log("== Bodyslam + Launch (Heavy T3/T5)");
-mkArmor(hero, "HeroPlate", "heavy", 20);
+mkArmor(hero, "HeroPlate", "heavy", 20).system.profile.grade = 2;
 hero.system.ap.value = 6; game.user.targets = new Set([{ actor: orc }]);
 dialog = () => ({ net: 0, launch: true }); seq = [20];
 await actions.bodyslam(hero);
 o = last("attack").flags.flowstate.attack.opts;
 ok(hero.system.ap.value === 3 && o.launchForce === 10 * (20 + hero.system.derived.effective.con.min), "3 AP, Launch Force 10× (Limit + CON min)");
+ok(o.scaling === Math.min(hero.system.derived.effective.con.value, 10 * hero.system.armor.system.profile.grade), `Bodyslam's Scaling Stat is the armor's: Constitution capped by its Grade (${o.scaling}), for Personal Repulsion / Well`);
 
 console.log("== Shield Toss guard as a reaction (Defender T2)");
 const ally = mkActor("Ally", {}, {});

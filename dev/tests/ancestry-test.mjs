@@ -113,5 +113,24 @@ const wus = mkActor("Wus", { "ancestry-wusonian": 4 });
 await wus.setFlag("flowstate", "biomes", ["Desert", "Tundra", "Sea"]);
 ok(E.acclimatedTo(wus).join() === "desert,tundra", "Adaptive Lineage (T4): two biomes");
 
+console.log("== Personal Repulsion / Well: Breath has a Scaling Stat");
+{
+  const lastAtk = () => messages.filter(m => m.flags?.flowstate?.attack).at(-1);
+  const text = m => m.content.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
+  const field = (a, mode, threshold) => { a.effects = [{ disabled: false, flags: { flowstate: { spellEffect: { kind: "field", mode, threshold } } } }]; };
+  const str0 = drake.system.stats.str;
+  drake.system.stats.str = str0 + 20; drake.system.prepareDerivedData();
+  const dex = drake.system.derived.effective.dex.value, str = drake.system.derived.effective.str.value;
+  const breathe = async w => { drake.system.ap.value = 6; game.user.targets = new Set([{ actor: giant, name: giant.name, document: {} }]); seq = [20]; await anc.run(drake, `breath:${w}`); return lastAtk(); };
+  field(giant, "well", dex);
+  let b = await breathe("light");
+  ok(b?.flags.flowstate.attack.opts.scaling === dex && /Personal Well: Advantage/.test(text(b)), `a Light breath's Scaling Stat is Dexterity (${dex}): a Well of ${dex} gives it Advantage`);
+  b = await breathe("heavy");
+  ok(str > dex && b?.flags.flowstate.attack.opts.scaling === str && !/Personal Well/.test(text(b)), `a Heavy breath's is Strength (${str}): over that Well, nothing`);
+  field(giant, "repulse", str);
+  b = await breathe("heavy");
+  ok(/Personal Repulsion: Disadvantage/.test(text(b)), "a Personal Repulsion at its Strength gives the Heavy breath Disadvantage");
+  giant.effects = []; drake.system.stats.str = str0; drake.system.prepareDerivedData(); game.user.targets = new Set();
+}
 if (fails) { console.log(`${fails} failed`); process.exit(1); }
 console.log("ancestry tests passed");

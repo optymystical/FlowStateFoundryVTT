@@ -80,6 +80,12 @@ export function powerOf(a, wonder = wonderOf(a)) {
   return Math.max(1, wonderPower(a?.system?.derived?.effective?.[stat]?.value ?? a?.system?.stats?.[stat] ?? 0));
 }
 
+/** The Scaling Stat value of a creature's natural attacks (Personal Repulsion / Well): its Wonder's stat, as for its Power. */
+export function scalingOf(a, wonder = wonderOf(a)) {
+  const stat = KINDS[wonderById(wonder)?.kind]?.stat ?? "pon";
+  return a?.system?.derived?.effective?.[stat]?.value ?? a?.system?.stats?.[stat] ?? 0;
+}
+
 /* -------------------------------------------- */
 /*  Natural attacks                             */
 /* -------------------------------------------- */

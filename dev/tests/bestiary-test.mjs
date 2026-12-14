@@ -181,5 +181,22 @@ console.log("== Death, Light, Order and Chaos");
   ok(light.prototypeToken.light?.bright === 30 && light.prototypeToken.light?.dim === 60 && light.system.abc.ancestry === "wonderborn-light", "Noonlight (Light T2): a Blazehart's token sheds bright light to 30 ft, dim to 60 ft");
 }
 
+console.log("== Personal Repulsion / Well: a natural attack has a Scaling Stat");
+{
+  const lastAtk = () => messages.filter(m => m.flags?.flowstate?.attack).at(-1);
+  const text = m => m.content.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
+  const field = (a, mode, threshold) => { a.effects = [{ disabled: false, flags: { flowstate: { spellEffect: { kind: "field", mode, threshold } } } }]; };
+  const pon = lifeOmen.system.derived.effective.pon.value;
+  ok(B.scalingOf(lifeOmen) === pon && pon >= 10, `a Wonderborn of Life's natural attacks scale with Ponderance (${pon}), its Wonder's stat`);
+  const gore = async () => { lifeOmen.system.ap.value = 6; game.user.targets = new Set([{ actor: farmer, name: farmer.name, document: {} }]); seq = [20]; await bestiary.run(lifeOmen, "nat:ancestry-wonderborn-life:Budding Gore"); return lastAtk(); };
+  const had = farmer.effects;
+  field(farmer, "well", pon);
+  let g = await gore();
+  ok(g?.flags.flowstate.attack.opts.bestiary?.attack === "Budding Gore" && g.flags.flowstate.attack.opts.scaling === pon && /Personal Well: Advantage/.test(text(g)), `Budding Gore at a Well of ${pon}: Advantage`);
+  field(farmer, "well", pon - 1);
+  g = await gore();
+  ok(!/Personal Well/.test(text(g)), "a Well under its Scaling Stat does nothing");
+  farmer.effects = had; game.user.targets = new Set();
+}
 if (fails) { console.log(`${fails} failed`); process.exit(1); }
 console.log("bestiary tests passed");

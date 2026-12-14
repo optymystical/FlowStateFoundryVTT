@@ -372,7 +372,7 @@ async function breath(actor, weight) {
   const ap = weight === "heavy" ? 3 : 2;
   if (!(await spendPoints(actor, "ap", ap, "Breath"))) return null;
   return performAttack(actor, { label: `Breath (${GLAND_ELEMENTS[el]}, ${weight === "heavy" ? "Heavy" : "Light"})`, net: 0, melee: false, push: false,
-    damage: p.formula, type: el, stacks: p.stacks ?? 0, physical: true, natural: true, shots: 1, ap: 0, apCost: ap,
+    damage: p.formula, type: el, stacks: p.stacks ?? 0, physical: true, natural: true, shots: 1, ap: 0, apCost: ap, scaling: p.capped,
     notes: ["Elemental Gland: a ranged natural attack (15 ft)"], followups: [], turnKey: turnKey(), targetActors: targets });
 }
 

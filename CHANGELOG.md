@@ -2,6 +2,13 @@
 
 Newest first. Short notes; the rules as implemented are in `dev/AUTOMATION.md`.
 
+**0.110.2:** Personal Well and Personal Repulsion now also work on Manifests, Breath and natural attacks: each has a Scaling Stat.
+- **Manifests:** the Wonder's stat (Ponderance for a Dream, Snappence for a Nightmare). A Ward uses its Icon Form's type. A Mental attack that names no Wonder (a reflected strike, a Dismiss, Quicksand) uses the higher of the two.
+- **A Mental Force** (Herald, Gust, Momentum, Uproot, the Fortune Table) that knocks a creature into another: the same stat.
+- **Breath** (Drakenblood): Dexterity for a Light breath, Strength for a Heavy one.
+- **The Bestiary's natural attacks** (Budding Gore, Black Jaws, Root Lash and the rest): the creature's Wonder's stat, as for its Wonder Power.
+- Still without a Scaling Stat: Break Free, a Shield's Reflect and a Shroud's Rebuke.
+
 **0.110.1:** Personal Well and Personal Repulsion now work on attacks that carry Force. Those attacks had no Scaling Stat in the code, so a field never touched them.
 - **A creature knocked into another** (the Push button's *Into...* choice): the attack roll has the Scaling Stat of what made the Force: the Spell's (Force and its Combos, a Poison, Charm or Hex Combo's Force), the weapon's for a Knockback, a Push or a Shove.
 - **Throw and Living Weapon:** Strength (their Force is 10 × Strength).

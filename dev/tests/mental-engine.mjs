@@ -218,5 +218,45 @@ ok2(flag(hero, "psion").auraSight && hero.system.energy.value === 200 - Math.flo
   ok2(ctx.wonders.find(w => w.id === "mental-life-dream")?.usable === false && ctx.wonders.find(w => w.id === "mental-death-nightmare")?.usable === true,
     "Manifest: a Wonder with its stat under 10 is marked unusable (Life with 0 Ponderance), the other usable"); }
 
+console.log("== Personal Repulsion / Well: a Manifest's Scaling Stat is its Wonder's stat");
+{
+  const seer = addEffects(mkActor("Seer2", { stats, skillPoints: 30, energy: { value: 200 } }, { ...mTrees }));
+  mkIcon(seer, "icon2", {});
+  const pon = seer.system.derived.effective.pon.value, snap = seer.system.derived.effective.snap.value;
+  ok2(pon > snap && snap >= 10 && R.mentalScaling(seer, "dream") === pon && R.mentalScaling(seer, "nightmare") === snap && R.mentalScaling(seer, null) === pon,
+    `A Dream's is Ponderance (${pon}), a Nightmare's Snappence (${snap}); with no Wonder named, the higher`);
+  const dummy = addEffects(mkActor("Dummy", { skillPoints: 30 }, {}));
+  const field = async (a, mode, threshold) => { for (const e of [...a.effects].filter(e => e.flags?.flowstate?.spellEffect?.kind === "field")) await e.delete();
+    await a.createEmbeddedDocuments("ActiveEffect", [{ name: "field", flags: { flowstate: { spellEffect: { kind: "field", mode, threshold, caster: "Actor.Other" } } } }]); };
+  const fresh = () => { seer.system.ap.value = 6; seer.system.rp.value = 6; seer.system.energy.value = 200; };
+  const noted = () => /Personal (Well|Repulsion)/.test(text(lastAtk()));
+  const netOf = () => lastAtk().flags.flowstate.attack.targets[0].net;
+  combat.combatant = { actor: seer };
+  fresh(); target(dummy); seq = [20]; await M.manifest(seer, { mode: "mental-death-nightmare:wither", range: "ranged" });
+  const plain = netOf();
+  await field(dummy, "well", snap);
+  fresh(); target(dummy); seq = [20]; await M.manifest(seer, { mode: "mental-death-nightmare:wither", range: "ranged" });
+  ok2(netOf() === plain + 1 && /Personal Well: Advantage/.test(text(lastAtk())), `A Nightmare Manifest (Snappence ${snap}) at a Well of ${snap}: Advantage`);
+  fresh(); target(dummy); seq = [20]; await M.manifest(seer, { mode: "mental-life-dream:bloom", range: "ranged" });
+  ok2(lastAtk().flags.flowstate.attack.opts.mental?.mode === "mental-life-dream:bloom" && !noted(), `A Dream Manifest (Ponderance ${pon}) is over the Well's ${snap}: nothing`);
+  await field(dummy, "repulse", pon);
+  fresh(); target(dummy); seq = [20]; await M.manifest(seer, { mode: "mental-life-dream:bloom", range: "ranged" });
+  ok2(/Personal Repulsion: Disadvantage/.test(text(lastAtk())), `A Personal Repulsion of ${pon} gives that Dream Manifest Disadvantage`);
+  // A Ward is its Icon Form's type.
+  const formKind = seer.system.icon?.system?.profile?.align, own = R.mentalScaling(seer, formKind);
+  await field(seer, "well", own);
+  fresh(); target(null); dialog = () => ({}); await M.activateWard(seer);
+  ok2(R.KINDS[formKind] && lastAtk().flags.flowstate.attack.opts.mental?.ward && /Personal Well: Advantage/.test(text(lastAtk())), `A Ward's Scaling Stat is its Form's (${formKind}: ${own})`);
+  await field(seer, "well", own - 1);
+  fresh(); dialog = () => ({}); await M.activateWard(seer);
+  ok2(lastAtk().flags.flowstate.attack.opts.mental?.ward && !noted(), "...and a Well under it does nothing");
+  // A Mental Force (Herald, Gust, Momentum...) that knocks a creature into another: the Wonder's stat, or the higher when no Wonder is named.
+  const W = await import("../../module/wonders.mjs");
+  seq = [5000]; const fn = await W.forceRoll({ stacks: 0, target: dummy, attacker: seer, m: { kind: "nightmare" } }, 10, 8, "Herald", false, { normal: true });
+  seq = [5000]; const fh = await W.forceRoll({ stacks: 0, target: dummy, attacker: seer }, 10, 8, "Gust", false, { normal: true });
+  ok2(fn.push?.scaling === snap && fh.push?.scaling === pon, `A Mental Force's push carries a Scaling Stat (a Nightmare's ${fn.push?.scaling}; no Wonder named ${fh.push?.scaling})`);
+  combat.combatant = { actor: hero };
+}
+
 console.log(fails ? `\n${fails} FAILED` : "\nAll Mental engine checks passed");
 if (fails) process.exit(1);

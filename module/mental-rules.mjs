@@ -25,6 +25,15 @@ export const KINDS = {
   nightmare: { label: "Nightmare", stat: "snap", statLabel: "Snappence" }
 };
 
+/**
+ * The Scaling Stat value behind a Mental attack (Gravity's Personal Repulsion / Well): the Wonder's own stat (Ponderance for a Dream,
+ * Snappence for a Nightmare). When the attack names no Wonder (a reflected strike, a Dismiss), the higher of the two.
+ */
+export function mentalScaling(actor, kind = null) {
+  const v = s => actor?.system?.derived?.effective?.[s]?.value ?? actor?.system?.stats?.[s] ?? 0;
+  return KINDS[kind] ? v(KINDS[kind].stat) : Math.max(v("pon"), v("snap"));
+}
+
 const wonderKind = tree => /\((Dream|Nightmare)\)\s*$/i.exec(tree.name)?.[1]?.toLowerCase() ?? null;
 
 const isTenet = e => /^Only active while/i.test(e.text ?? "");

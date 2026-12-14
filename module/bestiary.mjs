@@ -216,7 +216,7 @@ async function natural(actor, tree, name) {
   }
   return performAttack(actor, { label: n.name, net: 0, melee: true, push: false, damage: B.naturalFormula(n, power), type, stacks: 0, physical: type === "physical",
     natural: true, shots: 1, ap: 0, apCost: n.ap, notes: [`A natural attack${n.scales ? ` (Wonder Power ×${power})` : ""}${rolled}`], followups: [], turnKey: turnKey(), targetActors: targets,
-    bestiary: { attack: n.name, tree: n.tree } });
+    bestiary: { attack: n.name, tree: n.tree }, scaling: B.scalingOf(actor) });
 }
 
 /* -------------------------------------------- */

@@ -160,7 +160,8 @@ export async function forceRoll(ctx, n, sides, label, ignoreLift = false, { quar
   const r = await roll(`${n}d${sides}`);
   const force = Math.floor(applyStacks(r.total, ctx.stacks));
   const feet = forceFeet(force, ctx.target, ignoreLift, { quarterCurrent, normal });
-  return { r, force, feet, html: `${label}: ${n}d${sides} = ${r.total}${ctx.stacks ? ` → ${force}` : ""} Force → up to <strong>${feet} ft</strong>${ignoreLift ? " (ignores Lift)" : ""}`, push: feet > 0 ? { attacker: ctx.attacker.uuid, target: ctx.target.uuid, force, feet, label, beyond: ["Herald", "Gust", "Momentum"].includes(label) } : null };
+  return { r, force, feet, html: `${label}: ${n}d${sides} = ${r.total}${ctx.stacks ? ` → ${force}` : ""} Force → up to <strong>${feet} ft</strong>${ignoreLift ? " (ignores Lift)" : ""}`, push: feet > 0 ? { attacker: ctx.attacker.uuid, target: ctx.target.uuid, force, feet, label, beyond: ["Herald", "Gust", "Momentum"].includes(label),
+    scaling: R.mentalScaling(ctx.attacker, ctx.m?.kind ?? ctx.kind ?? null) } : null };          // knocked into someone, it is an attack with the Wonder's Scaling Stat
 }
 
 /* -------------------------------------------- */

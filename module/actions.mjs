@@ -1,6 +1,7 @@
 import {
   STATS, DAMAGE_TYPES, poolFormula, applyStacks, stackMultiplier, resolveAttack, resolveFullStealth, objectCrit, resolveForce, pushForce, forceDamage, statMin, addStacks, tickAmounts, stainTotal, dropStacks, STAIN_VARIANTS, downwardProne, heightFt, setRollTotal } from "./rules.mjs";
 import { THROW, WEAPON_TYPES, WEAPON_MATERIALS, weaponProfile, effectiveLimit, damageCategories, limitFactor, DAMAGE_CATEGORY, cappedStat } from "./martial.mjs";
+import { mentalScaling, wonderById } from "./mental-rules.mjs";
 import { AFFIXES, shroudBlocks, affixMultOf, emeraldLimit } from "./magic.mjs";
 import * as skills from "./skills.mjs";
 import * as ab from "./abilities.mjs";
@@ -4334,11 +4335,16 @@ const spellProfile = o => (o?.spell ? fx.applyReplacements(fx.profileFor(o.spell
 /**
  * The Scaling Stat value behind an attack (for Personal Repulsion / Well): a spell's, a weapon's (Grade-capped), or an Unarmed stat.
  * An attack that carries Force names its own (`opts.scaling`): a creature thrown or knocked into another has the Scaling Stat of what made the
- * Force (the Spell, the weapon, Strength for a throw), a Bodyslam the armor's Constitution.
+ * Force (the Spell, the weapon, Strength for a throw), a Bodyslam the armor's Constitution. A Manifest's is its Wonder's stat; Breath and the
+ * Bestiary's natural attacks pass theirs. Infinity = none (Break Free, a Shield's Reflect, a Shroud's Rebuke): a field leaves it alone.
  */
 function attackScaling(actor, opts) {
   if (opts.spell) return opts.spell.scaling ?? 0;
   if (Number.isFinite(opts.scaling)) return opts.scaling;
+  if (opts.mental) {          // a Manifest or a Ward: its Wonder's stat (a Ward's is its Icon Form's type)
+    const m = opts.mental;
+    return mentalScaling(actor, m.kind ?? wonderById(m.wonder)?.kind ?? (m.ward ? syncUuid(m.ward.icon)?.system?.profile?.align : null) ?? null);
+  }
   const item = opts.itemUuid ? syncUuid(opts.itemUuid) : null;
   if (item?.system?.profile?.capped !== undefined) return item.system.profile.capped;
   const eff = actor.system.derived.effective;

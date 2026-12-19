@@ -916,8 +916,8 @@ function plannedFollowups(actor, item, base, attackType) {
   const selfFast = unarmed ? lightUnarmedFast : ab.fastValue(actor, item);
   const gland = breathElements(actor).length > 0;          // a breath needs no fist
   if (selfFast) {
-    if (unarmed && (ab.freeFists(actor) >= 2 || (gland && ab.freeFists(actor) >= 1)) && lightUnarmedFast) {
-      const label = `Fast follow-up: ${gland ? "other fist or breath" : "other fist"}${lightUnarmedFast === 2 ? "" : " (Dis)"}`;
+    if (unarmed && (ab.freeFists(actor) >= 2 || gland) && lightUnarmedFast) {
+      const label = `Fast follow-up: ${gland ? "a fist or breath" : "other fist"}${lightUnarmedFast === 2 ? "" : " (Dis)"}`;
       out.push({ kind: "fast", item, itemId: item.id, base, label, followup: { kind: "fast", net: lightUnarmedFast === 2 ? 0 : -1, weight: "light", label } });
     }
     for (const other of actor.items) {
@@ -1014,11 +1014,9 @@ export async function rollWeaponAttack(actor, item, followup = null, { grapple: 
   const breathEl = glandEls.includes(breathPick) ? breathPick : null;
   if (unarmed && !breathEl && (!w.held || ab.freeFists(actor) < 1)) return ui.notifications.warn(`${noFist()}${glandEls.length ? " Your breath needs no hand." : ""}`);
   if (breathEl && opts.grapple) return ui.notifications.warn("A breath can't grapple: attack with your body to grab someone.");
-  // A Fast follow-up is made with something other than what made the first attack: the other fist, a fist after a breath, the breath after a fist.
-  if (unarmed && followup?.kind === "fast" && followup.itemId === item.id && followup.breath !== undefined) {
-    if (breathEl && followup.breath) return ui.notifications.warn("A Fast follow-up is made with a different weapon: your breath made the first attack, so make this one with your body.");
-    if (!breathEl && !followup.breath && ab.freeFists(actor) < 2) return ui.notifications.warn(`${actor.name}'s other fist isn't free: make this Fast follow-up with your breath.`);
-  }
+  // A Fast follow-up after a fist is the other fist or the breath; after a breath it is a fist or the breath again (the user's ruling).
+  if (unarmed && followup?.kind === "fast" && followup.itemId === item.id && followup.breath !== undefined
+    && !breathEl && !followup.breath && ab.freeFists(actor) < 2) return ui.notifications.warn(`${actor.name}'s other fist isn't free: make this Fast follow-up with your breath.`);
   // The planned follow-up: its pick and its own options come off this dialog's values.
   let autoFollowup = null;
   if (planned.length) {
@@ -1378,10 +1376,10 @@ export async function rollWeaponAttack(actor, item, followup = null, { grapple: 
         label: `Solitary follow-up${sol.titan ? " (Titan Weapon, Dis)" : sol.net ? " (Dis)" : ""}` });
     }
     // (A Drakenblood's second Unarmed attack can be a breath, so it needs no second fist.)
-    if (unarmed && selfFast && (ab.freeFists(actor) >= 2 || (glandEls.length && ab.freeFists(actor) >= 1)) && lightUnarmedFast) {
+    if (unarmed && selfFast && (ab.freeFists(actor) >= 2 || glandEls.length) && lightUnarmedFast) {
       followups.push({ ...carry, kind: "fast", whirlwind: whirl, twinFang, itemId: item.id, net: lightUnarmedFast === 2 ? 0 : -1, weight: "light",
         ...(glandEls.length ? { breath: breathEl ?? "" } : {}),
-        label: `Fast follow-up: ${!glandEls.length ? "other fist" : breathEl ? "a fist" : ab.freeFists(actor) >= 2 ? "other fist or breath" : "breath"}${lightUnarmedFast === 2 ? "" : " (Dis)"}` });
+        label: `Fast follow-up: ${!glandEls.length ? "other fist" : ab.freeFists(actor) >= (breathEl ? 1 : 2) ? `${breathEl ? "a fist" : "other fist"} or breath` : "breath"}${lightUnarmedFast === 2 ? "" : " (Dis)"}` });
     }
     for (const other of actor.items) {
       const otherUnarmed = other.system.weaponType === "unarmed";

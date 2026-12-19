@@ -2,6 +2,9 @@
 
 Newest first. Short notes; the rules as implemented are in `dev/AUTOMATION.md`.
 
+**0.111.1:** A Light breath's Fast follow-up can be the breath again (it had to be a fist). After a fist it is still the other fist or the breath. With both hands full, a Drakenblood's Light breath now opens a Fast follow-up too.
+- New or changed UI (for the designer): the follow-up labels are now "Fast follow-up: a fist or breath", "…: other fist or breath" and "…: breath".
+
 **0.111.0:** A Drakenblood's breath is an Unarmed attack, and HP rises with Max HP.
 - **Breath is an Unarmed attack:** the Unarmed attack's dialog has a **Made with** choice (your body, or your breath in a gland's element). A breath is ranged (15 ft), deals the gland's element, is a natural attack, needs no fist and can't grapple. Everything else is the Unarmed attack's: Twin Fang, Jab, Dragon Lash, Kick Out, Combo and Flow Like Water, Weaving, follow-ups and whatever else an Unarmed attack takes.
 - **Follow-ups:** a Fast follow-up is made with something other than the first attack: the other fist, a fist after a breath, the breath after a fist (so one free fist is enough). A Solitary follow-up is made the way its first attack was.

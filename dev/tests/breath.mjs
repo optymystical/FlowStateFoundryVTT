@@ -71,7 +71,7 @@ ok(O(a).unarmedWeight === "light" && O(a).attackType === "unarmed" && O(a).melee
 ok(drake.system.ap.value === 4 && /Breath \(Cold, Light\)/.test(text(a)), `…for 2 AP (AP ${drake.system.ap.value}), named Breath (Cold, Light)`);
 ok(O(a).scaling === undefined && /made with your breath/.test(text(a)), "…its Scaling Stat is the Unarmed one (Dexterity), and the card says how it was made");
 const fl = m => m.flags.flowstate.followups?.list ?? [];
-ok(fl(a).some(f => f.kind === "fast" && f.breath === "cold" && /a fist/.test(f.label)), `…and it opens a Fast follow-up with a fist (${fl(a).map(f => f.label).join(" | ")})`);
+ok(fl(a).some(f => f.kind === "fast" && f.breath === "cold" && /a fist or breath/.test(f.label)), `…and it opens a Fast follow-up, with a fist or the breath (${fl(a).map(f => f.label).join(" | ")})`);
 refill(drake); seq = [20];
 await actions.withAutoAnswers("", {}, () => anc.run(drake, "breath:heavy"));
 a = lastAtk();
@@ -113,14 +113,16 @@ ok(O(lastAtk()).kickOut === true && O(lastAtk()).breath === "cold", "Kick Out on
 console.log("== Follow-ups");
 const fast = m => ({ ...fl(m).find(f => f.kind === "fast"), source: m.id, targetActors: [orc] });
 refill(drake); n = atks().length; warns.length = 0;
-dialog = () => ({ breath: "cold", mode: "strike", net: 0, stacks: 0, twinFangPick: "adv" });
+seq = [20]; dialog = () => ({ breath: "cold", mode: "strike", net: 0, stacks: 0, twinFangPick: "adv" });
 await actions.rollWeaponAttack(drake, fists, fast(lightBreath));
-ok(atks().length === n && /different weapon/.test(warns.join()), "a breath's Fast follow-up can't be the breath again");
+a = lastAtk();
+ok(atks().length === n + 1 && O(a).breath === "cold" && O(a).melee === false && drake.system.ap.value === 6 && !warns.length, "a breath's Fast follow-up can be the breath again (15 ft, no AP)");
 orcTok.document.x = 100;          // next to the Orc: the fist can reach
+n = atks().length;
 seq = [20]; dialog = c => { seen = c; return { breath: "", mode: "strike", net: 0, stacks: 0, twinFangPick: "str" }; };
 await actions.rollWeaponAttack(drake, fists, fast(lightBreath));
 a = lastAtk();
-ok(atks().length === n + 1 && !O(a).breath && O(a).type !== "cold" && O(a).melee === true && drake.system.ap.value === 6, "…it is a fist (melee, Physical), for no AP");
+ok(atks().length === n + 1 && !O(a).breath && O(a).type !== "cold" && O(a).melee === true && drake.system.ap.value === 6, "…or a fist (melee, Physical), for no AP");
 ok(/name="breath"/.test(seen), "…the follow-up's dialog still offers the choice");
 orcTok.document.x = 400;
 // A fist first, with only one fist free: the Fast follow-up is the breath.
@@ -174,6 +176,7 @@ ok(atks().length === n && /Your breath needs no hand/.test(warns.join()), "both 
 seq = [20]; dialog = () => ({ weight: "light", breath: "cold", mode: "strike", net: 0, stacks: 0 });
 await actions.rollWeaponAttack(drake, fists);
 ok(atks().length === n + 1 && O(lastAtk()).breath === "cold", "…but the breath works");
+ok(fl(lastAtk()).some(f => f.kind === "fast" && /Fast follow-up: breath/.test(f.label)), `…and its Fast follow-up is the breath again (${fl(lastAtk()).map(f => f.label).join(" | ")})`);
 ok(anc.actionRows(drake).some(r => r.label === "Breath: Light"), "…and the Breath rows are still on the Action List");
 fists.system.equipped = true; fists.system.secondHand = true; fists.system.prepareDerivedData();
 refill(drake); n = atks().length; warns.length = 0;

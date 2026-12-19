@@ -2,6 +2,13 @@
 
 Newest first. Short notes; the rules as implemented are in `dev/AUTOMATION.md`.
 
+**0.111.0:** A Drakenblood's breath is an Unarmed attack, and HP rises with Max HP.
+- **Breath is an Unarmed attack:** the Unarmed attack's dialog has a **Made with** choice (your body, or your breath in a gland's element). A breath is ranged (15 ft), deals the gland's element, is a natural attack, needs no fist and can't grapple. Everything else is the Unarmed attack's: Twin Fang, Jab, Dragon Lash, Kick Out, Combo and Flow Like Water, Weaving, follow-ups and whatever else an Unarmed attack takes.
+- **Follow-ups:** a Fast follow-up is made with something other than the first attack: the other fist, a fist after a breath, the breath after a fist (so one free fist is enough). A Solitary follow-up is made the way its first attack was.
+- **The Breath rows** on the Action List open the Unarmed attack with the breath and the weight already picked. They work with both hands full.
+- **HP rises with Max HP:** when a stat or Skill Point gain raises Max HP, current HP rises by the same amount. Not when Max HP falls, when lost Max HP is restored, or when the same change sets HP.
+- New or changed UI (for the designer): the Unarmed attack dialog's **Made with** select (Drakenblood only), also inside a planned Fast follow-up's options; the Breath rows' detail text; follow-up labels "Fast follow-up: a fist", "…: breath", "…: other fist or breath"; the card title "Breath (Cold, Light)" and its note "Elemental Gland: made with your breath (ranged, 15 ft, Cold damage)".
+
 **0.110.2:** Personal Well and Personal Repulsion now also work on Manifests, Breath and natural attacks: each has a Scaling Stat.
 - **Manifests:** the Wonder's stat (Ponderance for a Dream, Snappence for a Nightmare). A Ward uses its Icon Form's type. A Mental attack that names no Wonder (a reflected strike, a Dismiss, Quicksand) uses the higher of the two.
 - **A Mental Force** (Herald, Gust, Momentum, Uproot, the Fortune Table) that knocks a creature into another: the same stat.

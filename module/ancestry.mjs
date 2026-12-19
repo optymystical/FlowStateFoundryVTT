@@ -14,7 +14,7 @@
  *    exchange (Skittish, Red Tide, Shy of Pain, Zig-Zag, Glass Body, Fused Shadow, Acid-Worn, Stone Skin, Rotting Touch, Lashing Shadow).
  * Uses are tracked in flags: `ancUse` (name → the round/turn/combat it was used in) and `ancRest` (name → true until the next 8 hour rest).
  */
-import { post, fixedDodgeOf, spendPoints, spendEnergy, requestGM, requestDamage, inActiveCombat, turnKey, setActorFlag, tokenDistance, attackerToken, rollKit, performAttack, GM_ACTIONS,
+import { post, fixedDodgeOf, spendPoints, spendEnergy, requestGM, requestDamage, inActiveCombat, turnKey, setActorFlag, tokenDistance, attackerToken, rollKit, rollWeaponAttack, GM_ACTIONS,
   besideTokenPosition, setStatus, energyRestoreAdjust, dodgeNetKnown } from "./actions.mjs";
 import { startFalling } from "./gravity.mjs";
 import { restoreSince, restorable } from "./arcana.mjs";
@@ -28,7 +28,7 @@ import { notCreature } from "./kinds.mjs";
 import { tierOf, hasAncestryTree } from "./skills.mjs";
 import { TREES } from "./trees.mjs";
 import { resolveAttack, poolFormula, applyStacks, gravityForce } from "./rules.mjs";
-import { weaponProfile, WEAPON_TYPES, WEAPON_MATERIALS, ARMOR_WEIGHTS } from "./martial.mjs";
+import { WEAPON_TYPES, WEAPON_MATERIALS, ARMOR_WEIGHTS } from "./martial.mjs";
 import { levelAt, terrainRegionData } from "./terrain.mjs";
 import { GLAND_ELEMENTS } from "./abc-rules.mjs";
 import { spiritToken } from "./spirit.mjs";
@@ -119,8 +119,8 @@ export function actionRows(actor) {
   if (tier(actor, "ancestry-draken-elements") >= 2 && !actor.getFlag?.("flowstate", "gland2")) row("Elemental Diversity", "Choose your Elemental Gland's second element", "—", "diversity", "fa-solid fa-droplet");
   if (actor.system.abc?.ancestry === "drakenblood" && actor.system.abc?.element) {
     const els = elements(actor).map(e => GLAND_ELEMENTS[e]).join(" or ");
-    row("Breath: Light", `Elemental Gland: a ranged natural attack (15 ft) dealing ${els} damage, both fists free`, "2 AP", "breath:light", "fa-solid fa-wind");
-    row("Breath: Heavy", `Elemental Gland: a ranged natural attack (15 ft) dealing ${els} damage, both fists free`, "3 AP", "breath:heavy", "fa-solid fa-wind");
+    row("Breath: Light", `Elemental Gland: a Light Unarmed attack made with your breath (ranged, 15 ft, ${els} damage), no fist needed`, "2 AP", "breath:light", "fa-solid fa-wind");
+    row("Breath: Heavy", `Elemental Gland: a Heavy Unarmed attack made with your breath (ranged, 15 ft, ${els} damage), no fist needed`, "3 AP", "breath:heavy", "fa-solid fa-wind");
   }
   newRows(actor, row, inCombat);
   // The Bestiary's creatures (bestiary.mjs): natural attacks, Recognition, Allure/Dread, Sustain, Portent, Sporing / Bloom.
@@ -351,29 +351,17 @@ async function topple(actor) {
       <div class="fs-result">${res.hit ? `<strong>${esc(t.name)} is knocked Prone</strong> (no damage).` : `${esc(t.name)} keeps their footing.`}</div>` });
 }
 
-/** Elemental Gland (Drakenblood): a Light or Heavy unarmed attack with your breath: a ranged natural attack (15 ft) of the gland's element; both fists stay free. */
+/**
+ * Elemental Gland (Drakenblood): a Light or Heavy Unarmed attack made with your breath instead of your body: a ranged natural attack (15 ft) of the gland's
+ * element that needs no fist. It IS an Unarmed attack (actions.rollWeaponAttack's `breath` choice), so the Brawling Methods, follow-ups, Weaving and
+ * everything else an Unarmed attack takes work on it; this row only opens that attack with the breath and the weight already picked.
+ */
 async function breath(actor, weight) {
   const els = elements(actor);
   if (!els.length) return ui.notifications.warn(`${actor.name} has no Elemental Gland element set.`);
-  let el = els[0];
-  if (els.length > 1) {
-    el = await DialogV2().prompt({ window: { title: "Breath: which element?" }, rejectClose: false,
-      content: `<div class="form-group"><label>Element</label>${select("el", els.map(e => [e, GLAND_ELEMENTS[e]]), els[0])}</div>`,
-      ok: { label: "Breathe", callback: (event, button) => button.form.elements.el.value } });
-    if (!el) return null;
-  }
-  const targets = targetsOf();
-  if (!targets.length) return ui.notifications.warn("Target who you breathe on.");
-  const far = targets.find(t => (dist(actor, t) ?? 0) > 15);
-  if (far) return ui.notifications.warn(`${far.name} is beyond your breath's 15 ft.`);
-  const eff = actor.system.derived.effective;
-  const p = weaponProfile({ type: "unarmed", weight, material: "", grade: 1, natural: true }, { str: eff.str.value, dex: eff.dex.value });
-  if (!p?.valid) return ui.notifications.warn(p?.error ?? "No breath profile.");
-  const ap = weight === "heavy" ? 3 : 2;
-  if (!(await spendPoints(actor, "ap", ap, "Breath"))) return null;
-  return performAttack(actor, { label: `Breath (${GLAND_ELEMENTS[el]}, ${weight === "heavy" ? "Heavy" : "Light"})`, net: 0, melee: false, push: false,
-    damage: p.formula, type: el, stacks: p.stacks ?? 0, physical: true, natural: true, shots: 1, ap: 0, apCost: ap, scaling: p.capped,
-    notes: ["Elemental Gland: a ranged natural attack (15 ft)"], followups: [], turnKey: turnKey(), targetActors: targets });
+  const fists = (actor.items ?? []).find(i => i.type === "weapon" && i.system.weaponType === "unarmed");
+  if (!fists) return ui.notifications.warn(`${actor.name} has no Unarmed attack to breathe with.`);
+  return rollWeaponAttack(actor, fists, null, { force: { weight: weight === "heavy" ? "heavy" : "light", breath: els[0] } });
 }
 
 /* -------------------------------------------- */
@@ -957,5 +945,5 @@ GM_ACTIONS.spiritRemove = async function ({ actor: uuid }, senderId = null) {
 };
 
 /** What actions.mjs and the others call. */
-export const hooks = { attackNet, dodgeNet, dodgeDieUp, weaponAttack, defendButtons, react, afterDodge, beforeDamage, damageStacks, incoming, afterDamage, lethal, immovable,
+export const hooks = { breathElements: elements, attackNet, dodgeNet, dodgeDieUp, weaponAttack, defendButtons, react, afterDodge, beforeDamage, damageStacks, incoming, afterDamage, lethal, immovable,
   turnStart, rest, onHit: bestiary.onHit, forceHalf: bestiary.forceHalf };

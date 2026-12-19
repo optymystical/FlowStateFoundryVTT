@@ -362,7 +362,7 @@ async function setOwners(omen, ids) {
 }
 async function setStats(omen, stats) {
   const before = omen.system.hp.max ?? 0;
-  await omen.update({ "system.stats": stats });
+  await omen.update({ "system.stats": stats }, { flowstateHpKept: true });          // the callers set its HP themselves (the actor's own rise with Max HP is skipped)
   return before;
 }
 

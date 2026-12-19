@@ -538,6 +538,28 @@ ok2(hp0 - orc.system.hp.value === 2 * 5 + 2 * 7, `A crit Strengthens both parts 
 ok2(orc.effects.find(e => e.flags?.flowstate?.spellEffect?.kind === "bleed")?.flags.flowstate.spellEffect.amount === 14, "…and Cut's Bleed rider applies to its own part");
 ok2(/Woven Cut/.test(text(last())), "…the damage card shows the woven part");
 
+console.log("== Weaving on a Drakenblood's breath");
+// A breath is an Unarmed attack, so it weaves like one: a Light breath (2 AP) with Cut through the Rod (2 AP), one roll, both parts in one hit.
+{
+  const anc = await import("../../module/ancestry.mjs");
+  actions.registerAncestry(anc.hooks);
+  const abc0 = hero.system.abc;
+  hero.system.abc = { ancestry: "drakenblood", element: "cold" };
+  const fistsW = mkWeapon(hero, "Unarmed", { weaponType: "unarmed", weight: "light", material: "", equipped: false, secondHand: false });
+  hero.system.ap.value = 6; hero.system.energy.value = 150; orc.effects.splice(0, orc.effects.length); orc.system.hp.value = 400; messages.length = 0; target(orc);
+  dialog = () => ({ net: 0, stacks: 0, mode: "strike", weight: "light", breath: "cold", weave: true });
+  seq = [25];
+  await actions.rollWeaponAttack(hero, fistsW, null, { weavePreset: { ...baseVals, core1: "magic-slashing:cut" } });
+  const bAtk = lastAtk(), bo = bAtk?.flags.flowstate.attack.opts;
+  ok2(bo?.breath === "cold" && bo.woven?.label === "Cut" && hero.system.ap.value === 4 && messages.filter(m => m.flags?.flowstate?.attack).length === 1,
+    `A Light breath weaves Cut: one attack, 2 AP (AP ${hero.system.ap.value}), with no free hand for a fist`);
+  seq = [1]; await actions.defend(bAtk, 0, "dodge");
+  const bhp = orc.system.hp.value;
+  seq = [5, 7]; await actions.rollExchangeDamage(last());
+  ok2(bhp - orc.system.hp.value > 0 && /Woven Cut/.test(text(last())) && /Cold/.test(text(last())), `…the breath's Cold and the woven Cut land as one hit (${bhp - orc.system.hp.value})`);
+  hero.items.splice(hero.items.indexOf(fistsW), 1); hero.system.abc = abc0; actions.registerAncestry(null); hero.system.prepareDerivedData();
+}
+
 console.log("== Fused Foci");
 // The Rod fused into the gun (a 1 hour Ritual): one hand holds both, the gun gains the Rod's Durability and Limit, and it can't be dropped.
 const rod = hero.items.find(i => i.id === "rod");

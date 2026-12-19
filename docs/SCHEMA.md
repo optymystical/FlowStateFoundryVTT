@@ -54,6 +54,7 @@ Types: `character` and `npc` (the same data model), plus `pile` (dropped items, 
 Derived (read-only) values worth knowing:
 - `system.derived.effective[stat]` = { value, die, min }: the stat with the Stat Bonus, its check die (2 × value) and its minimum.
 - `system.derived.hpMax`, `system.derived.pain` (Pain Threshold, half of max HP), `system.derived.restHeal` (the Con + Will + Build minimums).
+- An update to `system.stats` or `system.skillPoints` that raises Max HP also raises `system.hp.value` by the same amount (a second update, from the client that made the first). Set `system.hp.value` in the same update, or pass the update option `{ flowstateHpKept: true }`, to keep HP where you put it.
 - `system.derived.energyMax` (5 × SP), `system.derived.attackDie`, `system.derived.dodgeDie`, `system.derived.move`.
 - `system.energy.max`, `system.energy.total` (own Energy plus the bonus pool), `system.skills.unspent`.
 

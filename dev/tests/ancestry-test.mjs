@@ -7,7 +7,7 @@ let dialog = () => ({ net: 0 });
 const { combat } = installFoundry({ roll: () => (seq.length ? seq.shift() : 10), dialog: c => dialog(c), messages, uuids });
 globalThis.Hooks = { on: () => {}, once: () => {}, callAll: () => {} };
 
-const { FlowStateActorData } = await import("../../module/data.mjs");
+const { FlowStateActorData, FlowStateWeaponData } = await import("../../module/data.mjs");
 const actions = await import("../../module/actions.mjs");
 const anc = await import("../../module/ancestry.mjs");
 const E = await import("../../module/environment-rules.mjs");
@@ -121,16 +121,21 @@ console.log("== Personal Repulsion / Well: Breath has a Scaling Stat");
   const str0 = drake.system.stats.str;
   drake.system.stats.str = str0 + 20; drake.system.prepareDerivedData();
   const dex = drake.system.derived.effective.dex.value, str = drake.system.derived.effective.str.value;
-  const breathe = async w => { drake.system.ap.value = 6; game.user.targets = new Set([{ actor: giant, name: giant.name, document: {} }]); seq = [20]; await anc.run(drake, `breath:${w}`); return lastAtk(); };
+  // A breath is an Unarmed attack (the actor's Unarmed item), opened by the Breath rows with the breath and the weight already picked.
+  const fistsD = { id: "Unarmed", name: "Unarmed", type: "weapon", uuid: `${drake.uuid}.Item.Unarmed`, parent: drake, actor: drake };
+  fistsD.system = Object.assign(Object.create(FlowStateWeaponData.prototype), { weaponType: "unarmed", weight: "light", material: "", grade: 1, equipped: true, secondHand: true, wear: 0 }, { parent: fistsD });
+  fistsD.system.prepareDerivedData(); drake.items.push(fistsD); uuids.set(fistsD.uuid, fistsD);
+  const breathe = async w => { drake.system.ap.value = 6; game.user.targets = new Set([{ actor: giant, name: giant.name, document: {} }]); seq = [20];
+    await actions.withAutoAnswers("", {}, () => anc.run(drake, `breath:${w}`)); return lastAtk(); };
   field(giant, "well", dex);
   let b = await breathe("light");
-  ok(b?.flags.flowstate.attack.opts.scaling === dex && /Personal Well: Advantage/.test(text(b)), `a Light breath's Scaling Stat is Dexterity (${dex}): a Well of ${dex} gives it Advantage`);
+  ok(b?.flags.flowstate.attack.opts.unarmedWeight === "light" && b.flags.flowstate.attack.opts.breath === "cold" && /Personal Well: Advantage/.test(text(b)), `a Light breath's Scaling Stat is Dexterity (${dex}): a Well of ${dex} gives it Advantage`);
   b = await breathe("heavy");
-  ok(str > dex && b?.flags.flowstate.attack.opts.scaling === str && !/Personal Well/.test(text(b)), `a Heavy breath's is Strength (${str}): over that Well, nothing`);
+  ok(str > dex && b?.flags.flowstate.attack.opts.unarmedWeight === "heavy" && !/Personal Well/.test(text(b)), `a Heavy breath's is Strength (${str}): over that Well, nothing`);
   field(giant, "repulse", str);
   b = await breathe("heavy");
   ok(/Personal Repulsion: Disadvantage/.test(text(b)), "a Personal Repulsion at its Strength gives the Heavy breath Disadvantage");
-  giant.effects = []; drake.system.stats.str = str0; drake.system.prepareDerivedData(); game.user.targets = new Set();
+  giant.effects = []; drake.system.stats.str = str0; drake.system.prepareDerivedData(); game.user.targets = new Set(); drake.items.splice(drake.items.indexOf(fistsD), 1);
 }
 if (fails) { console.log(`${fails} failed`); process.exit(1); }
 console.log("ancestry tests passed");

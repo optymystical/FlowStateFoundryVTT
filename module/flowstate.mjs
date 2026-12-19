@@ -62,7 +62,7 @@ class FlowStateTokenDocument extends TokenDocument {
   }
 }
 
-class FlowStateActor extends Actor {
+export class FlowStateActor extends Actor {
   /**
    * Foundry's Create Actor dialog doesn't offer NPCs: every NPC is made with the NPC wizard, which gives it an Ancestry (and a Background and Culture
    * when its sapience calls for them). Shops and piles are created here as before; system-made NPCs (Summons, Omens...) don't come through this dialog.
@@ -133,12 +133,22 @@ class FlowStateActor extends Actor {
 
   _onUpdate(changed, options, userId) {
     super._onUpdate(changed, options, userId);
+    // The Max HP before and after this update (data.mjs keeps the last change): read once, on every client, so a later update never sees a stale one.
+    const hpMax = this.fsHpMax ?? {};
+    const hpRise = options?.flowstateHpKept ? 0 : rules.hpRiseFor(changed, hpMax.was, hpMax.now);          // flowstateHpKept: the caller sets HP itself (an Omen's Unbind)
+    if (this.fsHpMax) this.fsHpMax.was = this.fsHpMax.now;
     if (game.user.id !== userId || notCreature(this)) return;
-    this.#syncAfterUpdate(changed);
+    this.#syncAfterUpdate(changed, hpRise);
   }
 
-  async #syncAfterUpdate(changed) {
+  async #syncAfterUpdate(changed, hpRise = 0) {
     const sys = this.system;
+
+    // Max HP raised by a stat or Skill Point gain: current HP rises by the same amount (the user, 18 Dec 2026).
+    if (hpRise > 0) {
+      await this.update({ "system.hp.value": sys.hp.value + hpRise }, { flowstateSystem: true });
+      return;
+    }
 
     // Martial Theory T4 (Improvise): improvised weapons are removed once it's reached.
     if ((Number(foundry.utils.getProperty(changed, "system.trees.martial-theory")) || 0) >= 4) await actions.removeImprovised(this);

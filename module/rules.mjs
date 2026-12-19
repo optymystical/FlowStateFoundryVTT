@@ -232,6 +232,17 @@ export function movementCost({ prone = false, crouch = false, stealth = false, t
 }
 
 /** Everything derivable from base stats, skill points, and size. */
+/**
+ * Max HP that rose because stats or Skill Points did takes current HP up with it: how much to add. 0 when the change touched neither, when the
+ * Max HP didn't rise (it fell, or it wasn't known before), or when the same change set current HP itself.
+ */
+export function hpRiseFor(changed, was, now) {
+  const s = changed?.system ?? {};
+  if (!s.stats && s.skillPoints === undefined) return 0;
+  if (s.hp?.value !== undefined) return 0;
+  return Number.isFinite(was) && Number.isFinite(now) && now > was ? now - was : 0;
+}
+
 export function deriveCharacter({ stats, skillPoints, size, hpLost = 0, omen = false, painDivisor = 2 }) {
   // An Omen's (Esoteric Arts) skill points only set its dice: no stat bonus from them, and its Energy is 5 × its skill points.
   const bonus = omen ? 0 : statBonus(skillPoints);

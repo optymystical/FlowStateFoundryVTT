@@ -158,6 +158,10 @@ export class FlowStateActorData extends foundry.abstract.TypeDataModel {
     const spent = spentPoints(this.trees, this.freeTrees ?? {});
     this.skills = { total: this.skillPoints, spent, unspent: this.skillPoints - spent, free: spentPoints(this.freeTrees ?? {}) };
     this.hp.max = d.hpMax;
+    // What the Max HP was before it last changed, kept on the actor itself (derived data is rebuilt each time): the actor's _onUpdate raises current
+    // HP by a Max HP that stats or Skill Points raised (flowstate.mjs). An unlinked token's actor never runs _preUpdate, so it can't be noted there.
+    const doc = this.parent;
+    if (doc && doc.fsHpMax?.now !== d.hpMax) doc.fsHpMax = { was: doc.fsHpMax?.now, now: d.hpMax };
     this.hp.pain = d.pain;
     this.hp.overkill = Math.max(0, -this.hp.value);
     this.hp.destroyed = this.hp.overkill >= d.hpMax && d.hpMax > 0 && this.hp.value < 0;

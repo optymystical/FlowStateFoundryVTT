@@ -372,12 +372,12 @@ function prefill(root, values) {
  * Simple option dialog. Returns an object of the form values, or null if closed. `remember` ({ actor, key }) fills the fields with what was picked
  * last time and saves this time's picks; `preset` answers it without showing it (a follow-up planned in the first attack's dialog).
  */
-async function optionsDialog(title, fieldsHTML, okLabel = "Roll", { skipIfEmpty = false, remember = null, preset = null } = {}) {
+async function optionsDialog(title, fieldsHTML, okLabel = "Roll", { skipIfEmpty = false, remember = null, preset = null, force = null } = {}) {
   // Nothing to choose (e.g. the Advantage field is turned off): roll straight away.
   if (skipIfEmpty && !/\bname="/.test(fieldsHTML)) return { net: 0, stacks: 0, extra: 0 };
   if (preset) return { net: 0, stacks: 0, extra: 0, ...preset };
   const autoAnswer = autoAnswers.findLast(a => String(title).startsWith(a.prefix));
-  if (autoAnswer) return auto.autoValues(fieldsHTML, autoAnswer.values);
+  if (autoAnswer) return auto.autoValues(fieldsHTML, { ...autoAnswer.values, ...force });
   const last = remember ? remembered(remember.actor, remember.key) : null;
   const out = await DialogV2().prompt({
     window: { title },
@@ -385,6 +385,7 @@ async function optionsDialog(title, fieldsHTML, okLabel = "Roll", { skipIfEmpty 
     render: (event, dlg) => {
       const root = dlg?.element ?? dlg;
       prefill(root, last);
+      prefill(root, force);          // what the dialog was opened for (a Breath row, a follow-up's breath) wins over what was remembered
       syncWeightOptions(root);
       syncFollowupOptions(root);
     },
@@ -643,6 +644,12 @@ function attackFields(actor, item, base, followup = null, { presetGrapple = fals
         <option value="light" ${defWeight === "light" ? "selected" : ""}>Light — ${unarmedProfile("light").display}, 2 AP (Dex)</option>
         <option value="heavy" ${defWeight === "heavy" ? "selected" : ""}>Heavy — ${unarmedProfile("heavy").display}, 3 AP (Str)</option>
        </select></div>` : "";
+  // Elemental Gland (Drakenblood): an Unarmed attack can be made with the breath instead of the body.
+  const glandEls = unarmed ? breathElements(actor) : [];
+  const breathField = glandEls.length && followup?.kind !== "solitary"          // a Solitary follow-up is the same weapon again: made as the first attack was
+    ? `<div class="form-group"><label data-tooltip="Elemental Gland: an Unarmed attack made with your breath is a ranged natural attack (15 ft) that deals your gland's element. It needs no free fist and can't grapple.">Made with</label><select name="breath">
+        <option value="">Your body</option>
+        ${glandEls.map(e => `<option value="${e}" ${followup?.breath === e ? "selected" : ""}>Your breath: ${DAMAGE_TYPES[e] ?? e} (15 ft, ranged)</option>`).join("")}</select></div>` : "";
   // Weight-specific options: hidden unless the matching Light/Heavy is picked (only when the dialog offers the choice).
   const byWeight = (weight, html) => weightField && html ? `<div data-fs-weight="${weight}">${html}</div>` : html;
 
@@ -883,7 +890,7 @@ function attackFields(actor, item, base, followup = null, { presetGrapple = fals
       ${aimables.map(i => `<option value="${i.uuid}">${esc(aimTargets[0].name)}'s ${esc(i.name)}</option>`).join("")}</select></div>` : "";
 
   return {
-    unarmedProfile, remiseState, board, momentum, aimables, aimField, weightField,
+    unarmedProfile, remiseState, board, momentum, aimables, aimField, weightField, breathField,
     modeField: `<div class="form-group"><label>Mode</label><select name="mode">${modes.join("")}</select></div>`,
     optionsHTML: `${pepperOpts}${areaOpt}${grappleOpt}${bladedOpts}${balancedOpts}${swiftOpts}${rapidOpts}${brawlOpts}${t2Opts}${t3Opts}${t4Opts}`
   };
@@ -907,15 +914,16 @@ function plannedFollowups(actor, item, base, attackType) {
     out.push({ kind: "solitary", item, itemId: item.id, base: solBase, label, followup: { kind: "solitary", net: sol.net, attackType, weight: unarmed ? "heavy" : "", label } });
   }
   const selfFast = unarmed ? lightUnarmedFast : ab.fastValue(actor, item);
+  const gland = breathElements(actor).length > 0;          // a breath needs no fist
   if (selfFast) {
-    if (unarmed && ab.freeFists(actor) >= 2 && lightUnarmedFast) {
-      const label = `Fast follow-up: other fist${lightUnarmedFast === 2 ? "" : " (Dis)"}`;
+    if (unarmed && (ab.freeFists(actor) >= 2 || (gland && ab.freeFists(actor) >= 1)) && lightUnarmedFast) {
+      const label = `Fast follow-up: ${gland ? "other fist or breath" : "other fist"}${lightUnarmedFast === 2 ? "" : " (Dis)"}`;
       out.push({ kind: "fast", item, itemId: item.id, base, label, followup: { kind: "fast", net: lightUnarmedFast === 2 ? 0 : -1, weight: "light", label } });
     }
     for (const other of actor.items) {
-      if (other.type !== "weapon" || other.id === item.id || !other.system.held || !other.system.profile?.valid) continue;
       const otherUnarmed = other.system.weaponType === "unarmed";
-      const fast = !(otherUnarmed && ab.freeFists(actor) < 1) ? ab.fastValue(actor, other, lightUnarmedFast) : 0;
+      if (other.type !== "weapon" || other.id === item.id || !(other.system.held || (otherUnarmed && gland)) || !other.system.profile?.valid) continue;
+      const fast = !(otherUnarmed && ab.freeFists(actor) < 1 && !gland) ? ab.fastValue(actor, other, lightUnarmedFast) : 0;
       if (!fast) continue;
       const label = `Fast follow-up: ${other.name}${fast === 2 ? "" : " (Dis)"}`;
       out.push({ kind: "fast", item: other, itemId: other.id, base: other.system.profile, label, followup: { kind: "fast", net: fast === 2 ? 0 : -1, weight: otherUnarmed ? "light" : "", label } });
@@ -928,12 +936,14 @@ function plannedFollowups(actor, item, base, attackType) {
  * Attack with a Martial weapon item. Dialog adapts to the weapon (range bands, throwing, Area, Pepper).
  * @param {object} [followup]  {net, label, weight} for free Fast/Solitary follow-up attacks (no AP, no further follow-ups).
  */
-export async function rollWeaponAttack(actor, item, followup = null, { grapple: presetGrapple = false, preset = null, weavePreset = null } = {}) {
+export async function rollWeaponAttack(actor, item, followup = null, { grapple: presetGrapple = false, preset = null, weavePreset = null, force = null } = {}) {
   if (cantAct(actor, "attack")) return;
   const w = item.system;
   const unarmed = w.weaponType === "unarmed";
+  // Elemental Gland (Drakenblood): an Unarmed attack can be made with the breath, which needs no hand at all.
+  const glandEls = unarmed ? breathElements(actor) : [];
   if (!w.profile?.valid) return ui.notifications.warn(`${item.name}: ${w.profile?.error ?? "invalid weapon"}`);
-  if (!w.held) return ui.notifications.warn(`${item.name} isn't held. Equip it in a hand first.`);
+  if (!w.held && !glandEls.length) return ui.notifications.warn(`${item.name} isn't held. Equip it in a hand first.`);
   if (w.broken) return ui.notifications.warn(`${item.name} is broken.`);
   // Multi-type weapons (Weapon Master, Martial Theory T5): pick which type this attack uses (its follow-ups keep it).
   const typeChoices = unarmed ? [] : ab.attackTypes(actor, item);
@@ -950,9 +960,9 @@ export async function rollWeaponAttack(actor, item, followup = null, { grapple: 
   // A natural weapon can't be thrown unless it returns (Geomancy Combos).
   if (w.natural && !w.returning && base.throwType) base = { ...base, throwType: null };
   // A grapple needs a free hand to maintain: each Unarmed grapple occupies a fist.
-  if (unarmed && ab.freeFists(actor) < 1) {
-    return ui.notifications.warn(`${actor.name}'s free hand is holding ${ab.handGrapples(actor).map(a => a.name).join(", ")} in a grapple; let go to attack Unarmed.`);
-  }
+  const noFist = () => (!w.held ? `${item.name} isn't held (both hands are full).`
+    : `${actor.name}'s free hand is holding ${ab.handGrapples(actor).map(a => a.name).join(", ")} in a grapple; let go to attack Unarmed.`);
+  if (unarmed && ab.freeFists(actor) < 1 && !glandEls.length) return ui.notifications.warn(noFist());
   // Impale (Reach T5) / Thrasher Grapple (T1): a weapon holding a grappled creature can't attack.
   const pinned = grappledBy(actor).find(v => v.getFlag?.("flowstate", "grappleWeapon") === item.uuid);
   if (pinned) return ui.notifications.warn(`${item.name} is holding ${pinned.name}; it can't attack until they're released.`);
@@ -968,7 +978,7 @@ export async function rollWeaponAttack(actor, item, followup = null, { grapple: 
     else speedloaded = true;
   }
 
-  const { unarmedProfile, remiseState, board, momentum, aimables, aimField, weightField, modeField, optionsHTML } =
+  const { unarmedProfile, remiseState, board, momentum, aimables, aimField, weightField, breathField, modeField, optionsHTML } =
     attackFields(actor, item, base, followup, { presetGrapple, speedloaded, pepperLoad });
   // The first attack's dialog can plan its follow-up (Solitary, or Fast with another weapon), with that follow-up's own options: it is then made
   // automatically once the exchange is resolved, instead of from a card.
@@ -978,7 +988,7 @@ export async function rollWeaponAttack(actor, item, followup = null, { grapple: 
       <option value="">Decide after the attack (card)</option><option value="none">No follow-up</option>
       ${planned.map((f, i) => `<option value="${i}|${f.kind}:${f.itemId}">${esc(f.label)}</option>`).join("")}</select></div>
     <p class="hint">A planned follow-up is made on its own once the exchange is resolved, if it's still available (else the card offers what is).</p>
-    ${planned.map((f, i) => { const fx2 = attackFields(actor, f.item, f.base, f.followup); return `<div data-fs-fu="${i}">${(fx2.modeField + fx2.optionsHTML).replace(/name="/g, `name="fu.${i}.`)}</div>`; }).join("")}` : "";
+    ${planned.map((f, i) => { const fx2 = attackFields(actor, f.item, f.base, f.followup); return `<div data-fs-fu="${i}">${(fx2.modeField + fx2.breathField + fx2.optionsHTML).replace(/name="/g, `name="fu.${i}.`)}</div>`; }).join("")}` : "";
 
   const title = followup ? `${item.name} — ${followup.label}` : item.name;
   const summary = unarmed
@@ -988,7 +998,7 @@ export async function rollWeaponAttack(actor, item, followup = null, { grapple: 
     <p class="hint">${summary}${followup ? " · free follow-up" : unarmed ? "" : ` · ${base.ap} AP`}</p>
     ${followup?.riposte ? `<p class="hint"><strong>Riposte:</strong> costs ${esc(String(followup.rp ?? ""))} RP (the weapon's attack AP).</p>`
       : followup ? `<p class="hint"><strong>${esc(followup.label)}:</strong> ${followup.net < 0 ? "Disadvantage is applied automatically." : "no Disadvantage (+ tag)."} No AP/RP cost.</p>` : ""}
-    ${aimField}${weightField}
+    ${aimField}${weightField}${breathField}
     ${modeField}
     ${netField()}
     ${weaveHook && !followup && weaveHook.eligible(actor) ? `<div class="form-group"><label data-tooltip="Cast a spell alongside this attack for no extra AP/RP if its normal AP matches this attack's. Same target, still costs Energy, no TR, its own attack roll.">Weave a spell (Magic Theory T3)</label><input type="checkbox" name="weave"></div>` : ""}
@@ -996,8 +1006,19 @@ export async function rollWeaponAttack(actor, item, followup = null, { grapple: 
     ${stacksField("stacks")}
     ${fuHTML}
     <p class="hint">${followup?.riposte ? `Riposte against ${esc(followup.targetActors?.[0]?.name ?? "the attacker")}.` : "Target tokens first."} Material, size, armor, and tag effects are applied automatically.</p>`, "Attack",
-    { remember: { actor, key: `atk:${item.id}:${followup ? (followup.kind || "fu") : "main"}` }, preset });
+    { remember: { actor, key: `atk:${item.id}:${followup ? (followup.kind || "fu") : "main"}` }, preset,
+      force: force ?? (glandEls.length && followup && followup.breath !== undefined ? { breath: followup.breath ?? "" } : null) });          // a follow-up starts from how its first attack was made
   if (!opts) return;
+  // With the breath: ranged (15 ft), the gland's element, a natural attack; no fist is needed and it can't grapple. With the body: a fist, as ever.
+  const breathPick = unarmed ? opts.breath ?? followup?.breath ?? "" : "";
+  const breathEl = glandEls.includes(breathPick) ? breathPick : null;
+  if (unarmed && !breathEl && (!w.held || ab.freeFists(actor) < 1)) return ui.notifications.warn(`${noFist()}${glandEls.length ? " Your breath needs no hand." : ""}`);
+  if (breathEl && opts.grapple) return ui.notifications.warn("A breath can't grapple: attack with your body to grab someone.");
+  // A Fast follow-up is made with something other than what made the first attack: the other fist, a fist after a breath, the breath after a fist.
+  if (unarmed && followup?.kind === "fast" && followup.itemId === item.id && followup.breath !== undefined) {
+    if (breathEl && followup.breath) return ui.notifications.warn("A Fast follow-up is made with a different weapon: your breath made the first attack, so make this one with your body.");
+    if (!breathEl && !followup.breath && ab.freeFists(actor) < 2) return ui.notifications.warn(`${actor.name}'s other fist isn't free: make this Fast follow-up with your breath.`);
+  }
   // The planned follow-up: its pick and its own options come off this dialog's values.
   let autoFollowup = null;
   if (planned.length) {
@@ -1016,6 +1037,7 @@ export async function rollWeaponAttack(actor, item, followup = null, { grapple: 
   const explicitTargets = followup?.targetActors ?? null;
   let stacks = opts.stacks + p.stacks;
   const notes = unarmed ? [p.label] : oversized ? ["Heavy Lifter: Disadvantage (a weapon one Size larger than you)"] : [];
+  if (breathEl) notes.push(`Elemental Gland: made with your breath (ranged, ${BREATH_RANGE} ft, ${DAMAGE_TYPES[breathEl] ?? breathEl} damage)`);
   // Ho! (Strength T4): a thrown Heavy weapon's throw is one step better per use (Bad → Average → Good).
   let throwType = p.throwType;
   let energy = 0;
@@ -1305,11 +1327,12 @@ export async function rollWeaponAttack(actor, item, followup = null, { grapple: 
     maxRange = cone ? Math.floor(p.range / 2) : opts.area ? (p.area === 2 ? band : band / 2) + (p.area === 2 ? 10 : 5) : band;
     what = opts.area ? "an Area attack" : "this range band";
   }
+  if (breathEl) { maxRange = BREATH_RANGE; what = "your breath"; }
   const rangeTokens = explicitTargets ? explicitTargets.flatMap(a => a.getActiveTokens?.() ?? []) : null;
   if (!checkRange(actor, maxRange, what, rangeTokens)) return;
 
   // Grapple: only against creatures your size or smaller.
-  const grapple = !!opts.grapple && unarmed;
+  const grapple = !!opts.grapple && unarmed && !breathEl;
   if (grapple) {
     const bigHands = ab.grappling(actor, 3) ? 1 : 0;
     const tooBig = (explicitTargets ?? [...game.user.targets].map(t => t.actor)).filter(a => a && (a.system?.size ?? 3) > actor.system.size + bigHands);
@@ -1351,16 +1374,19 @@ export async function rollWeaponAttack(actor, item, followup = null, { grapple: 
     const sol = opts.mode !== "throw" ? ab.solitaryFollowup(actor, item, solitaryOverride ? { ...p, solitary: Math.max(p.solitary ?? 0, solitaryOverride) } : p) : null;
     if (sol) {
       followups.push({ ...carry, kind: "solitary", itemId: item.id, attackType, net: sol.net, weight: unarmed ? p.scalingStat === "str" ? "heavy" : "light" : "",
+        ...(glandEls.length ? { breath: breathEl ?? "" } : {}),
         label: `Solitary follow-up${sol.titan ? " (Titan Weapon, Dis)" : sol.net ? " (Dis)" : ""}` });
     }
-    if (unarmed && selfFast && ab.freeFists(actor) >= 2 && lightUnarmedFast) {
+    // (A Drakenblood's second Unarmed attack can be a breath, so it needs no second fist.)
+    if (unarmed && selfFast && (ab.freeFists(actor) >= 2 || (glandEls.length && ab.freeFists(actor) >= 1)) && lightUnarmedFast) {
       followups.push({ ...carry, kind: "fast", whirlwind: whirl, twinFang, itemId: item.id, net: lightUnarmedFast === 2 ? 0 : -1, weight: "light",
-        label: `Fast follow-up: other fist${lightUnarmedFast === 2 ? "" : " (Dis)"}` });
+        ...(glandEls.length ? { breath: breathEl ?? "" } : {}),
+        label: `Fast follow-up: ${!glandEls.length ? "other fist" : breathEl ? "a fist" : ab.freeFists(actor) >= 2 ? "other fist or breath" : "breath"}${lightUnarmedFast === 2 ? "" : " (Dis)"}` });
     }
     for (const other of actor.items) {
-      if (other.type !== "weapon" || other.id === item.id || !other.system.held) continue;
       const otherUnarmed = other.system.weaponType === "unarmed";
-      const fast = selfFast && !(otherUnarmed && ab.freeFists(actor) < 1) ? ab.fastValue(actor, other, lightUnarmedFast) : 0;
+      if (other.type !== "weapon" || other.id === item.id || !(other.system.held || (otherUnarmed && breathElements(actor).length))) continue;
+      const fast = selfFast && !(otherUnarmed && ab.freeFists(actor) < 1 && !breathElements(actor).length) ? ab.fastValue(actor, other, lightUnarmedFast) : 0;
       if (fast) followups.push({ ...carry, kind: "fast", whirlwind: whirl, twinFang: twinFang && otherUnarmed,
         quickStrike: quickStrike && !otherUnarmed && ab.isSwiftAttack(actor, other), itemId: other.id, net: fast === 2 ? 0 : -1, weight: otherUnarmed ? "light" : "",
         label: `Fast follow-up: ${other.name}${fast === 2 ? "" : " (Dis)"}${whirl ? " · Whirlwind" : ""}` });
@@ -1389,7 +1415,7 @@ export async function rollWeaponAttack(actor, item, followup = null, { grapple: 
   let woven = null;
   if (opts.weave && !followup && weaveHook) {
     const wTargets = explicitTargets ?? [...(game.user?.targets ?? [])].map(t => t.actor).filter(a => a && !notCreature(a));
-    const cap = await weaveHook.run(actor, { ap: p.ap, melee: opts.mode === "strike" || unarmed, targetActors: wTargets.slice(0, 1), capture: true }, weavePreset);
+    const cap = await weaveHook.run(actor, { ap: p.ap, melee: (opts.mode === "strike" || unarmed) && !breathEl, targetActors: wTargets.slice(0, 1), capture: true }, weavePreset);
     if (cap?.spell) {
       woven = { spell: cap.spell, damage: cap.damage, type: cap.type, pierce: cap.pierce ?? 0, bash: cap.bash ?? 0, label: cap.label };
       notes.push(`Woven ${cap.label}${cap.damage ? `: ${cap.damage} ${DAMAGE_TYPES[cap.type] ?? cap.type} joins the hit` : ": its effects ride the hit"}`);
@@ -1398,15 +1424,16 @@ export async function rollWeaponAttack(actor, item, followup = null, { grapple: 
   // Ancestry: Hind Kick (Leporid T3: an Unarmed attack, Strengthened, with Knockback) and Swoop (Strigid T3: a melee attack after flying at the target),
   // armed from the Action List.
   if (ancestryHook?.weaponAttack && !followup) {
-    const an = await ancestryHook.weaponAttack(actor, { unarmed, melee: opts.mode === "strike" || unarmed });
+    const an = await ancestryHook.weaponAttack(actor, { unarmed: unarmed && !breathEl, melee: (opts.mode === "strike" || unarmed) && !breathEl });          // a Hind Kick or a Swoop isn't a breath
     if (an.stacks) { stacks += an.stacks; notes.push(...an.notes); }
     if (an.knockback && !knockback) knockback = 5 * p.capped * p.hands;
   }
   const result = await performAttack(actor, {
-    label: followup ? `${item.name} — ${followup.label}` : unarmed ? `${item.name} (${WEAPON_TYPES.unarmed.label} ${p.scalingStat === "str" ? "Heavy" : "Light"})` : item.name,
-    net, stealth: followup?.kind === "return" && ab.circular(actor, item, 5) ? "half" : opts.stealth, melee: opts.mode === "strike", push: false,
-    damage: shieldToss?.mode === "guard" ? "" : damage, type: p.damageType, stacks, ap: 0, apCost: ap || rpPaid,
-    physical: true, sizeStacks: p.sizeStacks ?? null, shots,
+    label: followup ? `${breathEl ? "Breath" : item.name} — ${followup.label}` : breathEl ? `Breath (${DAMAGE_TYPES[breathEl] ?? breathEl}, ${p.scalingStat === "str" ? "Heavy" : "Light"})`
+      : unarmed ? `${item.name} (${WEAPON_TYPES.unarmed.label} ${p.scalingStat === "str" ? "Heavy" : "Light"})` : item.name,
+    net, stealth: followup?.kind === "return" && ab.circular(actor, item, 5) ? "half" : opts.stealth, melee: opts.mode === "strike" && !breathEl, push: false,
+    damage: shieldToss?.mode === "guard" ? "" : damage, type: breathEl ?? p.damageType, stacks, ap: 0, apCost: ap || rpPaid,
+    physical: true, sizeStacks: p.sizeStacks ?? null, shots, ...(breathEl ? { natural: true, breath: breathEl } : {}),
     critStacks: p.critStacks, vsSupernatural: p.vsSupernatural, arcaneVsMagic: p.arcaneVsMagic,
     smashKb, autoFollowup, pierce, knockback, knockbackAdd: knockback ? knockbackAdd : 0, bash, notes, followups, followupOf: followup?.source ?? null,
     aimItem: opts.aim && !opts.area && !whirl && !spin && !grapple ? opts.aim : null,
@@ -1782,10 +1809,14 @@ export async function pickUp(pile, item) {
   if (!pile.items.size) await requestGM("deletePile", { actorId: pile.id });
 }
 
+/** Elemental Gland (Drakenblood): the elements an Unarmed attack can be breathed in (none without a gland), and a breath's range. */
+const breathElements = actor => ancestryHook?.breathElements?.(actor) ?? [];
+const BREATH_RANGE = 15;
+
 /** Options carried through the exchange (serializable into chat message flags). */
 const EXCHANGE_KEYS = ["label", "bestiary", "natural", "growth", "type", "damage", "stacks", "physical", "shots", "critStacks", "vsSupernatural",
   "arcaneVsMagic", "sizeStacks", "pierce", "knockback", "knockbackAdd", "push", "stealth", "statusStealth", "melee", "area", "grapple", "grappleOnly",
-  "breakFree", "momentum", "thrasherThrown", "mental", "throwGrappled", "throwForce", "scaling", "itemUuid", "unarmedWeight", "setKind", "flowChain", "dragonLash", "kickOut", "redirectOf", "bash", "deflectOf", "aimItem", "aimName", "knockInto", "knockbackOf", "smashKb", "autoFollowup", "swift", "turnKey", "leadBlind", "net", "rend", "swordBoard", "shieldToss", "bounceOf", "crunch", "launchForce", "harden", "dodgeNet", "letItRip", "pointBlank", "reachItem", "palisadeFrom", "thrasherGrapple", "getOverHere", "disarm", "omnislash", "fishy", "sliceSlow", "snipe", "overshield", "inABarrel", "curved", "momentumItem", "slamGrappled", "cleave", "striker", "shroudCounterOf", "inflict", "inflictMelted", "attackType", "spell", "swiftLight", "omega", "rider", "muddy", "magicStealth", "apCost", "dieOf", "dieOverride", "woven", "noRider"];
+  "breakFree", "momentum", "thrasherThrown", "mental", "throwGrappled", "throwForce", "scaling", "breath", "itemUuid", "unarmedWeight", "setKind", "flowChain", "dragonLash", "kickOut", "redirectOf", "bash", "deflectOf", "aimItem", "aimName", "knockInto", "knockbackOf", "smashKb", "autoFollowup", "swift", "turnKey", "leadBlind", "net", "rend", "swordBoard", "shieldToss", "bounceOf", "crunch", "launchForce", "harden", "dodgeNet", "letItRip", "pointBlank", "reachItem", "palisadeFrom", "thrasherGrapple", "getOverHere", "disarm", "omnislash", "fishy", "sliceSlow", "snipe", "overshield", "inABarrel", "curved", "momentumItem", "slamGrappled", "cleave", "striker", "shroudCounterOf", "inflict", "inflictMelted", "attackType", "spell", "swiftLight", "omega", "rider", "muddy", "magicStealth", "apCost", "dieOf", "dieOverride", "woven", "noRider"];
 
 /**
  * Ch8 attack. With targets, starts a step-by-step exchange:
